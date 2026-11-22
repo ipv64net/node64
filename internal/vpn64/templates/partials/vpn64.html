@@ -144,3 +144,20 @@
 	{{end}}
 </div>
 {{end}}
+
+{{/* Netze eines anderen Standorts als Marken, mit Bestaetigung fuer oeffentliche Netze. Nets = []siteNetView. */}}
+{{define "vpn64-sitenets"}}
+<div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+	{{range .Nets}}
+	{{if eq .State "on"}}<span class="badge text-bg-success font-monospace">{{.Net}}</span>
+	{{else if eq .State "off"}}<span class="badge text-bg-light border font-monospace">{{.Net}}</span>
+	{{else if eq .State "paused"}}<span class="badge text-bg-light border font-monospace" title="{{$.V.T "vpn64.sites.net_paused"}}">{{.Net}} · {{$.V.T "vpn64.cloud.state.stopped"}}</span>
+	{{else if eq .State "confirm"}}<span class="badge text-bg-warning font-monospace">{{.Net}}</span>
+		{{if not $.ReadOnly}}<form method="post" action="/vpn64/sites/nets" class="d-inline"><input type="hidden" name="_csrf" value="{{$.V.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><input type="hidden" name="on" value="1">
+			<button class="btn btn-sm btn-outline-secondary py-0" type="submit" data-confirm="{{$.V.T "vpn64.sites.confirm_ask" "net" .Net}}">{{$.V.T "vpn64.sites.confirm"}}</button></form>{{end}}
+		<span class="text-body-secondary">{{$.V.T "vpn64.sites.net_public"}}</span>
+	{{else}}<span class="badge text-bg-danger font-monospace">{{.Net}}</span> <span class="text-body-secondary">{{$.V.T (print "vpn64.uplink.why." .Why)}}</span>
+	{{end}}
+	{{else}}<span class="text-body-secondary">{{$.V.T "vpn64.sites.no_nets"}}</span>{{end}}
+</div>
+{{end}}

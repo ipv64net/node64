@@ -108,7 +108,18 @@ type Device struct {
 	Cloud6     string
 	Created    time.Time
 	Updated    time.Time
+
+	// Standort (direct.go): ein anderer Standort als Peer an diesem VPN-Server, mit Netzen dahinter
+	Kind     string         // device | site
+	Nets     []netip.Prefix // Netze hinter der Gegenstelle, wie gemeldet bzw. eingetragen
+	SyncHash string         // Pruefsumme des Geheimnisses fuer den Abgleich (leer = Gegenstelle ohne Node64)
+	Pending  bool           // Einladung noch nicht eingeloest
+	Synced   time.Time      // letzter Abgleich
+	Accepted []netip.Prefix // nur zur Laufzeit: die davon angenommenen Netze (Kernel und Regeln)
 }
+
+// IsSite: der Eintrag ist ein anderer Standort, kein Geraet.
+func (d Device) IsSite() bool { return d.Kind == KindSite }
 
 // IfName ist der Name der Schnittstelle im Kernel.
 func (s Server) IfName() string { return ifacePrefix + strconv.Itoa(s.Iface) }
@@ -119,6 +130,9 @@ func IsOurIface(name string) bool {
 		return true
 	}
 	n, ok := strings.CutPrefix(name, ifacePrefix)
+	if !ok {
+		n, ok = strings.CutPrefix(name, linkPrefix)
+	}
 	if !ok || n == "" {
 		return false
 	}
@@ -348,10 +362,15 @@ func ClientAllowed(access string, s Server, home []netip.Prefix, sites ...netip.
 	return compact(append([]netip.Prefix{s.Net4, s.Net6}, home...))
 }
 
-// ServerAllowed: was der Server von diesem Geraet annimmt und zu ihm schickt - immer nur seine eigenen Adressen.
+// ServerAllowed: was der Server von diesem Geraet annimmt und zu ihm schickt - immer nur seine eigenen Adressen, bei
+// einem Standort dazu die angenommenen Netze dahinter.
 func ServerAllowed(s Server, d Device) []netip.Prefix {
 	a4, a6 := s.DeviceAddrs(d)
-	return compact([]netip.Prefix{a4, a6})
+	out := []netip.Prefix{a4, a6}
+	if d.IsSite() {
+		out = append(out, d.Accepted...)
+	}
+	return compact(out)
 }
 
 // compact: ungueltige und doppelte Netze entfernen, Netze innerhalb eines anderen weglassen; IPv4 vor IPv6, sonst in
@@ -402,6 +421,7 @@ type ConfigInput struct {
 	Home     []netip.Prefix // Heimnetze
 	DNS      []netip.Addr   // automatische DNS-Adressen
 	Sites    []netip.Prefix // Netze der anderen Standorte (fuer den Zugriff "Heimnetz und Standorte")
+	Offer    []netip.Prefix // fuer einen Standort ohne Node64: was diese Node meldet (seine AllowedIPs)
 }
 
 // ErrNoEndpoint: weder der Server noch die Node hat einen Namen fuer die Geraete.
@@ -432,7 +452,7 @@ func RenderConfig(s Server, d Device, in ConfigInput) (string, error) {
 	b.WriteString("[Interface]\n")
 	b.WriteString("PrivateKey = " + priv + "\n")
 	b.WriteString("Address = " + a4.String() + ", " + a6.String() + "\n")
-	if dns := ClientDNS(s, in.DNS); len(dns) > 0 {
+	if dns := ClientDNS(s, in.DNS); len(dns) > 0 && !d.IsSite() {
 		b.WriteString("DNS = " + joinAddrs(dns) + "\n")
 	}
 	b.WriteString("MTU = " + strconv.Itoa(s.MTU) + "\n\n")
@@ -440,7 +460,11 @@ func RenderConfig(s Server, d Device, in ConfigInput) (string, error) {
 	b.WriteString("PublicKey = " + s.PublicKey + "\n")
 	b.WriteString("PresharedKey = " + d.PSK + "\n")
 	b.WriteString("Endpoint = " + ep + ":" + strconv.Itoa(s.Port) + "\n")
-	b.WriteString("AllowedIPs = " + joinPrefixes(ClientAllowed(d.Access, s, in.Home, in.Sites...)) + "\n")
+	allowed := ClientAllowed(d.Access, s, in.Home, in.Sites...)
+	if d.IsSite() {
+		allowed = compact(append([]netip.Prefix{s.Net4, s.Net6}, in.Offer...))
+	}
+	b.WriteString("AllowedIPs = " + joinPrefixes(allowed) + "\n")
 	b.WriteString("PersistentKeepalive = " + strconv.Itoa(Keepalive) + "\n")
 	return b.String(), nil
 }

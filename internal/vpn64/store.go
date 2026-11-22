@@ -230,17 +230,20 @@ func (s *Store) DeleteServer(ctx context.Context, uid string) error {
 	return tx.Commit()
 }
 
-const deviceCols = `uid, server, name, host, access, private_key, public_key, psk, enabled, expires, created, updated, way, cloud_peer, cloud4, cloud6`
+const deviceCols = `uid, server, name, host, access, private_key, public_key, psk, enabled, expires, created, updated, way, cloud_peer, cloud4, cloud6,
+	kind, nets, sync_hash, pending, synced`
 
 func (s *Store) scanDevice(sc interface{ Scan(...any) error }) (Device, error) {
 	var d Device
-	var priv, psk string
-	var enabled int
-	var expires, created, updated int64
-	if err := sc.Scan(&d.UID, &d.Server, &d.Name, &d.Host, &d.Access, &priv, &d.PublicKey, &psk, &enabled, &expires, &created, &updated, &d.Way, &d.CloudPeer, &d.Cloud4, &d.Cloud6); err != nil {
+	var priv, psk, nets string
+	var enabled, pending int
+	var expires, created, updated, synced int64
+	if err := sc.Scan(&d.UID, &d.Server, &d.Name, &d.Host, &d.Access, &priv, &d.PublicKey, &psk, &enabled, &expires, &created, &updated, &d.Way, &d.CloudPeer, &d.Cloud4, &d.Cloud6,
+		&d.Kind, &nets, &d.SyncHash, &pending, &synced); err != nil {
 		return d, err
 	}
 	d.Enabled, d.Expires, d.Created, d.Updated = enabled == 1, fromUnix(expires), fromUnix(created), fromUnix(updated)
+	d.Nets, d.Pending, d.Synced = prefixList(nets), pending == 1, fromUnix(synced)
 	var err error
 	if d.PrivateKey, err = s.open(priv); err != nil {
 		return d, err
@@ -302,6 +305,9 @@ func (s *Store) AddDevice(ctx context.Context, d Device) (Device, error) {
 	if d.Way == "" {
 		d.Way = WayDirect
 	}
+	if d.Kind == "" {
+		d.Kind = KindDevice
+	}
 	d.CloudPeer, d.Cloud4, d.Cloud6 = "", "", ""
 	if d.Access == "" {
 		d.Access = srv.Access
@@ -327,9 +333,9 @@ func (s *Store) AddDevice(ctx context.Context, d Device) (Device, error) {
 	if err := s.keyFree(ctx, d.PublicKey, ""); err != nil {
 		return d, err
 	}
-	_, err = s.core.Writer().ExecContext(ctx, `INSERT INTO vpn64_devices (`+deviceCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err = s.core.Writer().ExecContext(ctx, `INSERT INTO vpn64_devices (`+deviceCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		d.UID, d.Server, d.Name, d.Host, d.Access, s.seal(d.PrivateKey), d.PublicKey, s.seal(d.PSK), b2i(d.Enabled), toUnix(d.Expires), toUnix(d.Created), toUnix(d.Updated),
-		d.Way, "", "", "")
+		d.Way, "", "", "", d.Kind, joinPrefixes(d.Nets), d.SyncHash, b2i(d.Pending), 0)
 	return d, err
 }
 

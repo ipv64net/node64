@@ -22,6 +22,7 @@ type fakeEngine struct {
 	mu      sync.Mutex
 	states  []ServerState
 	up      *Uplink
+	links   []Uplink // Verbindungen zu anderen Standorten
 	rules   []Rule
 	applies int
 	removed int
@@ -29,12 +30,20 @@ type fakeEngine struct {
 	stats   map[string]map[string]PeerStat
 }
 
-func (f *fakeEngine) Apply(states []ServerState, up *Uplink, rules []Rule) ApplyResult {
+func (f *fakeEngine) Apply(states []ServerState, ups []Uplink, rules []Rule) ApplyResult {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.states, f.up, f.rules = states, up, rules
+	f.states, f.up, f.links, f.rules = states, nil, nil, rules
+	res := ApplyResult{Servers: map[string]error{}, Links: map[string]error{}}
+	for i := range ups {
+		if ups[i].IfName() == UplinkIface {
+			f.up, res.UplinkUp = &ups[i], true
+		} else {
+			f.links = append(f.links, ups[i])
+			res.Links[ups[i].IfName()] = nil
+		}
+	}
 	f.applies++
-	res := ApplyResult{Servers: map[string]error{}, UplinkUp: up != nil}
 	for _, st := range states {
 		res.Servers[st.Server.UID] = f.fail[st.Server.Name]
 	}
@@ -72,6 +81,7 @@ func testModule(t *testing.T) (*Module, *fakeEngine) {
 		return HostNets{Detected: true, Home: pfxs("192.168.178.0/24"), Local: []NetUse{{pfx("192.168.178.0/24"), "iface:eth0"}, {pfx("172.17.0.0/16"), "iface:docker0"}}}
 	}
 	m.probe = func(int) error { return nil }
+	m.listen, m.pause = nil, func(time.Duration) {} // kein Lauschen, kein Warten
 	m.running = true
 	return m, eng
 }

@@ -23,7 +23,8 @@ const (
 
 // ClashError: ein Heimnetz dieser Node meldet schon ein anderer Standort am selben Cloud Router.
 type ClashError struct {
-	Net netip.Prefix
+	Net    netip.Prefix
+	Direct bool // beim direkten Verbinden (sonst: am Cloud Router)
 }
 
 func (e *ClashError) Error() string {
@@ -98,13 +99,19 @@ func (m *Module) ConfirmNet(ctx context.Context, network string, on bool) error 
 	if err := m.saveList(ctx, setSitesOK, list); err != nil {
 		return err
 	}
+	m.Sync(ctx) // direkt verbundene Standorte
 	m.uplinkDrift(ctx)
 	return nil
 }
 
-// siteNets: was ueber die Cloud-Verbindung erreichbar ist (Netz des Gateways und angenommene Netze anderer Standorte),
-// so wie es in der Konfiguration vom Cloud Router steht. Leer ohne Cloud-Verbindung.
+// siteNets: alles, was bei anderen Standorten erreichbar ist - ueber die Cloud-Verbindung und ueber direkte Verbindungen.
 func (m *Module) siteNets(ctx context.Context) []netip.Prefix {
+	return compact(append(m.cloudNets(ctx), m.directAccepted(ctx)...))
+}
+
+// cloudNets: was ueber die Cloud-Verbindung erreichbar ist (Netz des Gateways und angenommene Netze anderer Standorte),
+// so wie es in der Konfiguration vom Cloud Router steht. Leer ohne Cloud-Verbindung.
+func (m *Module) cloudNets(ctx context.Context) []netip.Prefix {
 	row, ok, err := m.st.Uplink(ctx)
 	if err != nil || !ok {
 		return nil
@@ -116,11 +123,16 @@ func (m *Module) siteNets(ctx context.Context) []netip.Prefix {
 	return c.Allowed
 }
 
-// siteUses: die Netze hinter der Cloud-Verbindung als belegte Netze - damit ein neuer VPN-Server gleich ein Netz
-// bekommt, das kein anderer Standort nutzt.
+// siteUses: die Netze aller anderen Standorte als belegte Netze - damit ein neuer VPN-Server gleich ein Netz bekommt,
+// das kein anderer Standort nutzt.
 func (m *Module) siteUses(ctx context.Context) []NetUse {
+	return append(m.cloudUses(ctx), m.directUses(ctx)...)
+}
+
+// cloudUses: die Netze hinter der Cloud-Verbindung als belegte Netze.
+func (m *Module) cloudUses(ctx context.Context) []NetUse {
 	var out []NetUse
-	for _, p := range m.siteNets(ctx) {
+	for _, p := range m.cloudNets(ctx) {
 		out = append(out, NetUse{p, "site:"})
 	}
 	if cs := m.cloudCached(); cs != nil { // auch was andere melden, diese Node aber (noch) nicht annimmt

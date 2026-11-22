@@ -1,5 +1,14 @@
 # VPN64 – Changelog
 
+## 0.7.0 – unreleased
+
+- Connect sites directly, without the cloud router: create an invitation on the Node64 that is reachable from the internet and paste it into the other one – done. The other side needs no port forwarding and no VPN server; traffic goes directly between the sites.
+- The invitation is valid for 24 hours, can be used once and is shown only when it is created. After connecting, the other side replaces the key from the invitation with its own.
+- Both Node64 sync their networks through the tunnel every minute (new VPN server, different IPv6 prefix, another home network). Networks of the other side are never accepted blindly: private ones without overlap automatically, public addresses after confirmation, a default route or own networks never.
+- Routers without Node64 (FRITZ!Box, OPNsense, UniFi …) as a site: enter the networks behind them, Node64 shows the WireGuard configuration for the router.
+- The same home network at both sites, or a VPN network that overlaps the tunnel, is detected when the invitation is pasted, with a hint what to change.
+- Tab *Sites* with the section *Connected directly* (state, networks, NAT, disconnect); sites are listed among the devices of the VPN server. Local API `/api/vpn64/sites/direct`.
+
 ## 0.6.0 – unreleased
 
 - New tab *Sites*: when several Node64 are connected to the same cloud router, their networks reach each other – without port forwarding, even behind DS-Lite or CGNAT. Each node announces its networks and accepts those of the others; new sites and networks are picked up within a minute.

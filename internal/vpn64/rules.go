@@ -80,7 +80,7 @@ func States(servers []Server, devices []Device, now time.Time) []ServerState {
 
 // BuildRules erzeugt alle Regeln. Grundsatz: Aus einem VPN-Netz kommt nur durch, was die Auswahl des Geraets erlaubt;
 // alles andere von dieser Schnittstelle wird verworfen.
-func BuildRules(states []ServerState, nets HostNets, up *UplinkRules) []Rule {
+func BuildRules(states []ServerState, nets HostNets, up *UplinkRules, links ...*UplinkRules) []Rule {
 	rules := []Rule{{Chain: ChainForward, Established: true, Verdict: VerdictAccept}}
 	var home4, home6 []netip.Prefix
 	for _, p := range compact(nets.Home) {
@@ -109,8 +109,27 @@ func BuildRules(states []ServerState, nets HostNets, up *UplinkRules) []Rule {
 
 	for _, st := range states {
 		s, ifn := st.Server, st.Server.IfName()
+		var siteNets []netip.Prefix // Netze hinter Standorten an diesem Server (fuer NAT)
 		for _, d := range st.Devices {
 			a4, a6 := s.DeviceAddrs(d)
+			if d.IsSite() {
+				// Ein anderer Standort: seine Tunnel-Adresse und die angenommenen Netze dahinter erreichen das VPN-Netz und die
+				// Heimnetze - nicht das Internet und nicht andere Standorte (kein Durchgang).
+				for _, src := range append([]netip.Prefix{a4, a6}, d.Accepted...) {
+					if !src.IsValid() {
+						continue
+					}
+					targets := append([]netip.Prefix{s.Net4}, home4...)
+					if !src.Addr().Is4() {
+						targets = append(append([]netip.Prefix{s.Net6}, home6...), global6...)
+					}
+					for _, dst := range compact(targets) {
+						rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: src, Dst: dst, Verdict: VerdictAccept})
+					}
+				}
+				siteNets = append(siteNets, d.Accepted...)
+				continue
+			}
 			for _, fam := range []struct {
 				src     netip.Prefix
 				vpn     netip.Prefix
@@ -154,20 +173,29 @@ func BuildRules(states []ServerState, nets HostNets, up *UplinkRules) []Rule {
 		if s.NAT {
 			rules = append(rules, Rule{Chain: ChainPostrouting, Src: s.Net4, Out: ifn, OutNot: true, Verdict: VerdictMasquerade},
 				Rule{Chain: ChainPostrouting, Src: s.Net6, Out: ifn, OutNot: true, Verdict: VerdictMasquerade})
+			for _, p := range compact(siteNets) {
+				rules = append(rules, Rule{Chain: ChainPostrouting, Src: p, Out: ifn, OutNot: true, Verdict: VerdictMasquerade})
+			}
 		}
 	}
-	if up != nil {
-		rules = append(rules, uplinkRules(states, home4, append(append([]netip.Prefix{}, home6...), global6...), up)...)
+	for _, u := range append([]*UplinkRules{up}, links...) { // Cloud-Verbindung und direkte Verbindungen zu anderen Standorten
+		if u != nil {
+			rules = append(rules, uplinkRules(states, home4, append(append([]netip.Prefix{}, home6...), global6...), u)...)
+		}
 	}
 	return rules
 }
 
-// uplinkRules: was aus der Cloud-Verbindung (n64cr0) durchkommt. Wer sein Heimnetz an den Cloud Router meldet, oeffnet
+// uplinkRules: was aus der Cloud-Verbindung (n64cr0) bzw. aus der Verbindung zu einem anderen Standort (n64s2s<n>)
+// durchkommt. Wer sein Heimnetz an den Cloud Router meldet, oeffnet
 // es fuer dessen Peers - deshalb filtert Node64 selbst: durch kommt nur, was von erlaubten Absendern stammt (Netz des
 // Gateways, angenommene Netze anderer Standorte), und nur zu Heimnetzen und VPN-Netzen. Verkehr aus dem Internet ueber
 // ein Portmapping kommt mit der Adresse des Gateways selbst als Absender an und wird verworfen.
 func uplinkRules(states []ServerState, home4, home6 []netip.Prefix, up *UplinkRules) []Rule {
-	const ifn = UplinkIface
+	ifn := up.Iface
+	if ifn == "" {
+		ifn = UplinkIface
+	}
 	rules := []Rule{{Chain: ChainInput, In: ifn, Established: true, Verdict: VerdictAccept}}
 	for _, g := range up.Gateways {
 		p := netip.PrefixFrom(g, g.BitLen())

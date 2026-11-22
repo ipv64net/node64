@@ -990,6 +990,7 @@ Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Ho
 | 2026-11-22 | **V3 Teil 2 – Geräte mit zwei Wegen.** `devcloud.go` (Weg je Gerät, Peer am Gateway als Auftrag, Nachziehen, Regeln je Gerät vor der allgemeinen Freigabe, Cloud-Profil bei Bedarf von ipv64). | `7faf5758` |
 | 2026-11-22 | **V3 Teil 3 – Oberfläche (VPN64 0.5.0).** Karte *Cloud-Verbindung* im Reiter Cloud Router 64, Übersicht mit vier Spalten wie in der Vorschau, Wege und zweiter QR-Code am Gerät, Kennzeichnung „diese Node64“ und „Gerät von Node64“, Doku. | siehe `git log` |
 | 2026-11-22 | **V4 Teil 1 – Standorte über das VPN Gateway (VPN64 0.6.0).** Reiter *Standorte*, Auswahl „Heimnetz und alle Standorte“, Annahme fremder Netze mit Auswahl und Bestätigung, gleiche Netze an zwei Standorten, API `/api/vpn64/sites`. Einzelheiten in 19.8. | siehe `git log` |
+| 2026-11-22 | **V4 Teil 2 – Standorte direkt, per Einladung (VPN64 0.7.0).** Einladung erstellen und einfügen, eigene Schnittstelle `n64s2s<n>`, Abgleich der Netze durch den Tunnel, Router ohne Node64, Bereich *Direkt verbunden*, API `/api/vpn64/sites/direct`. Einzelheiten in 19.9. | siehe `git log` |
 
 ### 19.1 Prüfung von Teil 2 auf der Testnode (Host-Netz, echte WireGuard-Clients in Containern)
 
@@ -1153,6 +1154,54 @@ Nicht geprüft: zwei echte Node64 am selben Gateway (der zweite Standort war ein
 zu Hause (Geräte im Heimnetz → anderer Standort), gleiches Heimnetz und gleiches VPN-Netz am Original (nur am
 Nachbau), IPv6 zwischen Standorten.
 
+### 19.9 V4 Teil 2 – Standorte direkt, per Einladung (VPN64 0.7.0)
+
+Gebaut: `direct.go` (Einladung, Verbindung der Seite, die sich verbindet, Einordnen der Netze, Abgleich beider Seiten),
+`directsync.go` (der Abgleich als kleiner HTTP-Dienst nur im Tunnel), Migration `0005_direct.sql`, Kernel: mehrere
+selbst aufgebaute Verbindungen (`n64cr0`, `n64s2s<n>`) und Routen für Netze hinter Standorten an VPN-Servern, Regeln,
+Bereich *Direkt verbunden* im Reiter *Standorte*, API `/api/vpn64/sites/direct`.
+
+Entscheidungen:
+
+- **Erreichbare Seite = Eintrag bei den Geräten** (`kind = site`) mit Netzen dahinter: Adresse, Schlüssel, Zustand und
+  Seite kommen von den Geräten, nichts doppelt. **Seite, die sich verbindet = eigene Schnittstelle** (`vpn64_links`),
+  im Kernel wie die Cloud-Verbindung (derselbe Code, andere Schnittstelle).
+- **Einladung:** eine Zeile Text (`n64site1-…`) mit Endpoint, Schlüsseln, Tunnel-Adressen, Netzen und einem Geheimnis;
+  24 Stunden gültig (der Eintrag läuft sonst ab), nur beim Erstellen sichtbar, in der Datenbank nur die Prüfsumme des
+  Geheimnisses und der öffentliche Schlüssel.
+- **Eigener Schlüssel:** Beim ersten Abgleich meldet die verbindende Node einen eigenen öffentlichen Schlüssel. Die
+  erreichbare Seite antwortet erst und stellt 1,5 s später um; die andere wartet und wechselt dann. Geht die Antwort
+  verloren, versucht sie es einmal mit dem neuen Schlüssel und fällt sonst auf den alten zurück. Danach wird kein
+  Schlüssel mehr über den Abgleich getauscht.
+- **Abgleich:** TCP 51819 auf der Tunnel-Adresse des VPN-Servers, nur solange dort ein Standort mit Node64 hängt; es
+  antwortet nur der Tunnel-Adresse des Standorts mit dem richtigen Geheimnis. Die verbindende Seite fragt jede Minute.
+- **Netze nie blind:** wie beim Cloud Router; wer zuerst da war, behält ein Netz (Standorte an VPN-Servern, dann
+  Verbindungen). Kein Durchgang: Verkehr von einem Standort kommt ins VPN-Netz und ins Heimnetz, nicht zu einem
+  dritten Standort.
+- **Gleiche Netze:** gleiches Heimnetz → Einfügen wird abgelehnt; VPN-Netz der eingeladenen Node überschneidet sich mit
+  dem Tunnel → abgelehnt mit Hinweis (dort das VPN-Netz ändern, dieselbe Einladung noch einmal einfügen).
+- **Router ohne Node64:** derselbe Eintrag ohne Abgleich, Netze von Hand, Konfiguration auf der Seite des Eintrags.
+- **NAT:** erreichbare Seite = Schalter des VPN-Servers, verbindende Seite = Schalter an der Verbindung.
+
+Geprüft:
+
+- **Nachbau, zwei Module gegeneinander** (`TestInvite`, `TestDirectSites`, `TestDirectLostAnswer`, `TestSiteManual`,
+  `TestDirectPages`): Einladung, Ablehnungen, eigener Schlüssel, verlorene Antwort, abgelaufene Einladung, Abgleich
+  neuer Netze, Einordnen, Seiten und API.
+- **Echt, zwei Node64 im Kernel** (`/root/vpn64/v4d_test.py`, 39 Prüfungen): A und B als Container in getrennten
+  Docker-Netzen (`192.168.70.0/24`, `192.168.60.0/24`), je mit einem „PC“ im Heimnetz. Nach dem Einfügen der Einladung
+  stehen Tunnel, eigener Schlüssel und Netze nach 12 s. Verkehr in beide Richtungen: Node ↔ Node, Node → PC des
+  anderen Standorts, PC ↔ PC (mit Route zur Node), Gerät am VPN-Server von A → PC bei B (und nicht mehr mit „Heimnetz“).
+  Neuer VPN-Server bei B weicht dem Netz von A aus; A kennt sein Netz 28 s später. Neustart von B: nach 3 s wieder
+  verbunden, Schlüssel unverändert. Ausschalten entfernt die Schnittstelle; Trennen räumt Peer, Route und den
+  Abgleich weg. Keine Fehler in den Logs.
+
+Nicht geprüft: IPv6 zwischen direkt verbundenen Standorten (die Test-Netze hatten kein IPv6), ein echter Router ohne
+Node64 als Gegenstelle (nur Konfiguration und Kernel-Seite), Einladung über das Internet statt im selben Host.
+
+Offen aus V4: der Test „sitzt die Route im Router?“ (6.6) und die Karte für selbst aufgebaute Verbindungen in der
+Übersicht.
+
 **Als Nächstes:** V1 bis V3 mit Dennis ansehen (Testnode 8094; der Key des Testkontos ist dort hinterlegt), dann
 nach `main` übernehmen (Ansage von Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de
-nennen. Danach V4 Teil 2: der direkte Weg zwischen zwei Node64 per Einladung (10.2).
+nennen. V4 ist bis auf die oben genannten Reste gebaut; V5 nur bei Bedarf.

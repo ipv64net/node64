@@ -146,6 +146,16 @@ Sobald die Cloud-Verbindung steht, hat jedes Gerät die Auswahl **Wege nach Haus
 
 ## Standorte verbinden
 
+Zwei Wege, beide im Reiter **Standorte**, auch gemischt:
+
+| | **Über den Cloud Router** | **Direkt** |
+|---|---|---|
+| Passt, wenn | zwei oder mehr Standorte; auch wenn alle hinter DS-Lite oder CGNAT sitzen | zwei Standorte, von denen einer aus dem Internet erreichbar ist |
+| Verkehr läuft | über ipv64 (Traffic und Bandbreite der Account-Klasse) | direkt zwischen den Standorten |
+| Einrichten | an jedem Standort *Mit Cloud Router 64 verbinden*, dasselbe Gateway | Einladung an der erreichbaren Node64 erstellen, an der anderen einfügen |
+
+### Über den Cloud Router
+
 Hängen mehrere Node64 am selben Cloud Router, erreichen sich ihre Netze gegenseitig – ohne Portweiterleitung, auch wenn
 alle Standorte hinter DS-Lite oder CGNAT sitzen:
 
@@ -165,7 +175,28 @@ Der Reiter **Standorte** zeigt die anderen Standorte mit ihren Netzen:
 Als Standort gilt jeder Peer am Cloud Router, hinter dem Netze liegen – auch ein Router ohne Node64, den du im Reiter
 *Cloud Router 64* als Peer mit Route anlegst.
 
-**Wer erreicht die anderen Standorte?**
+### Direkt, per Einladung
+
+1. **An der erreichbaren Node64** (sie braucht einen VPN-Server und die Portweiterleitung wie für Geräte): *Standorte ›
+   Einladung erstellen*, Name des anderen Standorts und VPN-Server wählen. Node64 zeigt die Einladung **einmal** – eine
+   Zeile Text, 24 Stunden gültig, einmal einlösbar, wie ein Passwort zu behandeln.
+2. **An der anderen Node64:** *Standorte › Einladung einfügen*. Sie prüft die Netze, legt eine eigene Schnittstelle an
+   (`n64s2s0` …) und baut die Verbindung auf. Eine Portweiterleitung braucht sie nicht, auch keinen VPN-Server.
+3. **Der Rest läuft von selbst:** Durch den Tunnel tauscht die verbindende Node den Schlüssel aus der Einladung gegen
+   einen eigenen (den privaten Schlüssel kennt danach nur sie) und beide gleichen jede Minute ihre Netze ab – neuer
+   VPN-Server, anderes IPv6-Präfix, weiteres Heimnetz kommen ohne Zutun an.
+
+Der Abgleich ist ein kleiner Dienst, den es nur im Tunnel gibt (TCP 51819 auf der Adresse des VPN-Servers, z. B.
+`10.8.0.1`); er antwortet nur der Tunnel-Adresse des Standorts mit dem Geheimnis aus der Einladung. Netze der
+Gegenstelle werden wie beim Cloud Router nie blind übernommen (grün, gelb, rot wie oben). Auf der erreichbaren Seite
+steht der Standort beim VPN-Server zwischen den Geräten; getrennt wird auf jeder Seite für sich.
+
+**Router ohne Node64** (FRITZ!Box, OPNsense, UniFi …): *Standorte › Router ohne Node64 verbinden* – Name und die Netze
+hinter dem Router eintragen. Node64 legt den Standort an und zeigt die WireGuard-Konfiguration für den Router (unter
+`AllowedIPs` stehen die Netze dieser Node). Einen automatischen Abgleich gibt es nur zwischen zwei Node64.
+
+### Wer erreicht die anderen Standorte?
+
 
 - Geräte an den VPN-Servern mit der Auswahl **Heimnetz und alle Standorte** (oder *Alles über Zuhause*). Kommt ein
   Standort dazu, braucht das Gerät die Konfiguration neu (QR-Code).
@@ -174,7 +205,7 @@ Als Standort gilt jeder Peer am Cloud Router, hinter dem Netze liegen – auch e
   Statische Routingtabelle*). Dafür muss Node64 im Host-Netz laufen. Mit *NAT ins Heimnetz* (Vorgabe an) reicht das
   für Verbindungen **von** zu Hause; ohne NAT brauchen beide Seiten die Routen.
 
-**Gleiche Netze an zwei Standorten:**
+### Gleiche Netze an zwei Standorten
 
 - *Gleiches Heimnetz* (zwei Router mit `192.168.178.0/24`): Node64 verbindet nicht und sagt es – an einem Standort
   muss das Heimnetz umgestellt werden.
@@ -182,6 +213,9 @@ Als Standort gilt jeder Peer am Cloud Router, hinter dem Netze liegen – auch e
   Seine VPN-Geräte erreichen die anderen Standorte trotzdem (mit der Adresse ihrer Node), sind von dort aber nicht
   erreichbar. Abhilfe: dem VPN-Server ein anderes Netz geben. Wer schon verbunden ist, bekommt für neue VPN-Server
   gleich ein Netz vorgeschlagen, das kein anderer Standort nutzt.
+- *Direkt:* Die Verbindung braucht Adressen aus dem VPN-Netz der einladenden Node. Hat die andere Node dasselbe
+  VPN-Netz (zwei frische VPN64), lehnt sie die Einladung mit Hinweis ab – dort zuerst dem VPN-Server ein anderes Netz
+  geben, dann dieselbe Einladung noch einmal einfügen.
 
 ## Sicherheit
 
@@ -207,5 +241,6 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `GET /api/vpn64/devices/{uid}/config` | Konfiguration (nur Administratoren; `Accept: text/plain` liefert die Datei) |
 | `GET` / `POST` / `PUT` / `DELETE /api/vpn64/uplink` | Cloud-Verbindung: Zustand; verbinden (`{"new_router": "Name"}` oder `{"gateway": "Kennung"}`); `{"nat": false}`; trennen |
 | `GET /api/vpn64/sites`, `PUT /api/vpn64/sites/{peer}`, `PUT /api/vpn64/sites/networks` | Standorte am Cloud Router mit ihren Netzen; `{"enabled": false}` wählt einen Standort ab; `{"network": "203.0.113.0/24", "confirmed": true}` bestätigt ein öffentliches Netz |
+| `GET /api/vpn64/sites/direct`, `POST …/direct/invite`, `POST …/direct/join`, `POST …/direct/manual`, `PUT` / `DELETE …/direct/{uid}` | direkt verbundene Standorte: Liste mit Zustand; Einladung erstellen (`{"name", "server"}`, nur Administratoren, liefert `invitation` einmal); einlösen (`{"invitation"}`); Router ohne Node64 (`{"name", "server", "networks"}`); `{"enabled"}` / `{"nat"}`; trennen |
 | Geräte: Feld `way` | `direct`, `both` oder `cloud`; `GET /api/vpn64/devices/{uid}/config?way=cloud` liefert das Cloud-Profil |
 | `GET /api/vpn64/cloud` | Cloud Router 64: Konto, Cloud Router mit Gateways, Peers, Routen, Portmapping und die Aufträge (nur lesen; `?fresh=1` liest neu bei ipv64). Ändern geht über die Oberfläche oder die API von ipv64. |

@@ -12,6 +12,7 @@ import (
 	"context"
 	_ "embed"
 	"log/slog"
+	"net"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -34,7 +35,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.6.0"
+const version = "0.7.0"
 
 // Module ist VPN64.
 type Module struct {
@@ -70,9 +71,19 @@ type Module struct {
 	poll        time.Duration // Abstand der Abfragen, solange ein Schritt wartet
 	stepTimeout time.Duration // Wartegrenze je Schritt
 
+	// Standorte direkt (direct.go, directsync.go)
+	linkWake  chan struct{}
+	lmu       sync.Mutex // schuetzt listeners
+	listeners map[string]*http.Server
+	s2sClient *http.Client
+
 	// austauschbar fuer Tests
-	prereq   func() Prereq   // Umgebung pruefen
-	hostNets func() HostNets // Netze der Node lesen
+	listen   func(network, addr string) (net.Listener, error)       // nil = der Abgleich lauscht nicht
+	s2sDo    func(context.Context, Link, syncReq) (syncResp, error) // Anfrage an die Gegenstelle
+	after    func(time.Duration, func())                            // spaeter ausfuehren
+	pause    func(time.Duration)                                    // warten
+	prereq   func() Prereq                                          // Umgebung pruefen
+	hostNets func() HostNets                                        // Netze der Node lesen
 	probe    func(port int) error
 	now      func() time.Time
 }
@@ -80,9 +91,14 @@ type Module struct {
 // New legt das Modul an (laeuft erst nach Start). box verschluesselt die Schluessel in der Datenbank.
 func New(core *store.Store, log *slog.Logger, box *secrets.Box) *Module {
 	l := log.With("module", Name)
-	return &Module{core: core, log: l, st: newStore(core, box), eng: newEngine(l), prereq: checkPrereq, hostNets: detectHostNets,
+	m := &Module{core: core, log: l, st: newStore(core, box), eng: newEngine(l), prereq: checkPrereq, hostNets: detectHostNets,
 		probe: func(port int) error { return ports.Probe(ports.UDP, "", port) }, now: time.Now,
-		jobWake: make(chan struct{}, 1), poll: defaultPoll, stepTimeout: defaultStepTimeout}
+		jobWake: make(chan struct{}, 1), poll: defaultPoll, stepTimeout: defaultStepTimeout,
+		linkWake: make(chan struct{}, 1), listen: net.Listen, pause: time.Sleep, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
+		// der Abgleich geht immer direkt durch den Tunnel, nie ueber einen Proxy aus der Umgebung
+		s2sClient: &http.Client{Timeout: syncTimeout, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}}
+	m.s2sDo = m.s2sCall
+	return m
 }
 
 // SetPorts verbindet das Port-Verzeichnis des Kerns (Pruefung neuer Ports; Anmeldung mit portReg.Provide(Name, m.Claims)).
@@ -138,6 +154,7 @@ func (m *Module) Stop(ctx context.Context) error {
 	m.running, m.cancel, m.done, m.jobsDone = false, nil, nil, nil
 	m.mu.Unlock()
 	cancel()
+	m.s2sListen(nil)
 	wait := time.After(stopWait)
 	for _, ch := range []chan struct{}{done, jobs} {
 		select {

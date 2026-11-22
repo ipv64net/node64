@@ -94,6 +94,10 @@ type deviceView struct {
 	CloudPending bool   // der Peer am Cloud Router wird noch eingerichtet
 	CloudLost    bool   // den Peer gibt es am Cloud Router nicht mehr
 	CloudLast    string // letzter Handshake laut Cloud Router ("22s")
+	Site         bool   // ein anderer Standort an diesem VPN-Server, kein Geraet
+	SiteNode     bool   // ... dessen Gegenstelle eine Node64 ist (Einladung)
+	SitePending  bool   // ... und die Einladung ist noch nicht eingeloest
+	SiteNets     string // Netze dahinter
 }
 
 // serverView ist ein VPN-Server mit seinen Geraeten fuer die Seiten (ohne Schluessel).
@@ -225,6 +229,9 @@ func toDeviceView(d DeviceStatus, hasKey bool, loc *time.Location) deviceView {
 	v.Way, v.Direct = d.Device.Way, d.Direct
 	if c := d.Cloud; c != nil {
 		v.CloudPeer, v.Cloud4, v.Cloud6, v.CloudOn, v.CloudPending, v.CloudLost, v.CloudLast = c.Peer, c.Addr4, c.Addr6, c.Connected, c.Pending, c.Lost, c.Last
+	}
+	if d.Device.IsSite() { // ein anderer Standort an diesem VPN-Server
+		v.Site, v.SiteNode, v.SitePending, v.SiteNets, v.Icon = true, d.Device.SyncHash != "", d.Device.Pending, joinPrefixes(d.Device.Nets), "bi-buildings"
 	}
 	switch {
 	case d.Connected:
@@ -469,7 +476,8 @@ func (m *Module) errText(r *http.Request, err error) string {
 		return m.g.T(r, "vpn64.err.invalid_expires")
 	}
 	var le *LimitError
-	if errors.As(err, &le) || errors.Is(err, ErrWay) || errors.Is(err, ErrWayNoUplink) || errors.Is(err, ErrWayAccess) || errors.Is(err, ErrWayBusy) || errors.Is(err, ErrNoKey) {
+	var ce *ClashError
+	if errors.As(err, &le) || errors.As(err, &ce) || errors.Is(err, ErrWay) || errors.Is(err, ErrWayNoUplink) || errors.Is(err, ErrWayAccess) || errors.Is(err, ErrWayBusy) || errors.Is(err, ErrNoKey) {
 		return m.cloudErrText(r, err)
 	}
 	_, code := errCode(err)
@@ -810,7 +818,7 @@ func (m *Module) pageDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	data := deviceData{Device: d, Server: s, Accesses: Accesses, ReadOnly: m.readOnly(r)}
 	data.Secrets = !data.ReadOnly
-	if up, ok, _ := m.st.Uplink(r.Context()); ok && up.Peer != "" {
+	if up, ok, _ := m.st.Uplink(r.Context()); ok && up.Peer != "" && !d.Site {
 		data.Ways = Ways
 	}
 	data.CloudBusy = d.CloudPending
@@ -828,7 +836,7 @@ func (m *Module) pageDevice(w http.ResponseWriter, r *http.Request) {
 			m.audit(r, "vpn64.device_config", d.Name, "cloud")
 		}
 	}
-	if data.Secrets && !live && d.Way != WayCloud {
+	if data.Secrets && !live && d.Way != WayCloud && !d.SiteNode { // eine Node64 als Gegenstelle hat ihre Konfiguration aus der Einladung
 		conf, _, err := m.DeviceConfig(r.Context(), d.UID)
 		switch {
 		case errors.Is(err, ErrNoEndpoint):

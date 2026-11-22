@@ -279,7 +279,7 @@ func TestSitesPages(t *testing.T) {
 	w.page("/vpn64/servers", `<option value="sites"`, "Heimnetz und alle Standorte")
 
 	// ohne Cloud-Verbindung: Erklaerung und der Weg dorthin
-	w.page("/vpn64/sites", `id="vpn64-sites-none"`, "Standorte verbinden", `href="/vpn64/cloud#vpn64-uplink"`, `href="/vpn64/sites"><i class="bi bi-buildings"></i> Standorte`)
+	w.page("/vpn64/sites", `id="vpn64-sites-none"`, "Standorte über den Cloud Router", `href="/vpn64/cloud#vpn64-uplink"`, `id="vpn64-direct"`, "Noch kein Standort direkt verbunden", `id="vpn64-join-form"`, `href="/vpn64/sites"><i class="bi bi-buildings"></i> Standorte`)
 
 	w.post("/vpn64/cloud/uplink", url.Values{"gateway": {""}, "name": {"Zuhause"}})
 	wait()

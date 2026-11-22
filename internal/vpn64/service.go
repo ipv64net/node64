@@ -263,6 +263,12 @@ func (m *Module) UpdateDevice(ctx context.Context, d Device) (Device, error) {
 	if d.Way == "" {
 		d.Way = old.Way
 	}
+	if old.IsSite() { // ein Standort ist kein Geraet: kein Weg ueber den Cloud Router, keine Auswahl
+		d.Way, d.Access = WayDirect, old.Access
+		if old.Pending {
+			d.Expires = old.Expires // die Einladung laeuft ab, bis sie eingeloest ist
+		}
+	}
 	if d.Way != old.Way || d.Access != old.Access {
 		if m.cloudBusy(ctx, d.UID) {
 			return old, ErrWayBusy
@@ -283,6 +289,9 @@ func (m *Module) UpdateDevice(ctx context.Context, d Device) (Device, error) {
 func (m *Module) RotateDeviceKeys(ctx context.Context, uid string) (Device, error) {
 	m.write.Lock()
 	defer m.write.Unlock()
+	if d, err := m.st.Device(ctx, uid); err == nil && d.IsSite() && d.SyncHash != "" {
+		return d, ErrSiteKey // eine Node64 als Gegenstelle hat ihren Schluessel selbst erzeugt
+	}
 	out, err := m.st.RotateDeviceKeys(ctx, uid)
 	if err == nil {
 		m.Sync(ctx)
@@ -345,7 +354,13 @@ func (m *Module) DeviceConfig(ctx context.Context, uid string) (string, Device, 
 	if err != nil {
 		return "", d, err
 	}
-	conf, err := RenderConfig(s, d, ConfigInput{Endpoint: m.Endpoint(ctx), Home: m.Nets(ctx).Home, DNS: m.autoDNS(s), Sites: m.siteNets(ctx)})
+	in := ConfigInput{Endpoint: m.Endpoint(ctx), Home: m.Nets(ctx).Home, DNS: m.autoDNS(s), Sites: m.siteNets(ctx)}
+	if d.IsSite() { // Router an einem anderen Standort: er schickt in den Tunnel, was diese Node meldet
+		if servers, err := m.st.Servers(ctx); err == nil {
+			in.Offer = offerNets(m.Nets(ctx), servers)
+		}
+	}
+	conf, err := RenderConfig(s, d, in)
 	return conf, d, err
 }
 
@@ -368,6 +383,17 @@ func (m *Module) Sync(ctx context.Context) {
 		m.log.Error("devices not readable", "err", err)
 		return
 	}
+	links, err := m.st.Links(ctx)
+	if err != nil {
+		m.log.Error("site links not readable", "err", err)
+		return
+	}
+	rated := m.rateDirect(ctx, servers, devices, links) // Netze direkt verbundener Standorte: nie blind uebernehmen
+	for i := range devices {
+		if devices[i].IsSite() {
+			devices[i].Accepted = acceptedNets(rated[devices[i].UID])
+		}
+	}
 	states := States(servers, devices, m.now())
 	var up *Uplink
 	var upRules *UplinkRules
@@ -383,10 +409,30 @@ func (m *Module) Sync(ctx context.Context) {
 		}
 	}
 	nets := m.Nets(ctx)
+	var ups []Uplink
 	if up != nil {
-		nets.Sites = up.Allowed
+		nets.Sites = append(nets.Sites, up.Allowed...)
+		ups = append(ups, *up)
 	}
-	res := m.eng.Apply(states, up, BuildRules(states, nets, upRules))
+	var linkRules []*UplinkRules
+	for _, l := range links {
+		if !l.Enabled {
+			continue
+		}
+		l.Accepted = acceptedNets(rated[l.UID])
+		lu, lr := l.Kernel()
+		ups, linkRules = append(ups, lu), append(linkRules, lr)
+		nets.Sites = append(nets.Sites, lu.Allowed...)
+	}
+	for _, st := range states {
+		for _, d := range st.Devices {
+			if d.IsSite() {
+				nets.Sites = append(nets.Sites, d.Accepted...)
+			}
+		}
+	}
+	res := m.eng.Apply(states, ups, BuildRules(states, nets, upRules, linkRules...))
+	m.s2sListen(s2sAddrs(states, res))
 	if upErr != nil {
 		res.Uplink, res.UplinkUp = upErr, false
 	}
@@ -409,6 +455,11 @@ func (m *Module) Sync(ctx context.Context) {
 	case res.UplinkUp && !prev.UplinkUp:
 		m.log.Info("cloud connection running", "interface", UplinkIface)
 	}
+	for name, e := range res.Links {
+		if was := prev.Links[name]; e != nil && (was == nil || was.Error() != e.Error()) {
+			m.log.Error("site link not running", "interface", name, "err", e)
+		}
+	}
 	if res.Rules != nil && (prev.Rules == nil || prev.Rules.Error() != res.Rules.Error()) {
 		m.log.Error("rules not applied", "err", res.Rules)
 	}
@@ -426,6 +477,15 @@ func (m *Module) loop(ctx context.Context, done chan struct{}) {
 		case <-t.C:
 			m.Sync(ctx)
 			m.uplinkDrift(ctx) // neues Heimnetz, neues IPv6-Praefix, neuer VPN-Server: am Cloud Router nachziehen
+			m.linkSyncAll(ctx) // ... und mit direkt verbundenen Standorten abgleichen
+		case <-m.linkWake: // eine Einladung wurde eingefuegt: gleich abgleichen, bis die Gegenstelle antwortet
+			for i := 0; i < 6 && !m.linkSyncAll(ctx); i++ {
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(3 * time.Second):
+				}
+			}
 		}
 	}
 }

@@ -43,6 +43,12 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("GET /api/vpn64/sites", api(m.apiSites))
 	mux.Handle("PUT /api/vpn64/sites/networks", api(m.apiSiteNet))
 	mux.Handle("PUT /api/vpn64/sites/{peer}", api(m.apiSiteSave))
+	mux.Handle("GET /api/vpn64/sites/direct", api(m.apiDirect))
+	mux.Handle("POST /api/vpn64/sites/direct/invite", admin(m.apiDirectInvite)) // liefert ein Geheimnis: nur Administratoren
+	mux.Handle("POST /api/vpn64/sites/direct/join", api(m.apiDirectJoin))
+	mux.Handle("POST /api/vpn64/sites/direct/manual", api(m.apiDirectManual))
+	mux.Handle("PUT /api/vpn64/sites/direct/{uid}", api(m.apiDirectSave))
+	mux.Handle("DELETE /api/vpn64/sites/direct/{uid}", api(m.apiDirectDelete))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -69,11 +75,19 @@ func errCode(err error) (int, string) {
 		return http.StatusConflict, "network_too_small"
 	case errors.Is(err, ErrNoEndpoint):
 		return http.StatusConflict, "no_endpoint"
+	case errors.Is(err, ErrSiteKey):
+		return http.StatusConflict, "site_key"
+	case errors.Is(err, ErrInviteOwn):
+		return http.StatusConflict, "invite_own"
+	case errors.Is(err, ErrInviteUsed):
+		return http.StatusConflict, "invite_used"
+	case errors.Is(err, ErrInviteExpired):
+		return http.StatusGone, "invite_expired"
 	case errors.Is(err, errBody):
 		return http.StatusBadRequest, "invalid_body"
 	}
 	for code, e := range map[string]error{"invalid_name": ErrName, "invalid_port": ErrPort, "invalid_net4": ErrNet4, "invalid_net6": ErrNet6, "invalid_mtu": ErrMTU,
-		"invalid_endpoint": ErrEndpoint, "invalid_access": ErrAccess, "invalid_dns": ErrDNS, "invalid_key": ErrKey, "invalid_host": ErrHost, "invalid_home_nets": ErrHomeNets} {
+		"invalid_endpoint": ErrEndpoint, "invalid_access": ErrAccess, "invalid_dns": ErrDNS, "invalid_key": ErrKey, "invalid_host": ErrHost, "invalid_home_nets": ErrHomeNets, "invalid_invite": ErrInvite, "invalid_site_nets": ErrSiteNets} {
 		if errors.Is(err, e) {
 			return http.StatusBadRequest, code
 		}
@@ -783,6 +797,172 @@ func (m *Module) apiSiteNet(w http.ResponseWriter, r *http.Request) {
 	}
 	m.audit(r, "vpn64.cloud_change", in.Network, "site_net="+onOff(in.Confirmed))
 	m.apiSites(w, r)
+}
+
+// directOut: ein direkt verbundener Standort fuer die API.
+func directOut(s DirectSite) map[string]any {
+	nets := make([]map[string]string, 0, len(s.Nets))
+	for _, n := range s.Nets {
+		e := map[string]string{"network": n.Prefix.String(), "state": n.State}
+		if n.Why != "" {
+			e["reason"] = n.Why
+		}
+		nets = append(nets, e)
+	}
+	role := "client"
+	if s.Host {
+		role = "host"
+	}
+	out := map[string]any{"uid": s.UID, "name": s.Name, "role": role, "manual": s.Manual, "interface": s.IfName, "address": s.Addr, "enabled": s.Enabled, "pending": s.Pending,
+		"nat": s.NAT, "connected": s.Connected, "networks": nets}
+	if s.Host {
+		out["server"] = s.Server
+	} else {
+		out["endpoint"] = s.Endpoint
+	}
+	if !s.Expires.IsZero() {
+		out["invitation_expires"] = rfc(s.Expires)
+	}
+	if !s.Last.IsZero() {
+		out["last_handshake"] = rfc(s.Last)
+	}
+	if !s.Synced.IsZero() {
+		out["synced"] = rfc(s.Synced)
+	}
+	if s.Error != "" {
+		out["error"] = s.Error
+	}
+	return out
+}
+
+func (m *Module) directByUID(ctx context.Context, uid string) (map[string]any, bool) {
+	sites, err := m.DirectSites(ctx)
+	if err != nil {
+		return nil, false
+	}
+	for _, s := range sites {
+		if s.UID == uid {
+			return directOut(s), true
+		}
+	}
+	return nil, false
+}
+
+// siteFail beantwortet Fehler rund um direkt verbundene Standorte; alles andere wie apiFail.
+func (m *Module) siteFail(w http.ResponseWriter, err error) {
+	var ce *ClashError
+	if errors.As(err, &ce) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "home_network_clash", "network": ce.Net.String()})
+		return
+	}
+	m.apiFail(w, err)
+}
+
+// apiDirect liefert die direkt verbundenen Standorte.
+func (m *Module) apiDirect(w http.ResponseWriter, r *http.Request) {
+	sites, err := m.DirectSites(r.Context())
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(sites))
+	for _, s := range sites {
+		out = append(out, directOut(s))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sites": out})
+}
+
+// apiDirectInvite legt an einem VPN-Server einen Standort an und liefert die Einladung fuer die andere Node64 - nur
+// in dieser Antwort: {"name": "Standort B", "server": "UID"}.
+func (m *Module) apiDirectInvite(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name   string `json:"name"`
+		Server string `json:"server"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	text, d, err := m.SiteInvite(r.Context(), strings.TrimSpace(in.Name), in.Server)
+	if err != nil {
+		m.siteFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.site_invite", d.Name, "")
+	out, _ := m.directByUID(r.Context(), d.UID)
+	if out == nil {
+		out = map[string]any{"uid": d.UID}
+	}
+	out["invitation"] = text
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusCreated, out)
+}
+
+// apiDirectJoin loest eine Einladung ein: {"invitation": "n64site1-..."}.
+func (m *Module) apiDirectJoin(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Invitation string `json:"invitation"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	l, err := m.SiteJoin(r.Context(), in.Invitation)
+	if err != nil {
+		m.siteFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.site_join", l.Name, l.Endpoint)
+	out, _ := m.directByUID(r.Context(), l.UID)
+	writeJSON(w, http.StatusCreated, out)
+}
+
+// apiDirectManual legt einen Standort ohne Node64 an: {"name": "Buero", "server": "UID", "networks": ["192.168.60.0/24"]}.
+// Die Konfiguration fuer den Router liefert GET /api/vpn64/devices/{uid}/config.
+func (m *Module) apiDirectManual(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name     string   `json:"name"`
+		Server   string   `json:"server"`
+		Networks []string `json:"networks"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	d, err := m.SiteManual(r.Context(), strings.TrimSpace(in.Name), in.Server, strings.Join(in.Networks, ","))
+	if err != nil {
+		m.siteFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.site_save", d.Name, joinPrefixes(d.Nets))
+	out, _ := m.directByUID(r.Context(), d.UID)
+	writeJSON(w, http.StatusCreated, out)
+}
+
+// apiDirectSave stellt an der eigenen Verbindung zu einem Standort etwas um: {"enabled": false} bzw. {"nat": false}.
+func (m *Module) apiDirectSave(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Enabled *bool `json:"enabled"`
+		NAT     *bool `json:"nat"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	l, err := m.SetLink(r.Context(), r.PathValue("uid"), in.Enabled, in.NAT)
+	if err != nil {
+		m.siteFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.site_save", l.Name, "")
+	out, _ := m.directByUID(r.Context(), l.UID)
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (m *Module) apiDirectDelete(w http.ResponseWriter, r *http.Request) {
+	name, err := m.DeleteDirect(r.Context(), r.PathValue("uid"))
+	if err != nil {
+		m.siteFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.site_delete", name, "")
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // wayFail beantwortet Fehler rund um den Weg eines Geraets ueber den Cloud Router; alles andere wie apiFail.

@@ -55,10 +55,10 @@ func mapErr(err error) error {
 	return err
 }
 
-func (e *kernelEngine) Apply(states []ServerState, up *Uplink, rules []Rule) ApplyResult {
+func (e *kernelEngine) Apply(states []ServerState, ups []Uplink, rules []Rule) ApplyResult {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	res := ApplyResult{Servers: map[string]error{}}
+	res := ApplyResult{Servers: map[string]error{}, Links: map[string]error{}}
 	want := map[string]bool{}
 	var up0 []string
 	wc, werr := wgctrl.New()
@@ -80,18 +80,22 @@ func (e *kernelEngine) Apply(states []ServerState, up *Uplink, rules []Rule) App
 	}
 	var upIfaces []string
 	upIfaces = append(upIfaces, up0...)
-	if up != nil { // Cloud-Verbindung
-		want[UplinkIface] = true
-		switch {
-		case werr != nil:
-			res.Uplink = mapErr(werr)
-		default:
-			if err := e.applyUplink(wc, up); err != nil {
-				res.Uplink = mapErr(err)
-			} else {
-				res.UplinkUp = true
-				upIfaces = append(upIfaces, UplinkIface)
-			}
+	for i := range ups { // Cloud-Verbindung und Verbindungen zu anderen Standorten
+		name := ups[i].IfName()
+		want[name] = true
+		err := werr
+		if err == nil {
+			err = e.applyUplink(wc, &ups[i])
+		}
+		if err != nil {
+			err = mapErr(err)
+		} else {
+			upIfaces = append(upIfaces, name)
+		}
+		if name == UplinkIface {
+			res.Uplink, res.UplinkUp = err, err == nil
+		} else {
+			res.Links[name] = err
 		}
 	}
 	// Schnittstellen von VPN64, die es nicht mehr geben soll (Server geloescht oder gestoppt, Cloud-Verbindung getrennt)
@@ -123,6 +127,18 @@ func (e *kernelEngine) applyServer(wc *wgctrl.Client, st ServerState) error {
 	if err := e.applyAddrs(link, s); err != nil {
 		return mapErr(err)
 	}
+	// Netze hinter Standorten an diesem Server: je Netz eine Route ueber die Schnittstelle
+	var siteNets []netip.Prefix
+	for _, d := range st.Devices {
+		if d.IsSite() {
+			siteNets = append(siteNets, d.Accepted...)
+		}
+	}
+	defer func() {
+		if err := e.applyRoutes(link, siteNets, []netip.Prefix{s.Addr4(), s.Addr6()}); err != nil {
+			e.log.Warn("site routes not set", "interface", name, "err", err)
+		}
+	}()
 	if link.Attrs().Flags&net.FlagUp == 0 {
 		if err := netlink.LinkSetUp(link); err != nil {
 			return mapErr(err)
@@ -159,18 +175,20 @@ func (e *kernelEngine) ensureLink(name string, mtu int) (netlink.Link, error) {
 	return link, nil
 }
 
-// routeProto kennzeichnet Routen, die VPN64 fuer die Cloud-Verbindung angelegt hat (nur die raeumt es wieder weg).
+// routeProto kennzeichnet Routen, die VPN64 angelegt hat - fuer die Cloud-Verbindung und fuer Netze anderer Standorte
+// (nur die raeumt es wieder weg).
 const routeProto = 164
 
 // applyUplink bringt die Cloud-Verbindung auf den Stand der Konfiguration vom Cloud Router: Schnittstelle n64cr0 als
 // WireGuard-Client mit genau einer Gegenstelle (dem VPN Gateway), Adressen und je Netz aus den AllowedIPs eine Route
 // ueber die Schnittstelle. Unveraendertes bleibt unberuehrt, damit die Verbindung nicht abreisst.
 func (e *kernelEngine) applyUplink(wc *wgctrl.Client, up *Uplink) error {
-	link, err := e.ensureLink(UplinkIface, up.MTU)
+	name := up.IfName()
+	link, err := e.ensureLink(name, up.MTU)
 	if err != nil {
 		return err
 	}
-	dev, err := wc.Device(UplinkIface)
+	dev, err := wc.Device(name)
 	if err != nil {
 		return err
 	}
@@ -219,7 +237,7 @@ func (e *kernelEngine) applyUplink(wc *wgctrl.Client, up *Uplink) error {
 		changed = true
 	}
 	if changed {
-		if err := wc.ConfigureDevice(UplinkIface, cfg); err != nil {
+		if err := wc.ConfigureDevice(name, cfg); err != nil {
 			return err
 		}
 	}
@@ -231,19 +249,22 @@ func (e *kernelEngine) applyUplink(wc *wgctrl.Client, up *Uplink) error {
 			return err
 		}
 	}
-	return e.applyRoutes(link, up)
+	return e.applyRoutes(link, up.Allowed, up.Addrs)
 }
 
 // applyRoutes legt je Netz der AllowedIPs eine Route ueber die Cloud-Verbindung an und entfernt eigene Routen, die es
 // nicht mehr geben soll. Netze, die schon an der Schnittstelle anliegen (Adresse mit Netzlaenge), brauchen keine.
-func (e *kernelEngine) applyRoutes(link netlink.Link, up *Uplink) error {
+func (e *kernelEngine) applyRoutes(link netlink.Link, allowed, addrs []netip.Prefix) error {
 	want := map[string]netip.Prefix{}
-	for _, p := range up.Allowed {
+	for _, p := range allowed {
+		if !p.IsValid() {
+			continue
+		}
 		if p.Bits() == 0 {
 			continue // nie die Standardroute der Node in den Tunnel legen
 		}
 		onLink := false
-		for _, a := range up.Addrs {
+		for _, a := range addrs {
 			onLink = onLink || a.Masked() == p
 		}
 		if !onLink {

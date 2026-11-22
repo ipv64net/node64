@@ -1,5 +1,14 @@
 # VPN64 – Änderungen
 
+## 0.7.0 – unveröffentlicht
+
+- Standorte direkt verbinden, ohne Cloud Router: An der Node64, die aus dem Internet erreichbar ist, eine Einladung erstellen und an der anderen einfügen – fertig. Die andere Seite braucht keine Portweiterleitung und keinen VPN-Server; der Verkehr läuft direkt zwischen den Standorten.
+- Die Einladung gilt 24 Stunden, lässt sich einmal einlösen und wird nur beim Erstellen angezeigt. Nach dem Verbinden ersetzt die Gegenstelle den Schlüssel aus der Einladung durch einen eigenen.
+- Beide Node64 gleichen ihre Netze jede Minute durch den Tunnel ab (neuer VPN-Server, anderes IPv6-Präfix, weiteres Heimnetz). Netze der Gegenstelle werden nie blind übernommen: privat und ohne Überschneidung automatisch, öffentliche Adressen nach Bestätigung, eine Standardroute oder eigene Netze nie.
+- Router ohne Node64 (FRITZ!Box, OPNsense, UniFi …) als Standort: Netze dahinter eintragen, Node64 zeigt die WireGuard-Konfiguration für den Router.
+- Gleiches Heimnetz an beiden Standorten oder ein VPN-Netz, das sich mit dem Tunnel überschneidet, erkennt Node64 beim Einfügen der Einladung und sagt, was zu ändern ist.
+- Reiter *Standorte* mit dem Bereich *Direkt verbunden* (Zustand, Netze, NAT, trennen); Standorte stehen beim VPN-Server zwischen den Geräten. Lokale API `/api/vpn64/sites/direct`.
+
 ## 0.6.0 – unveröffentlicht
 
 - Neuer Reiter *Standorte*: Hängen mehrere Node64 am selben Cloud Router, erreichen sich ihre Netze gegenseitig – ohne Portweiterleitung, auch hinter DS-Lite oder CGNAT. Jede Node meldet ihre Netze und nimmt die der anderen an; neue Standorte und Netze kommen innerhalb einer Minute von selbst dazu.

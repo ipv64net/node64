@@ -367,6 +367,9 @@ func (m *Module) cloudErrText(r *http.Request, err error) string {
 	}
 	var ce *ClashError
 	if errors.As(err, &ce) {
+		if ce.Direct {
+			return m.g.T(r, "vpn64.direct.err_clash", "net", ce.Net.String())
+		}
 		return m.g.T(r, "vpn64.cloud.err.clash", "net", ce.Net.String())
 	}
 	for key, e := range map[string]error{"uplink_exists": ErrUplinkExists, "no_uplink": ErrNoUplink, "way": ErrWay, "way_no_uplink": ErrWayNoUplink, "way_access": ErrWayAccess,

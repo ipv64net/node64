@@ -125,7 +125,16 @@ func ParseWGConf(conf string) (WGConf, error) {
 // der Kernel Routen ueber die Schnittstelle an.
 type Uplink struct {
 	WGConf
-	MTU int
+	MTU   int
+	Iface string // Schnittstelle; leer = Cloud-Verbindung (n64cr0)
+}
+
+// IfName ist der Name der Schnittstelle im Kernel.
+func (u Uplink) IfName() string {
+	if u.Iface == "" {
+		return UplinkIface
+	}
+	return u.Iface
 }
 
 // UplinkRules: was die Regeln ueber die Cloud-Verbindung wissen muessen.
@@ -135,6 +144,7 @@ type UplinkRules struct {
 	NAT      bool           // ins Heimnetz mit der Adresse der Node
 	Devices  []CloudDev     // eigene Geraete mit einem Peer am Gateway: fuer sie gilt ihre Auswahl
 	Hidden   []netip.Prefix // eigene Netze, die am Cloud Router nicht gemeldet sind: von dort mit der Tunnel-Adresse hinaus (NAT)
+	Iface    string         // Schnittstelle; leer = Cloud-Verbindung (n64cr0)
 }
 
 // UplinkRow ist die gespeicherte Cloud-Verbindung.

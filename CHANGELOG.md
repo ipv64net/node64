@@ -8,6 +8,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 - VPN64: Reiter *Cloud Router 64* – den Cloud Router von ipv64.net in Node64 verwalten (VPN Gateways, Peers mit QR-Code, Routen, Portmapping, öffentliche IPs, OSPF). Änderungen laufen als Aufträge mit Fortschritt; die Grenzen der Account-Klasse stehen dabei. Braucht nur den ipv64-API-Key.
 - VPN64: Hybrid – Node64 verbindet sich von innen mit dem Cloud Router 64 (keine Portweiterleitung, geht hinter DS-Lite und CGNAT) und meldet Heimnetz und VPN-Netze. Geräte bekommen wahlweise zwei Wege nach Hause: direkt und über den Cloud Router, mit je einem QR-Code.
 - VPN64: Standorte verbinden – mehrere Node64 am selben Cloud Router erreichen gegenseitig ihre Netze, ohne Portweiterleitung und ohne Routen von Hand. Netze je Standort an- und abwählbar; Geräte mit der neuen Auswahl *Heimnetz und alle Standorte* erreichen sie ebenfalls.
+- VPN64: Standorte direkt verbinden, ohne Cloud Router – Einladung an der erreichbaren Node64 erstellen, an der anderen einfügen; die Netze gleichen beide danach selbst ab. Auch Router ohne Node64 (FRITZ!Box, OPNsense, UniFi) lassen sich als Standort anlegen.
 
 ## 1.7.11 – 2026-11-22
 
