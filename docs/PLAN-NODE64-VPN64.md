@@ -1,9 +1,10 @@
 # Plan: VPN64 (WireGuard in Node64, Cloud Router 64 verwalten, Standorte verbinden)
 
-Stand 2026-11-20, **Plan v11 nach den Vorgaben von Dennis und einer Selbstprüfung (2026-11-22). Vom Modul ist noch nichts gebaut.
+Stand 2026-11-20, **Plan v12 nach den Vorgaben von Dennis und einer Selbstprüfung (2026-11-22). Vom Modul ist noch nichts gebaut.
 Die Ergänzung der API (P1) ist live, die Versuche (V0) sind erledigt: Kernel
 ([Abschnitt 17](#17-ergebnisse-v0--kernel-teil-2026-11-22)) und Cloud Router
-([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). Als Nächstes folgt V1.** Alle Entscheidungen sind getroffen; was
+([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). V1 ist begonnen
+([Abschnitt 19](#19-stand-des-baus)).** Alle Entscheidungen sind getroffen; was
 technisch noch zu belegen ist, steht in [Abschnitt 15](#15-validitätsprüfung).
 
 Grundlagen: [PLAN-NODE64-DNS64.md](PLAN-NODE64-DNS64.md), [PLAN-NODE64-DYNDNS.md](PLAN-NODE64-DYNDNS.md), Doku des Cloud Routers unter ipv64.net/docs (Seiten
@@ -971,3 +972,18 @@ Als Wartegrenze je Schritt reichen damit 2 Minuten; danach gilt ein Auftrag als 
 
 **Noch offen:** Portmapping mit UDP und über IPv6, Verhalten bei erreichter Grenze der Kontoklasse (das Testkonto
 ist Company), mehrere Gateways in einem Cloud Router, OSPF und öffentliche IPs. Nichts davon blockiert V1 bis V3.
+
+## 19. Stand des Baus
+
+Gebaut wird im Zweig `vpn64` (eigener Arbeitsordner `.claude/worktrees/vpn64`, weil mehrere Sitzungen denselben
+Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Host-Netz, `NET_ADMIN`, eigenes Volume
+`node64-vpn64-data`.
+
+| Datum | Stand | Commit |
+|---|---|---|
+| 2026-11-22 | **V1 Teil 1 – Modulgerüst.** Rechenlogik (`calc.go`: Netze frei wählbar, nächste freie Adresse, Überschneidungen, AllowedIPs je Zugriff, Konfiguration der Geräte mit MTU, Keepalive 25 s und Preshared Key), Datenhaltung (`store.go`, zwei Tabellen, Schlüssel verschlüsselt), Prüfung der Voraussetzungen, Seite `/vpn64`. Auf der Testnode eingeschaltet; die Prüfung erkennt dort `NET_ADMIN`, Kernel 6.1, IPv4-Weiterleitung an, IPv6-Weiterleitung aus, Host-Netz. | `6d7d180c` |
+
+**Als Nächstes (V1 Teil 2):** die Schnittstellen im Kernel (Netlink, `wgctrl`, nftables mit NAT, Regeln je Gerät und
+der Freigabe in `DOCKER-USER`), übernehmen statt neu anlegen beim Neustart, Heimnetze der Node ermitteln.
+**Danach (V1 Teil 3):** Oberfläche mit verbundenen Karten, Assistent, Formulare, QR-Code, Zustand je Gerät, API,
+Ports-Übersicht, Doku.
