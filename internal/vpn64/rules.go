@@ -68,7 +68,7 @@ func States(servers []Server, devices []Device, now time.Time) []ServerState {
 		}
 		st := ServerState{Server: s}
 		for _, d := range devices {
-			if d.Server == s.UID && d.Active(now) {
+			if d.Server == s.UID && d.Active(now) && d.Direct() { // nur ueber den Cloud Router: kein Peer am lokalen Server
 				st.Devices = append(st.Devices, d)
 			}
 		}
@@ -164,6 +164,7 @@ func uplinkRules(states []ServerState, home4, home6 []netip.Prefix, up *UplinkRu
 		p := netip.PrefixFrom(g, g.BitLen())
 		rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: p, Verdict: VerdictDrop}, Rule{Chain: ChainInput, In: ifn, Src: p, Verdict: VerdictDrop})
 	}
+	rules = append(rules, cloudDevRules(up.Devices, home4, home6)...) // Geraete ueber den Cloud Router: vor den allgemeinen Regeln
 	targets := append(append([]netip.Prefix{}, home4...), home6...)
 	for _, st := range states {
 		targets = append(targets, st.Server.Net4, st.Server.Net6)

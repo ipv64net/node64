@@ -133,6 +133,7 @@ type UplinkRules struct {
 	Gateways []netip.Addr   // Adressen des Gateways selbst: so kommt Verkehr aus dem Internet ueber ein Portmapping an
 	Senders  []netip.Prefix // erlaubte Absender: Netz des Gateways und die angenommenen Netze anderer Standorte
 	NAT      bool           // ins Heimnetz mit der Adresse der Node
+	Devices  []CloudDev     // eigene Geraete mit einem Peer am Gateway: fuer sie gilt ihre Auswahl
 }
 
 // UplinkRow ist die gespeicherte Cloud-Verbindung.
@@ -504,8 +505,21 @@ func (m *Module) UplinkDisconnect(ctx context.Context, actor string) (Job, error
 	if !ok {
 		return Job{}, ErrNoUplink
 	}
-	return m.enqueue(ctx, actor, "uplink_disconnect", UplinkName, step("uplink.forget"), step("uplink.unroute", "router", row.Router, "peer", row.Peer),
-		step("peer.delete", "peer", row.Peer))
+	// Geraete mit einem Peer am Gateway: ihr Cloud-Profil geht mit, sie bleiben mit dem direkten Weg
+	steps := []Step{step("uplink.forget"), step("uplink.unroute", "router", row.Router, "peer", row.Peer)}
+	devices, err := m.st.Devices(ctx, "")
+	if err != nil {
+		return Job{}, err
+	}
+	for _, d := range devices {
+		if d.CloudPeer != "" || d.ViaCloud() {
+			steps = append(steps, step("device.cloud", "device", d.UID, "peer", "", "way", WayDirect))
+		}
+		if d.CloudPeer != "" {
+			steps = append(steps, step("peer.delete", "peer", d.CloudPeer))
+		}
+	}
+	return m.enqueue(ctx, actor, "uplink_disconnect", UplinkName, append(steps, step("peer.delete", "peer", row.Peer))...)
 }
 
 // UplinkSetNAT schaltet NAT ins Heimnetz fuer Verkehr aus der Cloud-Verbindung.

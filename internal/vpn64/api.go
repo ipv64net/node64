@@ -113,22 +113,38 @@ func (m *Module) audit(r *http.Request, action, target, details string) {
 }
 
 type deviceOut struct {
-	UID           string `json:"uid"`
-	Server        string `json:"server"`
-	Name          string `json:"name"`
-	Address4      string `json:"address4"`
-	Address6      string `json:"address6"`
-	Access        string `json:"access"`
-	PublicKey     string `json:"public_key"`
-	HasPrivateKey bool   `json:"has_private_key"` // false = Schluessel bleibt auf dem Geraet, kein QR-Code
-	Enabled       bool   `json:"enabled"`
-	Expires       string `json:"expires,omitempty"`
-	Expired       bool   `json:"expired"`
-	Connected     bool   `json:"connected"`
-	Endpoint      string `json:"endpoint,omitempty"`
-	LastHandshake string `json:"last_handshake,omitempty"`
-	Rx            int64  `json:"rx_bytes"`
-	Tx            int64  `json:"tx_bytes"`
+	UID           string    `json:"uid"`
+	Server        string    `json:"server"`
+	Name          string    `json:"name"`
+	Address4      string    `json:"address4"`
+	Address6      string    `json:"address6"`
+	Access        string    `json:"access"`
+	PublicKey     string    `json:"public_key"`
+	HasPrivateKey bool      `json:"has_private_key"` // false = Schluessel bleibt auf dem Geraet, kein QR-Code
+	Enabled       bool      `json:"enabled"`
+	Expires       string    `json:"expires,omitempty"`
+	Expired       bool      `json:"expired"`
+	Connected     bool      `json:"connected"`
+	Endpoint      string    `json:"endpoint,omitempty"`
+	LastHandshake string    `json:"last_handshake,omitempty"`
+	Rx            int64     `json:"rx_bytes"`
+	Tx            int64     `json:"tx_bytes"`
+	Way           string    `json:"way"`              // direct | cloud | both
+	Direct        bool      `json:"direct_connected"` // gerade direkt verbunden
+	Cloud         *cloudOut `json:"cloud,omitempty"`  // Cloud-Profil (Peer am Cloud Router)
+}
+
+// cloudOut ist der Zustand des Cloud-Profils eines Geraets.
+type cloudOut struct {
+	Peer      string `json:"peer"`
+	Address4  string `json:"address4"`
+	Address6  string `json:"address6"`
+	Pending   bool   `json:"pending"`
+	Lost      bool   `json:"lost"`
+	Connected bool   `json:"connected"`
+	Last      string `json:"last_handshake_age,omitempty"`
+	Rx        int64  `json:"rx_bytes"`
+	Tx        int64  `json:"tx_bytes"`
 }
 
 type serverOut struct {
@@ -162,9 +178,13 @@ func rfc(t time.Time) string {
 }
 
 func toDeviceOut(d DeviceStatus, hasKey bool) deviceOut {
-	return deviceOut{UID: d.Device.UID, Server: d.Device.Server, Name: d.Device.Name, Address4: d.Addr4.String(), Address6: d.Addr6.String(), Access: d.Device.Access,
+	out := deviceOut{UID: d.Device.UID, Server: d.Device.Server, Name: d.Device.Name, Address4: d.Addr4.String(), Address6: d.Addr6.String(), Access: d.Device.Access,
 		PublicKey: d.Device.PublicKey, HasPrivateKey: hasKey, Enabled: d.Device.Enabled, Expires: rfc(d.Device.Expires), Expired: d.Expired, Connected: d.Connected,
-		Endpoint: d.Stat.Endpoint, LastHandshake: rfc(d.Stat.LastHandshake), Rx: d.Stat.Rx, Tx: d.Stat.Tx}
+		Endpoint: d.Stat.Endpoint, LastHandshake: rfc(d.Stat.LastHandshake), Rx: d.Stat.Rx, Tx: d.Stat.Tx, Way: d.Device.Way, Direct: d.Direct}
+	if c := d.Cloud; c != nil {
+		out.Cloud = &cloudOut{Peer: c.Peer, Address4: c.Addr4, Address6: c.Addr6, Pending: c.Pending, Lost: c.Lost, Connected: c.Connected, Last: c.Last, Rx: c.Rx, Tx: c.Tx}
+	}
+	return out
 }
 
 // serversOut liest den Zustand und formt ihn fuer die API (ohne Schluessel).
@@ -373,6 +393,7 @@ type deviceIn struct {
 	Enabled   *bool   `json:"enabled"`
 	Expires   *string `json:"expires"`    // RFC 3339, leer = laeuft nicht ab
 	PublicKey *string `json:"public_key"` // nur beim Anlegen: Schluessel bleibt auf dem Geraet
+	Way       *string `json:"way"`        // direct | cloud | both (cloud und both brauchen die Cloud-Verbindung)
 }
 
 func (in deviceIn) apply(d *Device) error {
@@ -384,6 +405,9 @@ func (in deviceIn) apply(d *Device) error {
 	}
 	if in.Enabled != nil {
 		d.Enabled = *in.Enabled
+	}
+	if in.Way != nil {
+		d.Way = *in.Way
 	}
 	if in.Expires != nil {
 		d.Expires = time.Time{}
@@ -430,9 +454,9 @@ func (m *Module) apiDeviceAdd(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	saved, err := m.AddDevice(r.Context(), d)
-	if err != nil {
-		m.apiFail(w, err)
+	saved, err := m.AddDevice(WithActor(r.Context(), m.actor(r)), d)
+	if err != nil && saved.UID == "" {
+		m.wayFail(w, err)
 		return
 	}
 	m.audit(r, "vpn64.device_add", saved.Name, saved.Access)
@@ -458,9 +482,9 @@ func (m *Module) apiDeviceSave(w http.ResponseWriter, r *http.Request) {
 		m.apiFail(w, err)
 		return
 	}
-	saved, err := m.UpdateDevice(r.Context(), d)
+	saved, err := m.UpdateDevice(WithActor(r.Context(), m.actor(r)), d)
 	if err != nil {
-		m.apiFail(w, err)
+		m.wayFail(w, err)
 		return
 	}
 	m.audit(r, "vpn64.device_save", saved.Name, saved.Access)
@@ -471,10 +495,10 @@ func (m *Module) apiDeviceSave(w http.ResponseWriter, r *http.Request) {
 func (m *Module) apiDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	d, err := m.st.Device(r.Context(), r.PathValue("uid"))
 	if err == nil {
-		err = m.DeleteDevice(r.Context(), d.UID)
+		err = m.DeleteDevice(WithActor(r.Context(), m.actor(r)), d.UID)
 	}
 	if err != nil {
-		m.apiFail(w, err)
+		m.wayFail(w, err)
 		return
 	}
 	m.audit(r, "vpn64.device_delete", d.Name, "")
@@ -496,11 +520,15 @@ func (m *Module) apiDeviceRotate(w http.ResponseWriter, r *http.Request) {
 // Abruf steht im Audit-Log. Mit "Accept: text/plain" als Datei, sonst als JSON.
 func (m *Module) apiDeviceConfig(w http.ResponseWriter, r *http.Request) {
 	conf, d, err := m.DeviceConfig(r.Context(), r.PathValue("uid"))
+	cloud := r.URL.Query().Get("way") == "cloud" // das Profil ueber den Cloud Router (frisch von ipv64 geholt)
+	if cloud {
+		conf, d, err = m.DeviceCloudConfig(r.Context(), r.PathValue("uid"))
+	}
 	if err != nil {
-		m.apiFail(w, err)
+		m.wayFail(w, err)
 		return
 	}
-	m.audit(r, "vpn64.device_config", d.Name, "")
+	m.audit(r, "vpn64.device_config", d.Name, map[bool]string{true: "cloud"}[cloud])
 	w.Header().Set("Cache-Control", "no-store")
 	if strings.Contains(r.Header.Get("Accept"), "text/plain") {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -685,4 +713,25 @@ func (m *Module) apiUplinkDisconnect(w http.ResponseWriter, r *http.Request) {
 	}
 	m.audit(r, "vpn64.uplink_disconnect", UplinkName, "")
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID, "kind": j.Kind, "steps": j.Total()})
+}
+
+// wayFail beantwortet Fehler rund um den Weg eines Geraets ueber den Cloud Router; alles andere wie apiFail.
+func (m *Module) wayFail(w http.ResponseWriter, err error) {
+	for code, e := range map[string]error{"invalid_way": ErrWay, "no_cloud_connection": ErrWayNoUplink, "cloud_way_not_for_guests": ErrWayAccess, "cloud_profile_pending": ErrWayBusy} {
+		if errors.Is(err, e) {
+			status := http.StatusConflict
+			if e == ErrWay {
+				status = http.StatusBadRequest
+			}
+			writeJSON(w, status, map[string]string{"error": err.Error(), "code": code})
+			return
+		}
+	}
+	var le *LimitError
+	var ae *ipv64api.APIError
+	if errors.As(err, &le) || errors.As(err, &ae) || errors.Is(err, ErrNoKey) {
+		m.cloudFail(w, err)
+		return
+	}
+	m.apiFail(w, err)
 }

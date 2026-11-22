@@ -230,14 +230,14 @@ func (s *Store) DeleteServer(ctx context.Context, uid string) error {
 	return tx.Commit()
 }
 
-const deviceCols = `uid, server, name, host, access, private_key, public_key, psk, enabled, expires, created, updated`
+const deviceCols = `uid, server, name, host, access, private_key, public_key, psk, enabled, expires, created, updated, way, cloud_peer, cloud4, cloud6`
 
 func (s *Store) scanDevice(sc interface{ Scan(...any) error }) (Device, error) {
 	var d Device
 	var priv, psk string
 	var enabled int
 	var expires, created, updated int64
-	if err := sc.Scan(&d.UID, &d.Server, &d.Name, &d.Host, &d.Access, &priv, &d.PublicKey, &psk, &enabled, &expires, &created, &updated); err != nil {
+	if err := sc.Scan(&d.UID, &d.Server, &d.Name, &d.Host, &d.Access, &priv, &d.PublicKey, &psk, &enabled, &expires, &created, &updated, &d.Way, &d.CloudPeer, &d.Cloud4, &d.Cloud6); err != nil {
 		return d, err
 	}
 	d.Enabled, d.Expires, d.Created, d.Updated = enabled == 1, fromUnix(expires), fromUnix(created), fromUnix(updated)
@@ -299,6 +299,10 @@ func (s *Store) AddDevice(ctx context.Context, d Device) (Device, error) {
 		return d, err
 	}
 	d.Name = strings.TrimSpace(d.Name)
+	if d.Way == "" {
+		d.Way = WayDirect
+	}
+	d.CloudPeer, d.Cloud4, d.Cloud6 = "", "", ""
 	if d.Access == "" {
 		d.Access = srv.Access
 	}
@@ -323,8 +327,9 @@ func (s *Store) AddDevice(ctx context.Context, d Device) (Device, error) {
 	if err := s.keyFree(ctx, d.PublicKey, ""); err != nil {
 		return d, err
 	}
-	_, err = s.core.Writer().ExecContext(ctx, `INSERT INTO vpn64_devices (`+deviceCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		d.UID, d.Server, d.Name, d.Host, d.Access, s.seal(d.PrivateKey), d.PublicKey, s.seal(d.PSK), b2i(d.Enabled), toUnix(d.Expires), toUnix(d.Created), toUnix(d.Updated))
+	_, err = s.core.Writer().ExecContext(ctx, `INSERT INTO vpn64_devices (`+deviceCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+		d.UID, d.Server, d.Name, d.Host, d.Access, s.seal(d.PrivateKey), d.PublicKey, s.seal(d.PSK), b2i(d.Enabled), toUnix(d.Expires), toUnix(d.Created), toUnix(d.Updated),
+		d.Way, "", "", "")
 	return d, err
 }
 
@@ -341,7 +346,7 @@ func (s *Store) keyFree(ctx context.Context, pub, self string) error {
 	return nil
 }
 
-// UpdateDevice aendert Name, Zugriff, an/aus und Ablauf eines Geraets (Adresse und Schluessel bleiben).
+// UpdateDevice aendert Name, Zugriff, Weg, an/aus und Ablauf eines Geraets (Adresse und Schluessel bleiben).
 func (s *Store) UpdateDevice(ctx context.Context, d Device) (Device, error) {
 	old, err := s.Device(ctx, d.UID)
 	if err != nil {
@@ -352,13 +357,33 @@ func (s *Store) UpdateDevice(ctx context.Context, d Device) (Device, error) {
 		return d, err
 	}
 	old.Name, old.Access, old.Enabled, old.Expires = strings.TrimSpace(d.Name), d.Access, d.Enabled, d.Expires
+	if d.Way != "" {
+		old.Way = d.Way
+	}
 	old.Updated = s.now().UTC().Truncate(time.Second)
 	if err := ValidateDevice(srv, old); err != nil {
 		return old, err
 	}
-	_, err = s.core.Writer().ExecContext(ctx, `UPDATE vpn64_devices SET name = ?, access = ?, enabled = ?, expires = ?, updated = ? WHERE uid = ?`,
-		old.Name, old.Access, b2i(old.Enabled), toUnix(old.Expires), toUnix(old.Updated), old.UID)
+	_, err = s.core.Writer().ExecContext(ctx, `UPDATE vpn64_devices SET name = ?, access = ?, way = ?, enabled = ?, expires = ?, updated = ? WHERE uid = ?`,
+		old.Name, old.Access, old.Way, b2i(old.Enabled), toUnix(old.Expires), toUnix(old.Updated), old.UID)
 	return old, err
+}
+
+// SetDeviceCloud merkt am Geraet seinen Peer am Cloud Router samt Adressen (peer leer = keiner mehr). way setzt
+// dabei den Weg neu (leer = bleibt) - z. B. zurueck auf "direct", wenn die Cloud-Verbindung getrennt wird.
+func (s *Store) SetDeviceCloud(ctx context.Context, uid, peer, addr4, addr6, way string) error {
+	q, args := `UPDATE vpn64_devices SET cloud_peer = ?, cloud4 = ?, cloud6 = ?`, []any{peer, addr4, addr6}
+	if way != "" {
+		q, args = q+`, way = ?`, append(args, way)
+	}
+	res, err := s.core.Writer().ExecContext(ctx, q+` WHERE uid = ?`, append(args, uid)...)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 // RotateDeviceKeys gibt dem Geraet ein neues Schluesselpaar und einen neuen Preshared Key (neuer QR-Code noetig).

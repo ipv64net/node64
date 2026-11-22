@@ -101,6 +101,10 @@ type Device struct {
 	PSK        string
 	Enabled    bool
 	Expires    time.Time // Null = laeuft nicht ab
+	Way        string    // direct | cloud | both (devcloud.go)
+	CloudPeer  string    // Kennung des Peers am Cloud Router (leer = keiner bzw. noch nicht angelegt)
+	Cloud4     string    // seine Adressen im Netz des Gateways
+	Cloud6     string
 	Created    time.Time
 	Updated    time.Time
 }
@@ -208,6 +212,9 @@ func ValidateDevice(s Server, d Device) error {
 	}
 	if !validAccess(d.Access) {
 		return ErrAccess
+	}
+	if d.Way != "" && !validWay(d.Way) { // leer gilt als direkt
+		return ErrWay
 	}
 	if d.Host < 2 || d.Host > s.MaxHost() {
 		return ErrHost

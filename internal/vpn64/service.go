@@ -184,11 +184,28 @@ func (m *Module) SaveServer(ctx context.Context, s Server) (Server, error) {
 func (m *Module) DeleteServer(ctx context.Context, uid string) error {
 	m.write.Lock()
 	defer m.write.Unlock()
+	devices, err := m.st.Devices(ctx, uid)
+	if err != nil {
+		return err
+	}
+	var steps []Step // Cloud-Profile der Geraete gehen mit
+	for _, d := range devices {
+		if m.cloudBusy(ctx, d.UID) {
+			return ErrWayBusy
+		}
+		if d.CloudPeer != "" {
+			steps = append(steps, step("peer.delete", "peer", d.CloudPeer))
+		}
+	}
+	s, _ := m.st.Server(ctx, uid)
 	if err := m.st.DeleteServer(ctx, uid); err != nil {
 		return err
 	}
 	m.Sync(ctx)
-	return nil
+	if len(steps) > 0 {
+		_, err = m.enqueue(ctx, actorOf(ctx), "device_cloud_remove", s.Name, steps...)
+	}
+	return err
 }
 
 // RotateServerKey gibt dem Server ein neues Schluesselpaar.
@@ -206,22 +223,59 @@ func (m *Module) RotateServerKey(ctx context.Context, uid string) (Server, error
 func (m *Module) AddDevice(ctx context.Context, d Device) (Device, error) {
 	m.write.Lock()
 	defer m.write.Unlock()
-	out, err := m.st.AddDevice(ctx, d)
-	if err == nil {
-		m.Sync(ctx)
+	if d.Way == "" {
+		d.Way = WayDirect
 	}
-	return out, err
+	if d.Access == "" {
+		if s, err := m.st.Server(ctx, d.Server); err == nil {
+			d.Access = s.Access
+		}
+	}
+	if _, err := m.checkWay(ctx, d); err != nil {
+		return d, err
+	}
+	if d.ViaCloud() { // der Peer am Cloud Router muss noch in die Kontoklasse passen
+		cs, err := m.linked(ctx, true)
+		if err != nil {
+			return d, err
+		}
+		if cs.Account.Peers.Full() {
+			return d, &LimitError{"peers", cs.Account.Peers.Limit}
+		}
+	}
+	out, err := m.st.AddDevice(ctx, d)
+	if err != nil {
+		return out, err
+	}
+	m.Sync(ctx)
+	return out, m.deviceWayChanged(ctx, actorOf(ctx), Device{}, out)
 }
 
 // UpdateDevice aendert ein Geraet.
 func (m *Module) UpdateDevice(ctx context.Context, d Device) (Device, error) {
 	m.write.Lock()
 	defer m.write.Unlock()
-	out, err := m.st.UpdateDevice(ctx, d)
-	if err == nil {
-		m.Sync(ctx)
+	old, err := m.st.Device(ctx, d.UID)
+	if err != nil {
+		return d, err
 	}
-	return out, err
+	if d.Way == "" {
+		d.Way = old.Way
+	}
+	if d.Way != old.Way || d.Access != old.Access {
+		if m.cloudBusy(ctx, d.UID) {
+			return old, ErrWayBusy
+		}
+		if _, err := m.checkWay(ctx, d); err != nil {
+			return old, err
+		}
+	}
+	out, err := m.st.UpdateDevice(ctx, d)
+	if err != nil {
+		return out, err
+	}
+	m.Sync(ctx)
+	return out, m.deviceWayChanged(ctx, actorOf(ctx), old, out)
 }
 
 // RotateDeviceKeys gibt dem Geraet neue Schluessel.
@@ -239,11 +293,33 @@ func (m *Module) RotateDeviceKeys(ctx context.Context, uid string) (Device, erro
 func (m *Module) DeleteDevice(ctx context.Context, uid string) error {
 	m.write.Lock()
 	defer m.write.Unlock()
+	d, err := m.st.Device(ctx, uid)
+	if err != nil {
+		return err
+	}
+	if m.cloudBusy(ctx, uid) {
+		return ErrWayBusy
+	}
 	if err := m.st.DeleteDevice(ctx, uid); err != nil {
 		return err
 	}
 	m.Sync(ctx)
-	return nil
+	if d.CloudPeer != "" { // sein Peer am Cloud Router geht mit
+		_, err = m.enqueue(ctx, actorOf(ctx), "device_cloud_remove", d.Name, step("peer.delete", "peer", d.CloudPeer))
+	}
+	return err
+}
+
+type actorKey struct{}
+
+// WithActor merkt im Kontext, wer eine Aenderung ausloest (fuer Auftraege, die daraus entstehen).
+func WithActor(ctx context.Context, actor string) context.Context {
+	return context.WithValue(ctx, actorKey{}, actor)
+}
+
+func actorOf(ctx context.Context) string {
+	a, _ := ctx.Value(actorKey{}).(string)
+	return a
 }
 
 // autoDNS: DNS-Adressen fuer Geraete ohne eigene Angabe am Server. Laeuft DNS64, die Adressen der Node im VPN (dann
@@ -260,6 +336,9 @@ func (m *Module) DeviceConfig(ctx context.Context, uid string) (string, Device, 
 	d, err := m.st.Device(ctx, uid)
 	if err != nil {
 		return "", d, err
+	}
+	if !d.Direct() { // nur ueber den Cloud Router: es gibt kein direktes Profil
+		return "", d, ErrWay
 	}
 	s, err := m.st.Server(ctx, d.Server)
 	if err != nil {
@@ -296,6 +375,10 @@ func (m *Module) Sync(ctx context.Context) {
 		upErr = err
 	} else if ok {
 		up, upRules, upErr = row.Kernel()
+		if upRules != nil {
+			now := m.now()
+			upRules.Devices = cloudDevs(servers, devices, func(d Device) bool { return d.Active(now) })
+		}
 	}
 	res := m.eng.Apply(states, up, BuildRules(states, m.Nets(ctx), upRules))
 	if upErr != nil {
@@ -347,8 +430,10 @@ type DeviceStatus struct {
 	Addr4     netip.Addr
 	Addr6     netip.Addr
 	Stat      PeerStat
-	Connected bool
+	Connected bool // direkt oder ueber den Cloud Router
+	Direct    bool // direkt verbunden (Kernel)
 	Expired   bool
+	Cloud     *CloudPeerState // Cloud-Profil (nil = keines)
 }
 
 // ServerStatus ist ein VPN-Server mit Zustand und Geraeten.
@@ -372,6 +457,13 @@ func (m *Module) Status(ctx context.Context) ([]ServerStatus, error) {
 		return nil, err
 	}
 	stats, serr := m.eng.Stats()
+	var cs *CloudState // nur lesen, wenn ein Geraet ueber den Cloud Router geht
+	for _, d := range devices {
+		if d.ViaCloud() || d.CloudPeer != "" {
+			cs = m.CloudPeek(ctx)
+			break
+		}
+	}
 	m.mu.Lock()
 	last, running := m.last, m.running
 	m.mu.Unlock()
@@ -396,7 +488,9 @@ func (m *Module) Status(ctx context.Context) ([]ServerStatus, error) {
 			a4, a6 := s.DeviceAddrs(d)
 			ds := DeviceStatus{Device: d, Addr4: a4.Addr(), Addr6: a6.Addr(), Stat: peers[d.PublicKey], Expired: d.Expired(now)}
 			ds.Device.PrivateKey, ds.Device.PSK = "", ""
-			ds.Connected = st.Running && d.Active(now) && ds.Stat.Connected(now)
+			ds.Direct = st.Running && d.Active(now) && d.Direct() && ds.Stat.Connected(now)
+			ds.Cloud = deviceCloudState(d, cs)
+			ds.Connected = ds.Direct || (ds.Cloud != nil && ds.Cloud.Connected && d.Active(now))
 			if ds.Connected {
 				st.Connected++
 			}

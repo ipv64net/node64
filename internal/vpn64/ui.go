@@ -581,7 +581,7 @@ func (m *Module) postServerDelete(w http.ResponseWriter, r *http.Request) {
 	const back = "/vpn64/servers"
 	s, err := m.st.Server(r.Context(), r.PathValue("uid"))
 	if err == nil {
-		err = m.DeleteServer(r.Context(), s.UID)
+		err = m.DeleteServer(WithActor(r.Context(), m.actor(r)), s.UID)
 	}
 	if err != nil {
 		m.fail(w, r, err, back)
@@ -627,7 +627,7 @@ func (m *Module) postDeviceAdd(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d.Expires = exp
-	saved, err := m.AddDevice(r.Context(), d)
+	saved, err := m.AddDevice(WithActor(r.Context(), m.actor(r)), d)
 	if err != nil {
 		m.fail(w, r, err, back)
 		return
@@ -648,7 +648,7 @@ func (m *Module) postDevice(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, r, err, back)
 		return
 	}
-	saved, err := m.UpdateDevice(r.Context(), d)
+	saved, err := m.UpdateDevice(WithActor(r.Context(), m.actor(r)), d)
 	if err != nil {
 		m.fail(w, r, err, back)
 		return
@@ -690,7 +690,7 @@ func (m *Module) postDeviceRotate(w http.ResponseWriter, r *http.Request) {
 func (m *Module) postDeviceDelete(w http.ResponseWriter, r *http.Request) {
 	d, err := m.st.Device(r.Context(), r.PathValue("uid"))
 	if err == nil {
-		err = m.DeleteDevice(r.Context(), d.UID)
+		err = m.DeleteDevice(WithActor(r.Context(), m.actor(r)), d.UID)
 	}
 	if err != nil {
 		m.fail(w, r, err, "/vpn64/servers")

@@ -468,6 +468,8 @@ func (m *Module) send(ctx context.Context, c *ipv64api.Client, key string, j *Jo
 		return c.SetPublicIPDisabled(ctx, key, a["router"], argID(a, "id"), a["disabled"] == "1")
 	case "ip.delete":
 		return c.DeletePublicIP(ctx, key, a["router"], argID(a, "id"))
+	case "device.cloud": // Peer eines Geraets am Cloud Router merken bzw. vergessen (devcloud.go)
+		return m.deviceCloudStep(ctx, c, key, a)
 	default:
 		return m.uplinkSend(ctx, c, key, st, a) // Schritte der Cloud-Verbindung (uplink.go)
 	}
@@ -511,6 +513,9 @@ func (m *Module) setAllowed(ctx context.Context, c *ipv64api.Client, key, peer, 
 // ready: der Eintrag, den der Schritt geaendert hat, ist wieder bereit (bzw. beim Loeschen: verschwunden).
 func (m *Module) ready(ctx context.Context, c *ipv64api.Client, key string, j *Job, st *Step, a map[string]string) (bool, error) {
 	kind, _, _ := strings.Cut(st.Op, ".")
+	if kind == "device" {
+		return true, nil
+	}
 	if kind == "uplink" {
 		return m.uplinkReady(ctx, c, key, st, a)
 	}
