@@ -348,6 +348,7 @@ func run() error {
 	dnsModule.SetIPAM(func() bool { return modules.IsRunning(ipam64.Name) }) // Eintraege aus IPAM64 nur dort aendern
 	// VPN64 (standardmaessig aus): lokale VPN-Server auf Basis von WireGuard im Kernel
 	vpnModule := vpn64.New(st, logger.Slog(), box)
+	vpnModule.SetKey(ipv64Key)                                                    // Cloud Router 64 ueber die API v2 verwalten
 	vpnModule.SetPorts(portReg)                                                   // neuen UDP-Port vor dem Speichern pruefen
 	vpnModule.SetDNSRunning(func() bool { return modules.IsRunning(dns64.Name) }) // Geraete bekommen dann die Node als DNS
 	// DynDNS-Namen dieser Node als Vorschlag fuer die Adresse von aussen

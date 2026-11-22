@@ -56,6 +56,18 @@ type Module struct {
 	dnsRunning func() bool
 	hints      func(context.Context) []string // Vorschlaege fuer die Adresse von aussen
 
+	// Cloud Router 64 (cloud.go, cloudjobs.go)
+	key         CloudKey
+	cmu         sync.Mutex // schuetzt cstate und cdirty
+	cfetch      sync.Mutex // nur eine Abfrage bei ipv64 zur Zeit
+	cstate      *CloudState
+	cdirty      bool
+	jobMu       sync.Mutex // ein Auftrag zur Zeit; auch fuer Abbrechen und Fortsetzen
+	jobWake     chan struct{}
+	jobsDone    chan struct{}
+	poll        time.Duration // Abstand der Abfragen, solange ein Schritt wartet
+	stepTimeout time.Duration // Wartegrenze je Schritt
+
 	// austauschbar fuer Tests
 	prereq   func() Prereq   // Umgebung pruefen
 	hostNets func() HostNets // Netze der Node lesen
@@ -67,7 +79,8 @@ type Module struct {
 func New(core *store.Store, log *slog.Logger, box *secrets.Box) *Module {
 	l := log.With("module", Name)
 	return &Module{core: core, log: l, st: newStore(core, box), eng: newEngine(l), prereq: checkPrereq, hostNets: detectHostNets,
-		probe: func(port int) error { return ports.Probe(ports.UDP, "", port) }, now: time.Now}
+		probe: func(port int) error { return ports.Probe(ports.UDP, "", port) }, now: time.Now,
+		jobWake: make(chan struct{}, 1), poll: defaultPoll, stepTimeout: defaultStepTimeout}
 }
 
 // SetPorts verbindet das Port-Verzeichnis des Kerns (Pruefung neuer Ports; Anmeldung mit portReg.Provide(Name, m.Claims)).
@@ -101,8 +114,9 @@ func (m *Module) Start(ctx context.Context) error {
 		return nil
 	}
 	life, cancel := context.WithCancel(context.Background())
-	m.running, m.cancel, m.done = true, cancel, make(chan struct{})
+	m.running, m.cancel, m.done, m.jobsDone = true, cancel, make(chan struct{}), make(chan struct{})
 	go m.loop(life, m.done)
+	go m.jobLoop(life, m.jobsDone) // Auftraege am Cloud Router; offene laufen nach einem Neustart hier weiter
 	return nil
 }
 
@@ -115,13 +129,16 @@ func (m *Module) Stop(ctx context.Context) error {
 		m.mu.Unlock()
 		return nil
 	}
-	cancel, done := m.cancel, m.done
-	m.running, m.cancel, m.done = false, nil, nil
+	cancel, done, jobs := m.cancel, m.done, m.jobsDone
+	m.running, m.cancel, m.done, m.jobsDone = false, nil, nil, nil
 	m.mu.Unlock()
 	cancel()
-	select {
-	case <-done:
-	case <-time.After(stopWait):
+	wait := time.After(stopWait)
+	for _, ch := range []chan struct{}{done, jobs} {
+		select {
+		case <-ch:
+		case <-wait:
+		}
 	}
 	if enabled, err := m.core.ModuleEnabled(ctx, Name); err == nil && !enabled {
 		m.mu.Lock()
