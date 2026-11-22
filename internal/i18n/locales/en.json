@@ -71,6 +71,7 @@
     "state_warn": "Warning",
     "state_crit": "Critical",
     "ipam64": "IPAM64",
+    "vpn64": "VPN64",
     "group_overview": "Overview",
     "group_modules": "Modules",
     "group_system": "System",
@@ -1975,6 +1976,7 @@
     "load_more": "Load older",
     "area": {
       "ipam64": "IPAM64",
+      "vpn64": "VPN64",
       "all": "All",
       "login": "Sign-in",
       "settings": "Settings",
@@ -5440,7 +5442,44 @@
       "hostkey": "Host key missing: “Test connection” and confirm the fingerprint."
     }
   },
+  "vpn64": {
+    "title": "VPN64",
+    "intro": "Local VPN servers based on WireGuard: create a server, create a device, scan the QR code. This stage shows the requirements and the existing VPN servers; creating them follows with the next stage.",
+    "prereq": {
+      "title": "Requirements",
+      "ready": "ready",
+      "not_ready": "something is missing",
+      "unsupported": "Local VPN servers are only available on Linux, because WireGuard is part of the kernel there.",
+      "net_admin": "NET_ADMIN capability",
+      "net_admin_hint": "Node64 may not create network interfaces. Docker: start the container with --cap-add NET_ADMIN (Compose: cap_add: [NET_ADMIN]).",
+      "kernel": "WireGuard loaded in the kernel, kernel",
+      "kernel_autoload": "WireGuard available in the kernel (loaded with the first VPN server), kernel",
+      "kernel_old": "Kernel older than 5.6",
+      "kernel_old_hint": "WireGuard is only a fixed part of the kernel since 5.6. If your distribution ships it anyway, VPN64 works; otherwise the host cannot load the module (some NAS devices).",
+      "forward4": "IPv4 forwarding",
+      "forward4_hint": "Without forwarding, devices only reach Node64 itself. Bridge network: --sysctl net.ipv4.ip_forward=1 on the container. Host network: net.ipv4.ip_forward=1 on the host.",
+      "forward6": "IPv6 forwarding",
+      "forward6_hint": "Without it only IPv4 reaches the home network and the internet. Bridge network: --sysctl net.ipv6.conf.all.forwarding=1. Host network: enable it on the host and set accept_ra=2 on the LAN interface, otherwise the host loses its IPv6 route.",
+      "bridge": "Docker bridge network",
+      "bridge_hint": "Every VPN server needs its UDP port as -p on the container, e.g. -p 51820:51820/udp. Devices reach the home network and the internet; devices in the home network cannot reach the VPN devices on their own.",
+      "hostnet": "Host network or directly on Linux",
+      "hostnet_hint": "VPN64 creates interfaces and rules on the host (names n64vpn…) and removes them again when switched off."
+    },
+    "servers": {
+      "title": "VPN servers",
+      "name": "Name",
+      "nets": "Networks",
+      "port": "Port",
+      "devices": "Devices",
+      "none": "No VPN server created yet."
+    }
+  },
   "modinfo": {
+    "vpn64": {
+      "desc": "Local VPN servers based on WireGuard: connect devices by QR code, IPv4 and IPv6, several servers with their own network and port.",
+      "h1": "Connect devices by QR code",
+      "h2": "Node64 generates addresses, AllowedIPs and keys"
+    },
     "ipam64": {
       "desc": "Plans prefixes and fixed addresses for IPv4 and IPv6 and shows what is really in use on your network – merged from DHCP, local DNS, Monitor64, PROXY64 and the neighbour table.",
       "h1": "Prefix tree, address grid and free addresses",

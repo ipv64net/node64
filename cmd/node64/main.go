@@ -69,6 +69,7 @@ import (
 	"github.com/ipv64net/node64/internal/store"
 	nodesync "github.com/ipv64net/node64/internal/sync"
 	"github.com/ipv64net/node64/internal/usercluster"
+	"github.com/ipv64net/node64/internal/vpn64"
 	"github.com/ipv64net/node64/internal/web"
 )
 
@@ -345,6 +346,8 @@ func run() error {
 	ipamModule.SetNotifier(dispatcher.Dispatch) // neue Konflikte, neue Geraete
 	modules.Register(ipamModule)
 	dnsModule.SetIPAM(func() bool { return modules.IsRunning(ipam64.Name) }) // Eintraege aus IPAM64 nur dort aendern
+	// VPN64 (standardmaessig aus): lokale VPN-Server auf Basis von WireGuard im Kernel
+	modules.Register(vpn64.New(st, logger.Slog(), box))
 	// Verknuepfung mit ipv64.net (Sync-Client); standalone bleibt alles wie gehabt
 	syncClient := nodesync.New(nodesync.Deps{Core: st, HC: hcModule, NF: nfStore, Box: box, Version: Version, Log: logger.Slog(), Senders: notify.Senders(Version), Modules: modules,
 		UnlinkAPI: func(ctx context.Context, nodeID string, keep bool) error { // hubs nicht erreichbar: ueber die API v2 trennen

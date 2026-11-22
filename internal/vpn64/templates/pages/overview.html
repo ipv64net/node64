@@ -1,0 +1,41 @@
+{{define "content"}}
+{{$d := .Data}}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+	<h1 class="h4 mb-0 me-auto"><i class="bi bi-shield-shaded text-primary me-1"></i>{{.T "vpn64.title"}}</h1>
+</div>
+<p class="text-body-secondary small">{{.T "vpn64.intro"}}</p>
+
+<div class="card mb-3" id="vpn64-prereq">
+	<div class="card-header d-flex flex-wrap align-items-center gap-2">
+		<span class="me-auto"><i class="bi bi-clipboard-check text-primary"></i> {{.T "vpn64.prereq.title"}}</span>
+		{{if $d.Ready}}<span class="badge text-bg-success">{{.T "vpn64.prereq.ready"}}</span>{{else}}<span class="badge text-bg-danger">{{.T "vpn64.prereq.not_ready"}}</span>{{end}}
+	</div>
+	{{if not $d.Prereq.Supported}}
+	<div class="card-body small">{{.T "vpn64.prereq.unsupported"}}</div>
+	{{else}}
+	<ul class="list-group list-group-flush small">
+		{{range $d.Prereq.Checks}}
+		<li class="list-group-item d-flex flex-wrap align-items-start gap-2" data-check="{{.Key}}" data-state="{{.State}}">
+			{{if eq .State "ok"}}<i class="bi bi-check-circle-fill text-success"></i>{{else if eq .State "fail"}}<i class="bi bi-x-octagon-fill text-danger"></i>{{else if eq .State "warn"}}<i class="bi bi-exclamation-triangle-fill text-warning"></i>{{else}}<i class="bi bi-info-circle text-body-secondary"></i>{{end}}
+			<span class="flex-grow-1"><span class="fw-semibold">{{$.T (print "vpn64.prereq." .Key)}}</span>{{if .Value}} <span class="font-monospace text-body-secondary">{{.Value}}</span>{{end}}
+				{{if ne .State "ok"}}<span class="d-block text-body-secondary">{{$.T (print "vpn64.prereq." .Key "_hint")}}</span>{{end}}</span>
+		</li>
+		{{end}}
+	</ul>
+	{{end}}
+</div>
+
+<div class="card mb-3" id="vpn64-servers">
+	<div class="card-header"><i class="bi bi-hdd-network text-primary"></i> {{.T "vpn64.servers.title"}}</div>
+	{{if $d.Servers}}
+	<div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small">
+		<thead><tr><th class="ps-3">{{.T "vpn64.servers.name"}}</th><th>{{.T "vpn64.servers.nets"}}</th><th>{{.T "vpn64.servers.port"}}</th><th>{{.T "vpn64.servers.devices"}}</th></tr></thead>
+		<tbody>
+			{{range $d.Servers}}<tr><td class="ps-3">{{.Server.Name}}</td><td class="font-monospace">{{.Server.Net4}}<br>{{.Server.Net6}}</td><td class="font-monospace">UDP {{.Server.Port}}</td><td>{{len .Devices}}</td></tr>{{end}}
+		</tbody>
+	</table></div>
+	{{else}}
+	<div class="card-body small text-body-secondary">{{.T "vpn64.servers.none"}}</div>
+	{{end}}
+</div>
+{{end}}
