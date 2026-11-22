@@ -33,7 +33,7 @@ type APIError struct {
 	Code       string // z. B. limit_reached, domain_not_in_account
 	Limit      string // bei limit_reached: welche Grenze (CDN64: domains, subdomains, mappings, tunnels; leer = keine Angabe)
 	Detail     string
-	RetryAfter time.Duration // aus Retry-After (bisher nur HoneypotReport), 0 = keine Angabe
+	RetryAfter time.Duration // aus retry_after der Antwort bzw. Retry-After (HoneypotReport), 0 = keine Angabe
 }
 
 // Is: ein APIError mit 401 gilt als ErrUnauthorized.
@@ -206,12 +206,14 @@ func (c *Client) do(ctx context.Context, method, key, path string, in any, out a
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		e := &APIError{Status: resp.StatusCode}
 		var p struct {
-			Detail string `json:"detail"`
-			Code   string `json:"code"`
-			Limit  string `json:"limit"`
+			Detail string  `json:"detail"`
+			Code   string  `json:"code"`
+			Limit  string  `json:"limit"`
+			Retry  float64 `json:"retry_after"` // Sekunden (z. B. bei 409 gateway_busy und 429)
 		}
 		if json.Unmarshal(body, &p) == nil {
 			e.Detail, e.Code, e.Limit = p.Detail, p.Code, p.Limit
+			e.RetryAfter = time.Duration(p.Retry * float64(time.Second))
 		}
 		return e
 	}
