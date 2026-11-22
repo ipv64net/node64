@@ -46,6 +46,8 @@
 
 <div id="vpn64-jobs" data-live>{{template "vpn64-jobs" (dict "V" . "Jobs" $d.Jobs "ReadOnly" $d.ReadOnly)}}</div>
 
+{{template "vpn64-uplink" (dict "V" . "D" $d)}}
+
 {{range $d.Routers}}
 {{$r := .}}
 <div class="card mb-3" id="cr-{{.ID}}">
@@ -205,7 +207,7 @@
 				{{range .Peers}}
 				<tr{{if .Disabled}} class="text-body-secondary"{{end}}>
 					<td class="ps-3"><span class="vpn-dot {{.Dot}}"></span></td>
-					<td><a class="text-reset text-decoration-none" href="/vpn64/cloud/peers/{{.ID}}"><i class="bi {{if .S2S}}bi-buildings{{else}}bi-phone{{end}} text-body-secondary"></i> {{.Name}}</a></td>
+					<td><a class="text-reset text-decoration-none" href="/vpn64/cloud/peers/{{.ID}}"><i class="bi {{if .S2S}}bi-buildings{{else}}bi-phone{{end}} text-body-secondary"></i> {{.Name}}</a>{{if eq .Own "node"}} <span class="badge text-bg-primary">{{$.T "vpn64.cloud.own_node"}}</span>{{else if eq .Own "device"}} <a class="badge text-bg-light border text-decoration-none" href="/vpn64/devices/{{.DeviceUID}}">{{$.T "vpn64.cloud.own_device"}}</a>{{end}}</td>
 					<td class="font-monospace">{{.IPv4}}{{if .IPv6}}<br>{{.IPv6}}{{end}}</td>
 					<td>{{if .S2S}}<span class="badge text-bg-info">{{$.T "vpn64.cloud.kind_site"}}</span>{{else}}<span class="badge text-bg-light border">{{$.T "vpn64.cloud.kind_device"}}</span>{{end}}</td>
 					<td>{{template "vpn64-cstate" (dict "V" $ "State" .State "Disabled" .Disabled)}}</td>
@@ -213,7 +215,7 @@
 					<td class="font-monospace text-nowrap"><i class="bi bi-arrow-down"></i> {{$.Bytes .Tx}} <i class="bi bi-arrow-up"></i> {{$.Bytes .Rx}}</td>
 					<td class="text-end text-nowrap pe-3">
 						<a class="btn btn-sm btn-outline-secondary" href="/vpn64/cloud/peers/{{.ID}}"><i class="bi bi-qr-code"></i> {{$.T "vpn64.servers.qr"}}</a>
-						{{if not $d.ReadOnly}}
+						{{if and (not $d.ReadOnly) (not .Own)}}
 						<form method="post" action="/vpn64/cloud/peers/{{.ID}}/do/{{if .Disabled}}start{{else}}stop{{end}}" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-secondary" type="submit">{{if .Disabled}}{{$.T "vpn64.servers.start"}}{{else}}{{$.T "vpn64.servers.stop"}}{{end}}</button></form>
 						<form method="post" action="/vpn64/cloud/peers/{{.ID}}/do/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.cloud.peer_delete_confirm" "name" .Name}}" aria-label="{{$.T "common.delete"}}" title="{{$.T "common.delete"}}"><i class="bi bi-trash"></i></button></form>
 						{{end}}

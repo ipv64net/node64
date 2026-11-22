@@ -4,8 +4,8 @@ VPN64 ist das Node64-Modul für VPN-Server im eigenen Netz: Server anlegen, Ger�
 erzeugt Schlüssel, Adressen und die passende Konfiguration und setzt die Regeln, wer was erreichen darf. Plan und
 Entscheidungen: [PLAN-NODE64-VPN64.md](PLAN-NODE64-VPN64.md).
 
-Stand: lokale VPN-Server (Stufe V1) und die Verwaltung des Cloud Router 64 (Stufe V2). Die Verbindung beider (Hybrid) und das
-Verbinden von Standorten folgen.
+Stand: lokale VPN-Server (Stufe V1), die Verwaltung des Cloud Router 64 (V2) und der Hybrid aus beidem (V3). Das Verbinden von
+Standorten folgt.
 
 ## Voraussetzungen
 
@@ -99,6 +99,49 @@ der Account-Klasse erreicht ist, versucht Node64 es nicht erneut.
 
 Im Portal von ipv64.net bleiben: die Firewall des Cloud Routers, die Live-Routing-Tabelle und die Live-Daten von OSPF.
 
+## Hybrid: Node64 am Cloud Router
+
+Im Reiter *Cloud Router 64* verbindet die Karte **Cloud-Verbindung dieser Node64** die Node mit einem VPN Gateway – mit
+einem neuen Cloud Router oder einem vorhandenen Gateway. Node64 richtet dafür als einen Auftrag ein:
+
+1. einen Peer für die Node am Gateway (bei einem neuen Cloud Router den mitgelieferten), als Standort mit Keepalive,
+2. Routen am Cloud Router für Heimnetze, das wechselnde IPv6-Präfix und die VPN-Netze der laufenden Server,
+3. die AllowedIPs dieses Peers (Netz des Gateways und angenommene Netze anderer Standorte),
+4. die Verbindung selbst: Node64 holt die fertige Konfiguration beim Cloud Router ab und baut den Tunnel **von innen** auf
+   (Schnittstelle `n64cr0`). Das braucht keine Portweiterleitung und geht auch hinter DS-Lite oder CGNAT.
+
+Braucht `NET_ADMIN` wie lokale VPN-Server, aber keinen lokalen VPN-Server. Ändert sich etwas (neues Präfix, neuer
+oder gestoppter VPN-Server), zieht Node64 die Routen von selbst nach. *Trennen* entfernt die Routen, den Peer der
+Node und die Cloud-Profile der Geräte; der Cloud Router bleibt.
+
+**Wer sein Heimnetz meldet, öffnet es für die Peers dieses Cloud Routers.** Node64 filtert deshalb selbst:
+
+- Aus der Cloud-Verbindung kommt nur durch, was von *angenommenen Netzen* stammt (Netz des Gateways, Netze anderer
+  Standorte) – und nur zu Heimnetzen und VPN-Netzen.
+- Netze anderer Standorte nimmt Node64 nur an, wenn sie privat sind und sich mit nichts Eigenem überschneiden.
+  Öffentliche Adressen, eine Standardroute oder ein Netz dieser Node werden abgelehnt und so angezeigt.
+- Verkehr aus dem Internet über ein Portmapping des Cloud Routers wird verworfen.
+- *NAT ins Heimnetz* (Vorgabe an): Verkehr aus der Cloud-Verbindung tritt im Heimnetz mit der Adresse der Node auf.
+
+### Geräte mit zwei Wegen
+
+Sobald die Cloud-Verbindung steht, hat jedes Gerät die Auswahl **Wege nach Hause**:
+
+| Weg | Bedeutung |
+|---|---|
+| **Direkt** | Peer am lokalen VPN-Server; braucht die Portweiterleitung im Router |
+| **Beide** | zusätzlich ein Peer am Cloud Router: zwei Profile („Zuhause“ und „Zuhause über Cloud“), zwei QR-Codes; am Gerät schaltet man um |
+| **Nur über den Cloud Router** | kein Peer am lokalen Server – z. B. hinter DS-Lite, wo der direkte Weg nicht geht |
+
+- Das Cloud-Profil erreicht das Netz des Gateways, das VPN-Netz des Geräts und die Heimnetze (bei „Nur das VPN-Netz“
+  ohne Heimnetze). Internet läuft dabei weiter direkt am Gerät – der Cloud Router ist kein Ausgang ins Internet.
+  Gäste („Nur Internet“) können deshalb nicht über den Cloud Router kommen.
+- Die Auswahl *Darf erreichen* setzt Node64 auch auf diesem Weg durch; ein ausgeschaltetes oder abgelaufenes Gerät
+  kommt nicht mehr durch und wird am Cloud Router gestoppt.
+- Je Gerät mit Cloud-Profil zählt ein Peer gegen die Grenze der Account-Klasse; Verkehr zählt gegen Traffic und
+  Bandbreite.
+- Die Übersicht zeigt links, was direkt verbunden ist, und rechts, was über den Cloud Router kommt.
+
 ## Sicherheit
 
 - Private Schlüssel und Preshared Keys liegen verschlüsselt in der Datenbank der Node. QR-Code und Konfiguration
@@ -121,4 +164,6 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `POST /api/vpn64/servers/{uid}/devices`, `PUT` / `DELETE /api/vpn64/devices/{uid}` | Geräte |
 | `POST /api/vpn64/devices/{uid}/rotate-keys` | Schlüssel des Geräts erneuern |
 | `GET /api/vpn64/devices/{uid}/config` | Konfiguration (nur Administratoren; `Accept: text/plain` liefert die Datei) |
+| `GET` / `POST` / `PUT` / `DELETE /api/vpn64/uplink` | Cloud-Verbindung: Zustand; verbinden (`{"new_router": "Name"}` oder `{"gateway": "Kennung"}`); `{"nat": false}`; trennen |
+| Geräte: Feld `way` | `direct`, `both` oder `cloud`; `GET /api/vpn64/devices/{uid}/config?way=cloud` liefert das Cloud-Profil |
 | `GET /api/vpn64/cloud` | Cloud Router 64: Konto, Cloud Router mit Gateways, Peers, Routen, Portmapping und die Aufträge (nur lesen; `?fresh=1` liest neu bei ipv64). Ändern geht über die Oberfläche oder die API von ipv64. |

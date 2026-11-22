@@ -71,7 +71,7 @@
 		{{if $d.Bridge}}{{$.T "vpn64.servers.forward_bridge" "port" .Port}}{{else if $d.NodeIP}}{{$.T "vpn64.servers.forward_host" "port" .Port "ip" $d.NodeIP}}{{else}}{{$.T "vpn64.servers.forward" "port" .Port}}{{end}}</div>
 	{{end}}
 	<div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small">
-		<thead><tr><th class="ps-3"></th><th>{{$.T "vpn64.servers.device"}}</th><th>{{$.T "vpn64.servers.addrs"}}</th><th>{{$.T "vpn64.servers.access"}}</th><th>{{$.T "vpn64.servers.last"}}</th><th>{{$.T "vpn64.servers.traffic"}}</th><th></th></tr></thead>
+		<thead><tr><th class="ps-3"></th><th>{{$.T "vpn64.servers.device"}}</th><th>{{$.T "vpn64.servers.addrs"}}</th><th>{{$.T "vpn64.servers.access"}}</th>{{if $d.Uplink}}<th>{{$.T "vpn64.servers.ways"}}</th>{{end}}<th>{{$.T "vpn64.servers.last"}}</th><th>{{$.T "vpn64.servers.traffic"}}</th><th></th></tr></thead>
 		<tbody id="vpn64-tb-{{.UID}}" data-live>
 			{{range .Devices}}
 			<tr{{if or (not .Enabled) .Expired}} class="text-body-secondary"{{end}}>
@@ -79,6 +79,7 @@
 				<td><a class="text-reset text-decoration-none" href="/vpn64/devices/{{.UID}}"><i class="bi {{.Icon}} text-body-secondary"></i> {{.Name}}</a>{{if .Expired}} <span class="badge text-bg-warning">{{$.T "vpn64.state.expired"}}</span>{{else if not .Enabled}} <span class="badge text-bg-secondary">{{$.T "vpn64.state.disabled"}}</span>{{end}}</td>
 				<td class="font-monospace">{{.Addr4}}<br>{{.Addr6}}</td>
 				<td>{{$.T (print "vpn64.access." .Access)}}</td>
+				{{if $d.Uplink}}<td class="text-nowrap">{{if ne .Way "cloud"}}<span class="badge {{if .Direct}}text-bg-success{{else}}text-bg-light border{{end}}">{{$.T "vpn64.servers.way_direct"}}</span>{{end}}{{if ne .Way "direct"}} <span class="badge {{if .CloudOn}}text-bg-success{{else if .CloudPending}}text-bg-warning{{else}}text-bg-light border{{end}}">{{$.T "vpn64.servers.way_cloud"}}</span>{{end}}</td>{{end}}
 				<td>{{if .Connected}}{{$.T "vpn64.state.now"}}{{else if .Last.IsZero}}{{$.T "common.never"}}{{else}}{{$.Ago .Last}}{{end}}</td>
 				<td class="font-monospace text-nowrap"><span title="{{$.T "vpn64.servers.traffic_down"}}"><i class="bi bi-arrow-down"></i> {{$.Bytes .Tx}}</span> <span title="{{$.T "vpn64.servers.traffic_up"}}"><i class="bi bi-arrow-up"></i> {{$.Bytes .Rx}}</span></td>
 				<td class="text-end text-nowrap pe-3">
@@ -92,7 +93,7 @@
 				</td>
 			</tr>
 			{{else}}
-			<tr><td colspan="7" class="text-body-secondary ps-3">{{$.T "vpn64.servers.no_devices"}}</td></tr>
+			<tr><td colspan="8" class="text-body-secondary ps-3">{{$.T "vpn64.servers.no_devices"}}</td></tr>
 			{{end}}
 		</tbody>
 	</table></div>
@@ -125,6 +126,13 @@
 					{{template "vpn64-access" (dict "V" . "Accesses" $d.Accesses "Sel" "home" "ID" "vpn64-add-access")}}
 					<div class="form-text" data-vpn64-access-hint="vpn64-add-access">{{.T "vpn64.access_hint.home"}}</div>
 				</div>
+				{{if $d.Ways}}
+				<div class="mb-3">
+					<label class="form-label" for="vpn64-add-way">{{.T "vpn64.way.label"}}</label>
+					<select class="form-select" name="way" id="vpn64-add-way">{{range $d.Ways}}<option value="{{.}}">{{$.T (print "vpn64.way." .)}}</option>{{end}}</select>
+					<div class="form-text">{{.T "vpn64.way.hint"}}</div>
+				</div>
+				{{end}}
 				<div>
 					<label class="form-label" for="vpn64-add-expires">{{.T "vpn64.device.expires"}}</label>
 					<input class="form-control" type="date" id="vpn64-add-expires" name="expires">

@@ -71,6 +71,13 @@ func TestCloudDevRules(t *testing.T) {
 	}
 }
 
+// sortedNets: Netze in der Reihenfolge, in der sie verglichen werden (das IPv6-Netz eines Servers ist zufaellig).
+func sortedNets(list ...string) string {
+	ps := pfxs(list...)
+	sortPrefixes(ps)
+	return joinPrefixes(ps)
+}
+
 func allowedOf(p *ipv64api.CRPeer) string {
 	var nets []netip.Prefix
 	for _, n := range p.AllowedIPs {
@@ -140,7 +147,7 @@ func TestDeviceWays(t *testing.T) {
 	}
 	_, _, p, err := m.CloudPeer(ctx, d.CloudPeer)
 	if err != nil || p.Name != "Handy" || p.Keepalive != "00:00:25" || p.SiteToSite || p.Disabled || p.DNSServer != "" ||
-		allowedOf(p) != "10.7.0.0/24, 10.8.0.0/24, 192.168.178.0/24, fd64::/64, "+srv.Net6.String() {
+		allowedOf(p) != sortedNets("10.7.0.0/24", "10.8.0.0/24", "192.168.178.0/24", "fd64::/64", srv.Net6.String()) {
 		t.Fatalf("Peer am Cloud Router: %+v %s %v", p, allowedOf(p), err)
 	}
 	if _, g := m.Cloud(ctx, true).Gateway(gid); len(g.Peers) != 2 {
@@ -188,7 +195,7 @@ func TestDeviceWays(t *testing.T) {
 		t.Fatal(err)
 	}
 	c.run(3 * time.Second)
-	if _, _, p, _ = m.CloudPeer(ctx, d.CloudPeer); allowedOf(p) != "10.7.0.0/24, 10.8.0.0/24, fd64::/64, "+srv.Net6.String() {
+	if _, _, p, _ = m.CloudPeer(ctx, d.CloudPeer); allowedOf(p) != sortedNets("10.7.0.0/24", "10.8.0.0/24", "fd64::/64", srv.Net6.String()) {
 		t.Fatalf("AllowedIPs nach der Aenderung: %s", allowedOf(p))
 	}
 	if r := rules(); strings.Contains(r, "forward accept 10.7.0.3 192.168.178.0/24") || !strings.Contains(r, "forward accept 10.7.0.3 10.8.0.0/24") {

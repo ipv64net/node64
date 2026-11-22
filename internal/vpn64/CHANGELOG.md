@@ -1,5 +1,14 @@
 # VPN64 – Änderungen
 
+## 0.5.0 – unveröffentlicht
+
+- Hybrid – Cloud-Verbindung: Node64 verbindet sich als Peer mit einem VPN Gateway des Cloud Router 64 (neuer Cloud Router oder vorhandenes Gateway). Der Tunnel wird von innen aufgebaut und braucht keine Portweiterleitung – auch hinter DS-Lite oder CGNAT.
+- Node64 meldet Heimnetze, das wechselnde IPv6-Präfix und die VPN-Netze als Routen am Cloud Router und zieht sie nach, wenn sich etwas ändert (neues Präfix, neuer oder gestoppter VPN-Server).
+- Geräte mit zwei Wegen: je Gerät direkt, über den Cloud Router oder beides – dann gibt es zwei Profile („Zuhause“ und „Zuhause über Cloud“) mit je einem QR-Code. Das Cloud-Profil legt Node64 am Cloud Router an und hält es aktuell (Name, an/aus, Zugriff).
+- Schutz: Aus der Cloud-Verbindung kommt nur durch, was von angenommenen Netzen stammt, und nur zu Heimnetzen und VPN-Netzen. Für eigene Geräte gilt ihre Auswahl auch auf diesem Weg. Verkehr aus dem Internet über ein Portmapping wird verworfen. Netze anderer Standorte nimmt Node64 nur an, wenn sie privat sind und sich mit nichts Eigenem überschneiden.
+- Übersicht mit vier Spalten: direkt verbunden – diese Node64 (VPN-Server und Cloud-Verbindung) – Cloud Router 64 – über den Cloud Router. Im Reiter *Cloud Router 64* ist gekennzeichnet, was Node64 selbst angelegt hat.
+- Trennen räumt auf: gemeldete Routen, der Peer der Node und die Cloud-Profile der Geräte verschwinden am Cloud Router; der Cloud Router selbst bleibt. Lokale API `/api/vpn64/uplink`, Geräte mit `way`.
+
 ## 0.4.0 – unveröffentlicht
 
 - Neuer Reiter *Cloud Router 64*: den Cloud Router von ipv64.net vollständig in Node64 verwalten – Cloud Router, VPN Gateways (Name, Netze, stoppen und starten, Schlüssel, OSPF), Peers (anlegen, einstellen, AllowedIPs, stoppen und starten, Schlüssel), Routen, Portmapping und öffentliche IPs. Braucht nur den ipv64-API-Key, keinen lokalen VPN-Server und kein `NET_ADMIN`.

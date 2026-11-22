@@ -384,6 +384,7 @@ tr.ipam-hit > * { --bs-table-bg-state: var(--bs-primary-bg-subtle); }
 .vpn-dot.wait { --c: #f59c1a; --n64-ns-rgb: 245, 156, 26; animation: n64-ns-pulse 2s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) { .vpn-dot { animation: none !important; } }
 .vpn-topo { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 5rem; align-items: center; }
+.vpn-topo4 { grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 4rem; }
 .vpn-topo > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .vpn-col { display: flex; flex-direction: column; gap: .75rem; position: relative; z-index: 1; min-width: 0; }
 .vpn-colh { font-size: .8rem; color: var(--bs-secondary-color); display: flex; align-items: center; gap: .4rem; min-height: 1.5rem; }
@@ -405,3 +406,5 @@ a.vpn-card:hover { border-color: var(--n64-border-strong, var(--bs-secondary-col
 .vpn-hit { animation: vpn-hit 1.6s ease-out; }
 @keyframes vpn-hit { 0% { box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .45); } 100% { box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), 0); } }
 @media (max-width: 767.98px) { .vpn-topo { grid-template-columns: 1fr; row-gap: 1.25rem; } .vpn-topo > svg, .vpn-bub { display: none; } }
+@media (max-width: 1199.98px) { .vpn-topo4 { grid-template-columns: 1fr; row-gap: 1.25rem; } .vpn-topo4 > svg, .vpn-topo4 .vpn-bub { display: none; } }
+.vpn-sans { font-family: var(--bs-body-font-family); }

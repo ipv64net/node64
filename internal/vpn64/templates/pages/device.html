@@ -3,7 +3,7 @@
 {{$dv := $d.Device}}
 {{$s := $d.Server}}
 {{template "vpn64-head" (dict "V" . "Tab" "servers")}}
-<div data-vpn64-live="/vpn64/devices/{{$dv.UID}}?live=1">
+<div data-vpn64-live="/vpn64/devices/{{$dv.UID}}?live=1" data-vpn64-shape="{{$d.Shape}}">
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
 	<a class="btn btn-sm btn-outline-secondary" href="/vpn64/servers#srv-{{$s.UID}}"><i class="bi bi-arrow-left"></i> {{$s.Name}}</a>
 	<h2 class="h5 mb-0"><i class="bi {{$dv.Icon}} text-body-secondary"></i> {{$dv.Name}}</h2>
@@ -13,9 +13,11 @@
 <div class="row g-3">
 	<div class="col-lg-6">
 		<div class="card mb-3" id="vpn64-qr-card">
-			<div class="card-header"><i class="bi bi-qr-code text-primary"></i> {{.T "vpn64.device.qr_title"}}</div>
+			<div class="card-header"><i class="bi bi-qr-code text-primary"></i> {{if $d.Ways}}{{.T "vpn64.device.qr_direct"}}{{else}}{{.T "vpn64.device.qr_title"}}{{end}}</div>
 			<div class="card-body">
-				{{if not $d.Secrets}}
+				{{if eq $dv.Way "cloud"}}
+				<div class="small text-body-secondary">{{.T "vpn64.device.cloud_only"}}</div>
+				{{else if not $d.Secrets}}
 				<div class="small text-body-secondary">{{.T "vpn64.device.admin_only"}}</div>
 				{{else if $d.NoEndpoint}}
 				<div class="alert alert-warning small mb-0" id="vpn64-no-endpoint"><i class="bi bi-globe2"></i> {{.T "vpn64.device.no_endpoint"}} <a class="alert-link" href="/vpn64/settings">{{.T "vpn64.device.no_endpoint_link"}}</a></div>
@@ -46,6 +48,39 @@
 				{{end}}
 			</div>
 		</div>
+		{{if ne $dv.Way "direct"}}
+		<div class="card mb-3" id="vpn64-cloudqr-card">
+			<div class="card-header d-flex flex-wrap align-items-center gap-2"><span class="me-auto"><i class="bi bi-cloud text-primary"></i> {{.T "vpn64.device.qr_cloud"}}</span>
+				<span class="font-monospace small text-body-secondary">{{$dv.Cloud4}}</span></div>
+			<div class="card-body">
+				{{if not $d.Secrets}}
+				<div class="small text-body-secondary">{{.T "vpn64.device.admin_only"}}</div>
+				{{else if $dv.CloudLost}}
+				<div class="alert alert-warning small mb-0">{{.T "vpn64.device.cloud_lost"}}</div>
+				{{else if or $d.CloudBusy (not $dv.CloudPeer)}}
+				<div class="small text-body-secondary d-flex align-items-center gap-2" id="vpn64-cloud-busy"><span class="vpn-dot wait"></span> {{.T "vpn64.device.cloud_busy"}}</div>
+				{{else if $d.CloudErr}}
+				<div class="alert alert-warning small mb-0">{{$d.CloudErr}}</div>
+				{{else if $d.CloudConfig}}
+				<div class="d-flex flex-wrap gap-3 align-items-start">
+					<img class="vpn-qr" id="vpn64-cloudqr" src="{{$d.CloudQR}}" alt="{{.T "vpn64.servers.qr"}}" width="240" height="240">
+					<div class="flex-grow-1 small vpn-qr-text">
+						<p>{{.T "vpn64.device.cloud_hint"}}</p>
+						<div class="d-flex flex-wrap gap-2">
+							<a class="btn btn-sm btn-outline-secondary" href="/vpn64/devices/{{$dv.UID}}/config?way=cloud"><i class="bi bi-download"></i> {{.T "vpn64.device.download"}}</a>
+							<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-cloudconf-box" aria-expanded="false" aria-controls="vpn64-cloudconf-box"><i class="bi bi-file-text"></i> {{.T "vpn64.device.show"}}</button>
+						</div>
+					</div>
+				</div>
+				<div class="collapse mt-3" id="vpn64-cloudconf-box">
+					<pre class="vpn-pre" id="vpn64-cloudconf">{{$d.CloudConfig}}</pre>
+					<button class="btn btn-sm btn-outline-secondary mt-2" type="button" data-copy-target="#vpn64-cloudconf"><i class="bi bi-clipboard"></i> {{.T "common.copy"}}</button>
+				</div>
+				<div class="form-text mt-3"><i class="bi bi-shield-lock"></i> {{.T "vpn64.cloud.peer_secret_hint"}}</div>
+				{{end}}
+			</div>
+		</div>
+		{{end}}
 	</div>
 
 	<div class="col-lg-6">
@@ -64,6 +99,13 @@
 						<div class="form-text" data-vpn64-access-hint="vpn64-dev-access">{{.T (print "vpn64.access_hint." $dv.Access)}}</div>
 						<div class="form-text">{{.T "vpn64.device.access_change"}}</div>
 					</div>
+					{{if $d.Ways}}
+					<div class="mb-3">
+						<label class="form-label" for="vpn64-dev-way">{{.T "vpn64.way.label"}}</label>
+						<select class="form-select" name="way" id="vpn64-dev-way">{{range $d.Ways}}<option value="{{.}}"{{if eq . $dv.Way}} selected{{end}}>{{$.T (print "vpn64.way." .)}}</option>{{end}}</select>
+						<div class="form-text">{{.T "vpn64.way.hint"}}</div>
+					</div>
+					{{end}}
 					<div class="mb-3">
 						<label class="form-label" for="vpn64-dev-expires">{{.T "vpn64.device.expires"}}</label>
 						<input class="form-control" type="date" id="vpn64-dev-expires" name="expires" value="{{$dv.ExpiresDay}}">
@@ -86,6 +128,7 @@
 					<dt class="col-5">{{.T "vpn64.servers.addrs"}}</dt><dd class="col-7 font-monospace">{{$dv.Addr4}}<br>{{$dv.Addr6}}</dd>
 					<dt class="col-5">{{.T "vpn64.servers.last"}}</dt><dd class="col-7">{{if $dv.Connected}}{{.T "vpn64.state.now"}}{{else if $dv.Last.IsZero}}{{.T "common.never"}}{{else}}{{.Ago $dv.Last}}{{end}}</dd>
 					<dt class="col-5">{{.T "vpn64.device.remote"}}</dt><dd class="col-7 font-monospace text-break">{{if $dv.Endpoint}}{{$dv.Endpoint}}{{else}}–{{end}}</dd>
+					{{if ne $dv.Way "direct"}}<dt class="col-5">{{.T "vpn64.servers.way_cloud"}}</dt><dd class="col-7">{{if $dv.CloudLost}}{{.T "vpn64.uplink.state_lost"}}{{else if $dv.CloudPending}}{{.T "vpn64.state.cloud_wait"}}{{else if $dv.CloudOn}}{{.T "vpn64.state.on"}}{{else if $dv.CloudLast}}{{.T "vpn64.cloud.handshake_ago" "age" $dv.CloudLast}}{{else}}{{.T "vpn64.state.never"}}{{end}} <span class="font-monospace text-body-secondary">{{$dv.Cloud4}}</span></dd>{{end}}
 					<dt class="col-5">{{.T "vpn64.servers.traffic"}}</dt><dd class="col-7 font-monospace"><i class="bi bi-arrow-down"></i> {{.Bytes $dv.Tx}} <i class="bi bi-arrow-up"></i> {{.Bytes $dv.Rx}}</dd>
 					{{if not $dv.Expires.IsZero}}<dt class="col-5">{{.T "vpn64.device.expires_short"}}</dt><dd class="col-7">{{.Date $dv.Expires}}{{if $dv.Expired}} <span class="badge text-bg-warning">{{.T "vpn64.state.expired"}}</span>{{end}}</dd>{{end}}
 					<dt class="col-5">{{.T "vpn64.device.pubkey"}}</dt><dd class="col-7 font-monospace text-break mb-0">{{$dv.PublicKey}}</dd>

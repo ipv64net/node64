@@ -2002,6 +2002,9 @@
       "vpn64_device_config": "VPN64: Konfiguration eines Geräts abgerufen",
       "vpn64_cloud_change": "VPN64: Cloud Router geändert",
       "vpn64_cloud_peer_config": "VPN64: Konfiguration eines Peers am Cloud Router abgerufen",
+      "vpn64_uplink_connect": "VPN64: Cloud-Verbindung eingerichtet",
+      "vpn64_uplink_disconnect": "VPN64: Cloud-Verbindung getrennt",
+      "vpn64_uplink_save": "VPN64: Cloud-Verbindung geändert",
       "ipam64_import": "IPAM64: CSV importiert",
       "ipam64_ignore": "IPAM64: Gerät ignoriert",
       "ipam64_notify": "IPAM64: Benachrichtigungen eingestellt",
@@ -5472,7 +5475,9 @@
       "never": "noch nie verbunden",
       "last": "zuletzt {ago}",
       "connected_n": "{n} verbunden",
-      "now": "jetzt"
+      "now": "jetzt",
+      "on_cloud": "verbunden über den Cloud Router",
+      "cloud_wait": "Cloud-Profil wird eingerichtet"
     },
     "not_ready": "Auf dieser Node können noch keine VPN-Server laufen.",
     "not_ready_link": "Voraussetzungen ansehen",
@@ -5555,7 +5560,16 @@
       "reach_on": "wird von verbundenen Geräten erreicht",
       "reach_idle": "freigegeben, niemand verbunden",
       "reach_none": "für kein Gerät freigegeben",
-      "footer": "Ein Klick auf eine Karte öffnet die Einzelheiten. Der Zustand aktualisiert sich von selbst."
+      "footer": "Ein Klick auf eine Karte öffnet die Einzelheiten. Der Zustand aktualisiert sich von selbst.",
+      "col_direct": "Direkt verbunden",
+      "col_cloud": "Über den Cloud Router",
+      "direct_none": "Kein Gerät mit direktem Weg.",
+      "gateway_text": "läuft bei ipv64.net",
+      "cloud_none": "Noch nichts über den Cloud Router verbunden.",
+      "peer_on": "verbunden",
+      "peer_off": "nicht verbunden",
+      "peer_wait": "wird eingerichtet",
+      "peer_disabled": "ausgeschaltet"
     },
     "servers": {
       "none": "Noch kein VPN-Server angelegt.",
@@ -5582,7 +5596,10 @@
       "dev_on": "An",
       "no_devices": "Noch kein Gerät. Mit „Gerät hinzufügen“ entsteht der erste QR-Code.",
       "new": "Weiterer VPN-Server",
-      "new_ph": "z. B. Gäste"
+      "new_ph": "z. B. Gäste",
+      "ways": "Wege",
+      "way_direct": "Direkt",
+      "way_cloud": "Cloud Router"
     },
     "access": {
       "home": "Heimnetz",
@@ -5622,7 +5639,13 @@
       "rotate": "Schlüssel erneuern",
       "rotate_confirm": "Neue Schlüssel für „{name}“? Das Gerät braucht danach den neuen QR-Code.",
       "delete": "Gerät löschen",
-      "delete_confirm": "Gerät „{name}“ löschen? Es kann sich danach nicht mehr verbinden."
+      "delete_confirm": "Gerät „{name}“ löschen? Es kann sich danach nicht mehr verbinden.",
+      "qr_direct": "Profil „Zuhause“ (direkt)",
+      "qr_cloud": "Profil „Zuhause über Cloud“",
+      "cloud_only": "Dieses Gerät verbindet sich nur über den Cloud Router; ein direktes Profil gibt es nicht.",
+      "cloud_busy": "Das Cloud-Profil wird bei ipv64 eingerichtet. Der QR-Code erscheint von selbst, sobald es bereit ist.",
+      "cloud_lost": "Den Peer dieses Geräts gibt es am Cloud Router nicht mehr. Den Weg auf „Direkt“ stellen und wieder zurück legt ihn neu an.",
+      "cloud_hint": "Als zweiten Tunnel in der WireGuard-App anlegen und unterwegs einschalten, wenn der direkte Weg nicht geht. Internet läuft bei diesem Profil weiter direkt am Gerät."
     },
     "settings": {
       "title": "Erreichbarkeit und Heimnetz",
@@ -5818,7 +5841,13 @@
         "ospf": "OSPF braucht eine Area wie 0.0.0.0, Version 2 oder 3 und Kosten zwischen 1 und 256.",
         "job_state": "Das geht mit diesem Auftrag gerade nicht.",
         "nets": "Netze bitte in der Form 192.168.178.0/24 angeben, durch Komma getrennt.",
-        "api": "ipv64 meldet: {detail}"
+        "api": "ipv64 meldet: {detail}",
+        "uplink_exists": "Diese Node ist schon mit einem Cloud Router verbunden.",
+        "no_uplink": "Es gibt keine Cloud-Verbindung.",
+        "way": "Unbekannte Auswahl bei „Wege nach Hause“.",
+        "way_no_uplink": "Der Weg über den Cloud Router braucht die Cloud-Verbindung dieser Node (Reiter Cloud Router 64).",
+        "way_access": "Gäste („Nur Internet“) können nicht über den Cloud Router kommen – der Cloud Router ist kein Ausgang ins Internet.",
+        "way_busy": "Das Cloud-Profil dieses Geräts wird gerade eingerichtet. Bitte einen Moment warten."
       },
       "flash": {
         "unchanged": "Nichts zu ändern.",
@@ -5827,7 +5856,9 @@
         "traffic_reset": "Zähler zurückgesetzt.",
         "job_retry": "Der Auftrag läuft weiter.",
         "job_cancel": "Auftrag abgebrochen."
-      }
+      },
+      "own_node": "diese Node64",
+      "own_device": "Gerät von Node64"
     },
     "job": {
       "router_add": "Cloud Router „{name}“ anlegen",
@@ -5858,7 +5889,13 @@
       "ip_on": "Öffentliche IP {name} einschalten",
       "ip_off": "Öffentliche IP {name} ausschalten",
       "ip_delete": "Öffentliche IP {name} entfernen",
-      "cleanup": "Aufräumen nach „{name}“"
+      "cleanup": "Aufräumen nach „{name}“",
+      "uplink_connect": "Cloud-Verbindung einrichten („{name}“)",
+      "uplink_sync": "Cloud-Verbindung nachziehen",
+      "uplink_disconnect": "Cloud-Verbindung trennen",
+      "device_cloud_add": "Cloud-Profil für „{name}“ anlegen",
+      "device_cloud_save": "Cloud-Profil von „{name}“ ändern",
+      "device_cloud_remove": "Cloud-Profil von „{name}“ entfernen"
     },
     "jobstep": {
       "router_create": "Cloud Router mit Gateway wird eingerichtet",
@@ -5883,7 +5920,53 @@
       "fwd_delete": "Portmapping wird entfernt",
       "ip_create": "öffentliche IP wird eingerichtet",
       "ip_patch": "öffentliche IP wird umgestellt",
-      "ip_delete": "öffentliche IP wird entfernt"
+      "ip_delete": "öffentliche IP wird entfernt",
+      "uplink_sync": "Netze werden gemeldet",
+      "uplink_config": "Konfiguration wird abgeholt, Verbindung startet",
+      "uplink_forget": "Verbindung wird lokal getrennt",
+      "uplink_unroute": "gemeldete Routen werden entfernt",
+      "device_cloud": "Cloud-Profil wird am Gerät vermerkt"
+    },
+    "uplink": {
+      "title": "Cloud-Verbindung dieser Node64",
+      "title_short": "Cloud-Verbindung",
+      "state_on": "verbunden, von innen aufgebaut",
+      "state_off": "nicht verbunden",
+      "state_wait": "wird eingerichtet",
+      "state_lost": "am Cloud Router nicht mehr vorhanden",
+      "state_err": "läuft nicht",
+      "lost": "Den Cloud Router, das Gateway oder den Peer dieser Node gibt es bei ipv64 nicht mehr. Trennen räumt hier auf; danach lässt sich neu verbinden.",
+      "endpoint": "Gegenstelle",
+      "announced": "Gemeldete Netze",
+      "announced_hint": "Diese Netze schickt der Cloud Router zu dieser Node.",
+      "accepted": "Angenommene Netze",
+      "accepted_hint": "Von dort lässt Node64 Verkehr ins Heimnetz und in die VPN-Netze.",
+      "why": {
+        "gateway": "überschneidet sich mit dem Netz des Gateways",
+        "own": "abgelehnt: gehört dieser Node",
+        "public": "abgelehnt: öffentliche Adressen",
+        "default": "abgelehnt: Standardroute"
+      },
+      "disconnect": "Trennen",
+      "disconnect_confirm": "Cloud-Verbindung trennen? Die gemeldeten Routen, der Peer dieser Node und die Cloud-Profile der Geräte werden am Cloud Router entfernt. Der Cloud Router selbst bleibt.",
+      "hint": "Der Tunnel wird von innen aufgebaut – er braucht keine Portweiterleitung und geht auch hinter DS-Lite oder CGNAT. Node64 filtert selbst: Aus der Cloud-Verbindung kommt nur durch, was von angenommenen Netzen stammt; Verkehr aus dem Internet über ein Portmapping wird verworfen.",
+      "intro": "Verbinde diese Node64 mit einem VPN Gateway des Cloud Routers. Danach erreichen Geräte dein Heimnetz auch über den Cloud Router – ohne Portweiterleitung, auch hinter DS-Lite oder CGNAT. Geräte können beide Wege bekommen: direkt und über den Cloud Router.",
+      "with": "Verbinden mit",
+      "new_router": "Neuer Cloud Router",
+      "new_name": "Name (nur für einen neuen Cloud Router)",
+      "connect": "Mit Cloud Router 64 verbinden",
+      "will_title": "Das richtet Node64 ein:",
+      "will_peer": "Einen Peer für diese Node am Gateway (bei einem neuen Cloud Router den mitgelieferten), als Standort mit Keepalive.",
+      "will_announce": "Routen am Cloud Router für deine Netze:",
+      "will_reach": "Alle Peers dieses Cloud Routers erreichen danach dein Heimnetz und deine VPN-Netze. Die Firewall des Cloud Routers steht ab Werk auf „alles erlaubt“.",
+      "will_terms": "Es gelten AGB und Datenschutzerklärung von ipv64.net; der Cloud Router führt keine „No-Log-Policy“. Verkehr zählt gegen Traffic und Bandbreite deiner Account-Klasse."
+    },
+    "way": {
+      "label": "Wege nach Hause",
+      "direct": "Direkt",
+      "both": "Beide: direkt und über den Cloud Router",
+      "cloud": "Nur über den Cloud Router",
+      "hint": "Direkt geht über deinen Anschluss (Portweiterleitung nötig). Über den Cloud Router geht es ohne – jedes Gerät braucht dort einen Peer deiner Account-Klasse. Mit beiden Wegen gibt es zwei Profile, zwischen denen du am Gerät umschaltest."
     }
   },
   "modinfo": {

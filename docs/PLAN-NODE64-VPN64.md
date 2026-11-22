@@ -2,7 +2,7 @@
 
 Stand 2026-11-20, **Plan v12 nach den Vorgaben von Dennis und einer Selbstprüfung (2026-11-22). Die Ergänzung der API (P1) ist live, die Versuche (V0) sind erledigt: Kernel
 ([Abschnitt 17](#17-ergebnisse-v0--kernel-teil-2026-11-22)) und Cloud Router
-([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). **V1 (lokale VPN-Server) und V2 (Cloud Router 64 verwalten) sind gebaut** – im Zweig `vpn64`, noch nicht in `main`
+([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). **V1 (lokale VPN-Server), V2 (Cloud Router 64 verwalten) und V3 (Hybrid) sind gebaut** – im Zweig `vpn64`, noch nicht in `main`
 ([Abschnitt 19](#19-stand-des-baus)).** Alle Entscheidungen sind getroffen; was
 technisch noch zu belegen ist, steht in [Abschnitt 15](#15-validitätsprüfung).
 
@@ -986,6 +986,9 @@ Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Ho
 | 2026-11-22 | **V2 Teil 1 – API-Client.** `internal/ipv64api/cloudrouter.go` (Cloud Router, Gateways, Peers, AllowedIPs, Routen, Portmapping, öffentliche IPs, OSPF, Stand des Kontos) und `crfake`, ein nachgebauter Cloud Router für Tests mit Zuständen, Wartezeiten, Ablehnungen und einer Uhr zum Vorstellen. | `d7439a34` |
 | 2026-11-22 | **V2 Teil 2 – Aufträge und Dienstlogik.** `cloudjobs.go` (gespeicherte Aufträge mit Schritten, Warten, Fortsetzen nach Neustart, Wartegrenze, Abbrechen mit Aufräumen), `cloud.go` (Stand mit Zwischenspeicher, Grenzen, Prüfungen, alle Aktionen als Aufträge). | `00997a49`, `28c5757e` |
 | 2026-11-22 | **V2 Teil 3 – Oberfläche (VPN64 0.4.0).** Reiter *Cloud Router 64* (`cloudui.go`, `cloud.html`), Seite eines Peers mit QR-Code und Routing-Hilfe (`cloudpeer.html`), Karte der Aufträge, Karte in der Übersicht, `GET /api/vpn64/cloud`, Doku. | siehe `git log` |
+| 2026-11-22 | **V3 Teil 1 – Cloud-Verbindung.** `uplink.go` (Datenmodell `vpn64_uplinks`, Konfiguration lesen, was melden und was annehmen, Abgleich, Auftragsschritte `uplink.*`), Kernel: Schnittstelle `n64cr0` als WireGuard-Client mit Routen, Regeln für Verkehr aus der Cloud-Verbindung, API `/api/vpn64/uplink`. | `f9f7f75c` |
+| 2026-11-22 | **V3 Teil 2 – Geräte mit zwei Wegen.** `devcloud.go` (Weg je Gerät, Peer am Gateway als Auftrag, Nachziehen, Regeln je Gerät vor der allgemeinen Freigabe, Cloud-Profil bei Bedarf von ipv64). | `7faf5758` |
+| 2026-11-22 | **V3 Teil 3 – Oberfläche (VPN64 0.5.0).** Karte *Cloud-Verbindung* im Reiter Cloud Router 64, Übersicht mit vier Spalten wie in der Vorschau, Wege und zweiter QR-Code am Gerät, Kennzeichnung „diese Node64“ und „Gerät von Node64“, Doku. | siehe `git log` |
 
 ### 19.1 Prüfung von Teil 2 auf der Testnode (Host-Netz, echte WireGuard-Clients in Containern)
 
@@ -1071,6 +1074,39 @@ lesen“ im Browser.
   Cloud-Verbindung gibt) und die Benachrichtigung bei stehenden Aufträgen (Liste und Log gibt es; Benachrichtigung
   gehört zu V5).
 
-**Als Nächstes:** V1 und V2 mit Dennis ansehen (Testnode 8094; dort ist der Key des Testkontos hinterlegt), dann nach
-`main` übernehmen (Ansage von Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de nennen.
-Danach V3 (Hybrid: Node64 als Peer am Cloud Router, Netze melden, Geräte mit zwei Profilen), V4 (Standorte).
+### 19.6 Prüfung von V3
+
+- **Nachbau und Tests:** Rechenlogik (melden, annehmen, ablehnen), Regeln, der ganze Weg der Cloud-Verbindung
+  (verbinden, nachziehen, verlorener Cloud Router, trennen), Geräte mit zwei Wegen und die Seiten über den echten
+  Webserver.
+- **Echt, Testnode 8094 gegen das Testkonto, im Kernel** (`/root/vpn64/v3_test.py`, 30 Prüfungen): Node64 verbindet
+  sich in 17–24 s, Handshake mit dem Gateway, Routen für Heimnetz, IPv6-Präfix und VPN-Netze stehen. Ein zweiter
+  Peer („Handy“ in einem Container) erreicht über den Cloud Router Node64 (IPv4 und IPv6), das Heimnetz dahinter und
+  die Adresse der Node im VPN-Netz; ein nicht gemeldetes Netz kommt nicht durch. NAT aus: ohne Route im Router keine
+  Antwort – wie erwartet. Neustart von Node64: die Cloud-Verbindung bleibt stehen. Trennen: lokal sofort, danach
+  Routen und Peer am Cloud Router weg, der Cloud Router bleibt.
+- **Gerät mit beiden Wegen** (`v3b_test.py`): Peer am Gateway in 9 s; verbunden über das Cloud-Profil erreicht es
+  Node64 und das Heimnetz; „Nur das VPN-Netz“ sperrt das Heimnetz, obwohl das Gerät sein altes Profil behält (die Node
+  setzt es durch); Ausschalten wirkt sofort und stoppt den Peer; Löschen entfernt ihn.
+- **Im Browser** (Seiten der Testnode mit echten Daten): Übersicht mit vier Spalten, Tablet direkt und Handy über
+  den Cloud Router verbunden, Karte der Cloud-Verbindung, Seite eines Geräts mit beiden QR-Codes.
+
+Nicht geprüft: IPv6 ins Heimnetz über die Cloud-Verbindung (die IPv6-Weiterleitung der Box ist aus), Bridge-Netz,
+ein Gateway mit fremden Peers anderer Standorte am Original (nur am Nachbau), Wechsel des IPv6-Präfixes am Original.
+
+### 19.7 Entscheidungen beim Bau von V3
+
+- **Cloud-Profil ohne Internet über Zuhause:** Der Cloud Router ist kein Ausgang ins Internet (Abschnitt 14). „Alles
+  über Zuhause“ heißt auf dem Cloud-Weg deshalb wie „Heimnetz“; Gäste gehen nicht über den Cloud Router.
+- **Eine Cloud-Verbindung je Node.** Beim neuen Cloud Router nimmt Node64 den mitgelieferten Peer; an einem
+  vorhandenen Gateway legt es einen eigenen an.
+- **Das Netz des Gateways wird nicht automatisch geändert.** Überschneidet sich ein eigenes Netz damit, meldet Node64
+  es nicht und zeigt das an; ändern lässt sich das Netz des Gateways im Reiter (Erweitert).
+- **Eingang zur Node selbst:** Angenommene Absender erreichen auch Node64 (DNS, Oberfläche) – eigene Geräte brauchen
+  das. Portmapping-Verkehr (Absender = Gateway) nie. Freigaben für Portmapping-Ziele kommen bei Bedarf mit V5.
+- **Aus V4 vorgezogen:** Die Prüfung fremder Netze („nie blind übernehmen“) ist schon drin; in V4 kommen die
+  Auswahl „Heimnetz und Standorte“ für Geräte, NAT aus mit Routen-Liste und der direkte Weg zwischen zwei Node64 dazu.
+
+**Als Nächstes:** V1 bis V3 mit Dennis ansehen (Testnode 8094; der Key des Testkontos ist dort hinterlegt), dann
+nach `main` übernehmen (Ansage von Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de
+nennen. Danach V4 (Standorte).

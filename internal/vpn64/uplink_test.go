@@ -142,7 +142,7 @@ func TestUplink(t *testing.T) {
 		t.Fatalf("ohne Name: %v", err)
 	}
 	pv, err := m.UplinkPlan(ctx, UplinkInput{NewRouter: "Zuhause"})
-	if err != nil || !pv.NewRouter || pv.NewPeer || joinPrefixes(pv.Want.Routes) != "10.8.0.0/24, 192.168.178.0/24, "+srv.Net6.String() || joinPrefixes(pv.Want.Allowed) != "10.7.0.0/24, fd64::/64" {
+	if err != nil || !pv.NewRouter || pv.NewPeer || joinPrefixes(pv.Want.Routes) != sortedNets("10.8.0.0/24", "192.168.178.0/24", srv.Net6.String()) || joinPrefixes(pv.Want.Allowed) != "10.7.0.0/24, fd64::/64" {
 		t.Fatalf("Vorschau: %+v %v", pv, err)
 	}
 

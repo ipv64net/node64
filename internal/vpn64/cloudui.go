@@ -71,6 +71,8 @@ type cloudPeerView struct {
 	S2S       bool
 	Connected bool
 	Rx, Tx    int64
+	Own       string // "node" = die Cloud-Verbindung dieser Node, "device" = Cloud-Profil eines eigenen Geraets, leer = im Portal bzw. von Hand angelegt
+	DeviceUID string
 }
 
 type cloudGatewayView struct {
@@ -189,6 +191,15 @@ type cloudData struct {
 	Busy       bool   // ein Auftrag laeuft
 	Shape      string // welche Cloud Router und Gateways es gibt (aendert es sich, laedt die Seite neu)
 	ReadOnly   bool
+	Uplink     *uplinkView     // Cloud-Verbindung dieser Node (nil = keine)
+	Gateways   []gatewayOption // vorhandene Gateways zum Verbinden
+	Announce   []string        // was Node64 beim Verbinden melden wuerde
+	NodeName   string
+}
+
+type gatewayOption struct {
+	ID    string
+	Label string
 }
 
 // Crumb liefert die letzte Stufe der Brotkrumen.
@@ -299,6 +310,36 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 			shape = append(shape, g.ID)
 		}
 	}
+	// was Node64 selbst angelegt hat, ist gekennzeichnet: die eigene Cloud-Verbindung und die Cloud-Profile der Geraete
+	own, devOf := map[string]string{}, map[string]string{}
+	if d.Uplink = m.uplinkView(r.Context()); d.Uplink != nil {
+		own[d.Uplink.Peer] = "node"
+		shape = append(shape, "up")
+	}
+	if devices, err := m.st.Devices(r.Context(), ""); err == nil {
+		for _, dv := range devices {
+			if dv.CloudPeer != "" {
+				own[dv.CloudPeer], devOf[dv.CloudPeer] = "device", dv.UID
+			}
+		}
+	}
+	for i := range d.Routers {
+		for j := range d.Routers[i].Gateways {
+			g := &d.Routers[i].Gateways[j]
+			for k := range g.Peers {
+				g.Peers[k].Own, g.Peers[k].DeviceUID = own[g.Peers[k].ID], devOf[g.Peers[k].ID]
+			}
+			if d.Uplink == nil && g.State != ipv64api.CRDeleting {
+				d.Gateways = append(d.Gateways, gatewayOption{g.ID, d.Routers[i].Name + " › " + g.Name})
+			}
+		}
+	}
+	if d.Uplink == nil { // Vorschau: diese Netze wuerde Node64 melden
+		servers, _ := m.st.Servers(r.Context())
+		w := WantUplink(m.Nets(r.Context()), servers, &CloudRouter{Gateways: []CloudGateway{{CRGateway: ipv64api.CRGateway{ID: "new", IPv4: "10.7.0.1/24", IPv6: "fd64::1/64"}}}}, "new", "")
+		d.Announce = prefixStrings(w.Routes)
+	}
+	d.NodeName = m.nodeName(r.Context())
 	d.Shape = strings.Join(shape, ",")
 	jobs, err := m.Jobs(r.Context())
 	if err != nil {
@@ -324,7 +365,8 @@ func (m *Module) cloudErrText(r *http.Request, err error) string {
 	if errors.As(err, &le) {
 		return m.g.T(r, "vpn64.cloud.err.limit", "what", m.g.T(r, "vpn64.cloud.meter."+le.What), "limit", le.Limit)
 	}
-	for key, e := range map[string]error{"no_key": ErrNoKey, "unknown": ErrCloudUnknown, "action": ErrCloudAction, "peer_addr": ErrPeerAddr, "keepalive": ErrKeepalive,
+	for key, e := range map[string]error{"uplink_exists": ErrUplinkExists, "no_uplink": ErrNoUplink, "way": ErrWay, "way_no_uplink": ErrWayNoUplink, "way_access": ErrWayAccess,
+		"way_busy": ErrWayBusy, "no_key": ErrNoKey, "unknown": ErrCloudUnknown, "action": ErrCloudAction, "peer_addr": ErrPeerAddr, "keepalive": ErrKeepalive,
 		"gateway_net": ErrGatewayNet, "route_dest": ErrRouteDest, "route_gateway": ErrRouteGateway, "route_dup": ErrRouteDup, "route_overlap": ErrRouteOverlap,
 		"route_system": ErrRouteSystem, "forward": ErrForward, "ospf": ErrOSPF, "job_state": ErrJobState, "nets": ErrHomeNets} {
 		if errors.Is(err, e) {

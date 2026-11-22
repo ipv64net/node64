@@ -67,24 +67,33 @@ const topoMax = 12
 
 // deviceView ist ein Geraet fuer die Seiten (ohne Schluessel).
 type deviceView struct {
-	UID        string
-	Name       string
-	Server     string
-	Icon       string
-	Addr4      string
-	Addr6      string
-	Access     string
-	Enabled    bool
-	Expired    bool
-	Connected  bool
-	HasKey     bool
-	Dot        string
-	Endpoint   string
-	Last       time.Time // letzter Handshake, Null = noch nie
-	Rx, Tx     int64
-	Expires    time.Time
-	ExpiresDay string // fuer das Datumsfeld (JJJJ-MM-TT in der Zeitzone des Benutzers)
-	PublicKey  string
+	UID          string
+	Name         string
+	Server       string
+	Icon         string
+	Addr4        string
+	Addr6        string
+	Access       string
+	Enabled      bool
+	Expired      bool
+	Connected    bool
+	HasKey       bool
+	Dot          string
+	Endpoint     string
+	Last         time.Time // letzter Handshake, Null = noch nie
+	Rx, Tx       int64
+	Expires      time.Time
+	ExpiresDay   string // fuer das Datumsfeld (JJJJ-MM-TT in der Zeitzone des Benutzers)
+	PublicKey    string
+	Way          string // direct | cloud | both
+	Direct       bool   // gerade direkt verbunden
+	CloudPeer    string // Kennung des Peers am Cloud Router
+	Cloud4       string
+	Cloud6       string
+	CloudOn      bool   // ueber den Cloud Router verbunden
+	CloudPending bool   // der Peer am Cloud Router wird noch eingerichtet
+	CloudLost    bool   // den Peer gibt es am Cloud Router nicht mehr
+	CloudLast    string // letzter Handshake laut Cloud Router ("22s")
 }
 
 // serverView ist ein VPN-Server mit seinen Geraeten fuer die Seiten (ohne Schluessel).
@@ -122,6 +131,12 @@ type topology struct {
 	Home    string       // Zustand der Karte Heimnetz ("" = keine Linie dorthin)
 	Inet    string       // Zustand der Karte Internet
 	Links   string       // JSON fuer vpn64.js
+	// mit Cloud-Verbindung (hybridui.go): vier Spalten
+	Hybrid     bool
+	Uplink     *uplinkView
+	GatewayNet string
+	CloudPeers []topoPeer // was ueber den Cloud Router kommt
+	CloudMore  int
 }
 
 type pageData struct {
@@ -148,6 +163,8 @@ type pageData struct {
 	CrumbText    string            // letzte Stufe der Brotkrumen (Reiter), leer = Modulname
 	Cloud        []cloudRouterView // Cloud Router 64 (zuletzt gelesener Stand), fuer die Karte der Uebersicht
 	CloudBusy    bool              // am Cloud Router laeuft ein Auftrag
+	Uplink       *uplinkView       // Cloud-Verbindung dieser Node (nil = keine): dann gibt es den Weg ueber den Cloud Router
+	Ways         []string
 }
 
 // Crumb liefert die letzte Stufe der Brotkrumen.
@@ -205,8 +222,15 @@ func toDeviceView(d DeviceStatus, hasKey bool, loc *time.Location) deviceView {
 	v := deviceView{UID: d.Device.UID, Name: d.Device.Name, Server: d.Device.Server, Icon: deviceIcon(d.Device.Name), Addr4: d.Addr4.String(), Addr6: d.Addr6.String(),
 		Access: d.Device.Access, Enabled: d.Device.Enabled, Expired: d.Expired, Connected: d.Connected, HasKey: hasKey, Dot: dotOff, Endpoint: d.Stat.Endpoint,
 		Last: d.Stat.LastHandshake, Rx: d.Stat.Rx, Tx: d.Stat.Tx, Expires: d.Device.Expires, PublicKey: d.Device.PublicKey}
-	if d.Connected {
+	v.Way, v.Direct = d.Device.Way, d.Direct
+	if c := d.Cloud; c != nil {
+		v.CloudPeer, v.Cloud4, v.Cloud6, v.CloudOn, v.CloudPending, v.CloudLost, v.CloudLast = c.Peer, c.Addr4, c.Addr6, c.Connected, c.Pending, c.Lost, c.Last
+	}
+	switch {
+	case d.Connected:
 		v.Dot = dotOn
+	case v.CloudPending && v.Enabled:
+		v.Dot = dotWait
 	}
 	if !v.Expires.IsZero() {
 		v.ExpiresDay = v.Expires.In(loc).Format("2006-01-02")
@@ -247,8 +271,15 @@ func (m *Module) serverViews(r *http.Request) ([]serverView, error) {
 	out := make([]serverView, 0, len(status))
 	for _, st := range status {
 		v := toServerView(st)
+		direct := 0 // an der Karte des Servers zaehlt, wer direkt an ihm haengt - nicht, wer ueber den Cloud Router kommt
 		for _, d := range st.Devices {
 			v.Devices = append(v.Devices, toDeviceView(d, withKey[d.Device.UID], loc))
+			if d.Direct {
+				direct++
+			}
+		}
+		if v.Connected = direct; v.Dot == dotOn && direct == 0 {
+			v.Dot = dotIdle
 		}
 		out = append(out, v)
 	}
@@ -336,7 +367,11 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 	var ports []string
 	for _, s := range servers {
 		d.Devices += len(s.Devices)
-		d.Connected += s.Connected
+		for _, dv := range s.Devices {
+			if dv.Connected { // direkt oder ueber den Cloud Router
+				d.Connected++
+			}
+		}
 		if s.Running {
 			d.Running++
 		}
@@ -371,6 +406,10 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 	}
 	m.mu.Unlock()
 	d.Topo = buildTopo(servers)
+	if d.Uplink = m.uplinkView(ctx); d.Uplink != nil {
+		d.Ways = Ways
+		hybridTopo(&d.Topo, servers, d.Uplink, m.CloudPeek(ctx))
+	}
 	if cs := m.CloudPeek(ctx); cs != nil {
 		for _, cr := range cs.Routers {
 			d.Cloud = append(d.Cloud, toRouterView(cr))
@@ -426,6 +465,10 @@ func (m *Module) errText(r *http.Request, err error) string {
 	}
 	if errors.Is(err, errExpires) {
 		return m.g.T(r, "vpn64.err.invalid_expires")
+	}
+	var le *LimitError
+	if errors.As(err, &le) || errors.Is(err, ErrWay) || errors.Is(err, ErrWayNoUplink) || errors.Is(err, ErrWayAccess) || errors.Is(err, ErrWayBusy) || errors.Is(err, ErrNoKey) {
+		return m.cloudErrText(r, err)
 	}
 	_, code := errCode(err)
 	if code == "" {
@@ -620,7 +663,7 @@ func backOf(r *http.Request, d Device) string {
 
 func (m *Module) postDeviceAdd(w http.ResponseWriter, r *http.Request) {
 	const back = "/vpn64/servers"
-	d := Device{Server: r.PathValue("uid"), Name: r.PostFormValue("name"), Access: r.PostFormValue("access"), Enabled: true}
+	d := Device{Server: r.PathValue("uid"), Name: r.PostFormValue("name"), Access: r.PostFormValue("access"), Way: r.PostFormValue("way"), Enabled: true}
 	exp, err := formExpires(r.PostFormValue("expires"), m.location(r))
 	if err != nil {
 		m.fail(w, r, err, back)
@@ -628,8 +671,13 @@ func (m *Module) postDeviceAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Expires = exp
 	saved, err := m.AddDevice(WithActor(r.Context(), m.actor(r)), d)
-	if err != nil {
+	if err != nil && saved.UID == "" {
 		m.fail(w, r, err, back)
+		return
+	}
+	if err != nil { // angelegt, aber der Weg ueber den Cloud Router liess sich nicht einreihen
+		m.audit(r, "vpn64.device_add", saved.Name, saved.Access)
+		m.fail(w, r, err, devicePath(saved.UID))
 		return
 	}
 	m.audit(r, "vpn64.device_add", saved.Name, saved.Access)
@@ -644,6 +692,9 @@ func (m *Module) postDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	back := devicePath(d.UID)
 	d.Name, d.Access, d.Enabled = r.PostFormValue("name"), r.PostFormValue("access"), r.PostFormValue("enabled") != ""
+	if w := r.PostFormValue("way"); w != "" {
+		d.Way = w
+	}
 	if d.Expires, err = formExpires(r.PostFormValue("expires"), m.location(r)); err != nil {
 		m.fail(w, r, err, back)
 		return
@@ -701,14 +752,20 @@ func (m *Module) postDeviceDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 type deviceData struct {
-	Device     deviceView
-	Server     serverView
-	Accesses   []string
-	Secrets    bool         // Administrator: QR-Code und Konfiguration stehen auf der Seite
-	QR         template.URL // PNG als data:-Adresse
-	Config     string
-	NoEndpoint bool
-	ReadOnly   bool
+	Device      deviceView
+	Server      serverView
+	Accesses    []string
+	Secrets     bool         // Administrator: QR-Code und Konfiguration stehen auf der Seite
+	QR          template.URL // PNG als data:-Adresse
+	Config      string
+	NoEndpoint  bool
+	ReadOnly    bool
+	Ways        []string     // waehlbare Wege (leer = es gibt keine Cloud-Verbindung)
+	CloudQR     template.URL // Profil ueber den Cloud Router, frisch von ipv64 geholt
+	CloudConfig string
+	CloudBusy   bool // der Peer am Cloud Router wird noch eingerichtet
+	CloudErr    string
+	Shape       string // aendert sich, wenn das Cloud-Profil fertig ist: dann laedt die Seite neu
 }
 
 // Crumb: der Name des Geraets als letzte Stufe der Brotkrumen.
@@ -751,7 +808,25 @@ func (m *Module) pageDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	data := deviceData{Device: d, Server: s, Accesses: Accesses, ReadOnly: m.readOnly(r)}
 	data.Secrets = !data.ReadOnly
-	if data.Secrets && r.URL.Query().Get("live") == "" {
+	if up, ok, _ := m.st.Uplink(r.Context()); ok && up.Peer != "" {
+		data.Ways = Ways
+	}
+	data.CloudBusy = d.CloudPending
+	data.Shape = d.Way + ":" + d.CloudPeer + ":" + map[bool]string{true: "wait"}[d.CloudPending]
+	live := r.URL.Query().Get("live") != ""
+	if data.Secrets && !live && d.CloudPeer != "" && !d.CloudPending && !d.CloudLost {
+		conf, _, err := m.DeviceCloudConfig(r.Context(), d.UID)
+		switch {
+		case errors.Is(err, ErrWayBusy):
+			data.CloudBusy = true
+		case err != nil:
+			data.CloudErr = m.cloudErrText(r, err)
+		default:
+			data.CloudConfig, data.CloudQR = conf, qrPNG(conf)
+			m.audit(r, "vpn64.device_config", d.Name, "cloud")
+		}
+	}
+	if data.Secrets && !live && d.Way != WayCloud {
 		conf, _, err := m.DeviceConfig(r.Context(), d.UID)
 		switch {
 		case errors.Is(err, ErrNoEndpoint):
@@ -795,6 +870,10 @@ func fileName(name string) string {
 // downloadConfig liefert die Konfiguration als Datei (nur Administratoren, mit Eintrag im Audit-Log).
 func (m *Module) downloadConfig(w http.ResponseWriter, r *http.Request) {
 	conf, d, err := m.DeviceConfig(r.Context(), r.PathValue("uid"))
+	cloud := r.URL.Query().Get("way") == "cloud"
+	if cloud {
+		conf, d, err = m.DeviceCloudConfig(r.Context(), r.PathValue("uid"))
+	}
 	if err != nil {
 		back := "/vpn64/servers"
 		if d.UID != "" {
@@ -803,10 +882,14 @@ func (m *Module) downloadConfig(w http.ResponseWriter, r *http.Request) {
 		m.fail(w, r, err, back)
 		return
 	}
-	m.audit(r, "vpn64.device_config", d.Name, "file")
+	m.audit(r, "vpn64.device_config", d.Name, map[bool]string{true: "file cloud", false: "file"}[cloud])
+	name := d.Name
+	if cloud {
+		name = "cloud " + name
+	}
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+fileName(d.Name)+`"`)
+	w.Header().Set("Content-Disposition", `attachment; filename="`+fileName(name)+`"`)
 	_, _ = w.Write([]byte(conf))
 }
 
