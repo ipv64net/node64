@@ -509,7 +509,7 @@ func (m *Module) setAllowed(ctx context.Context, c *ipv64api.Client, key, peer, 
 }
 
 // ready: der Eintrag, den der Schritt geaendert hat, ist wieder bereit (bzw. beim Loeschen: verschwunden).
-func (m *Module) ready(ctx context.Context, c *ipv64api.Client, key string, st *Step, a map[string]string) (bool, error) {
+func (m *Module) ready(ctx context.Context, c *ipv64api.Client, key string, j *Job, st *Step, a map[string]string) (bool, error) {
 	kind, _, _ := strings.Cut(st.Op, ".")
 	del := deletes(st.Op)
 	gone := func(err error) (bool, error) {
@@ -539,6 +539,13 @@ func (m *Module) ready(ctx context.Context, c *ipv64api.Client, key string, st *
 					return false, nil
 				}
 			}
+		}
+		if st.Op == "router.create" {
+			// ipv64 legt den ersten Peer erst an, wenn das Gateway fertig ist: bis dahin warten und seine Kennung merken
+			if len(r.Gateways) == 0 || len(r.Gateways[0].Peers) == 0 {
+				return false, nil
+			}
+			madeRouter(j, st, r)
 		}
 		return len(r.Gateways) > 0, nil
 	case "gateway":
@@ -688,7 +695,7 @@ func (m *Module) doStep(ctx context.Context, c *ipv64api.Client, key string, j *
 		}
 		return 0, err
 	}
-	ok, err := m.ready(ctx, c, key, st, a)
+	ok, err := m.ready(ctx, c, key, j, st, a)
 	if err != nil {
 		if transient(err) {
 			return later(err)

@@ -148,7 +148,7 @@ func TestCloudJobs(t *testing.T) {
 	if wait, more := m.runJobsOnce(ctx); !more || wait == 0 {
 		t.Fatalf("kein Warten: %v %v", wait, more)
 	}
-	if r := c.job(j.ID, JobRunning); r.Steps[0].State != stepSent || r.Vars["router"] == "" || r.Vars["gateway"] == "" || r.Vars["peer"] == "" || r.Steps[0].Made != "router:"+r.Vars["router"] {
+	if r := c.job(j.ID, JobRunning); r.Steps[0].State != stepSent || r.Vars["router"] == "" || r.Vars["gateway"] == "" || r.Vars["peer"] != "" || r.Steps[0].Made != "router:"+r.Vars["router"] {
 		t.Fatalf("Zwischenstand: %+v", r)
 	}
 	c.run(3 * time.Second)
@@ -159,6 +159,9 @@ func TestCloudJobs(t *testing.T) {
 		t.Fatalf("Stand nach dem Anlegen: %+v", s)
 	}
 	rid, gid, first := done.Vars["router"], done.Vars["gateway"], done.Vars["peer"]
+	if first == "" || first != s.Routers[0].Gateways[0].Peers[0].ID {
+		t.Fatalf("erster Peer nicht gemerkt: %q", first)
+	}
 	if r, g := s.Gateway(gid); r == nil || g == nil || r.ID != rid {
 		t.Fatal("Gateway nicht gefunden")
 	}

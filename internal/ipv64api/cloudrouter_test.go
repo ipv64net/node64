@@ -47,16 +47,12 @@ func TestCloudRouterClient(t *testing.T) {
 
 	// neuer Cloud Router: Gateway und ein Peer kommen mit, beide erst nach der Wartezeit bereit
 	r, err := c.CreateCloudRouter(ctx, key, "Zuhause")
-	if err != nil || r.Name != "Zuhause" || len(r.Gateways) != 1 || len(r.Gateways[0].Peers) != 1 {
+	if err != nil || r.Name != "Zuhause" || len(r.Gateways) != 1 || len(r.Gateways[0].Peers) != 0 { // der erste Peer kommt erst mit dem fertigen Gateway
 		t.Fatalf("anlegen: %+v %v", r, err)
 	}
 	g := r.Gateways[0]
 	if g.State != CRCreating || g.IPv4 != "10.7.0.1/24" || g.IPv6 != "fd64::1/64" || g.Server == nil || g.Server.Hostname == "" || g.ListenPort == 0 {
 		t.Fatalf("Gateway: %+v", g)
-	}
-	p0 := g.Peers[0]
-	if _, err := c.PeerConfig(ctx, key, p0.ID); !CRBusy(err) {
-		t.Fatalf("Konfiguration vor dem Anlegen: %v", err)
 	}
 	if _, err := c.CreatePeer(ctx, key, g.ID, "Handy"); !CRBusy(err) {
 		t.Fatalf("Peer waehrend das Gateway entsteht: %v", err)
@@ -70,6 +66,7 @@ func TestCloudRouterClient(t *testing.T) {
 	if err != nil || gw.State != CRReady || len(gw.Peers) != 1 || gw.Peers[0].State != CRReady || gw.Peers[0].PublicKey == "" {
 		t.Fatalf("bereit: %+v %v", gw, err)
 	}
+	p0 := gw.Peers[0]
 	conf, err := c.PeerConfig(ctx, key, p0.ID)
 	if err != nil || !strings.Contains(conf, "AllowedIPs = 0.0.0.0/0, ::/0") || !strings.Contains(conf, "Address = 10.7.0.2/32, fd64::2/128") || strings.Contains(conf, "PersistentKeepalive") {
 		t.Fatalf("Konfiguration: %q %v", conf, err)

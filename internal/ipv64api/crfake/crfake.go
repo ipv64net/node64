@@ -36,8 +36,9 @@ type Server struct {
 	NoCounts bool // GET /me ohne den Stand von Cloud Routern, Gateways und Peers (aelterer Stand der API)
 	Throttle bool // Traffic aufgebraucht
 
-	calls []string
-	fail  map[string]int // "METHOD /pfad" -> Status, einmalig
+	calls  []string
+	mkPeer func(g *gateway, name string, ready time.Time) *peer
+	fail   map[string]int // "METHOD /pfad" -> Status, einmalig
 }
 
 type network struct {
@@ -86,6 +87,7 @@ type gateway struct {
 	port            int
 	pub             string
 	ospf            *[3]string // area, version, cost
+	needPeer        bool       // der erste Peer entsteht, sobald das Gateway fertig ist
 	peers           []*peer
 	fwds            []*portfwd
 	trafIn, trafOut float64
@@ -161,6 +163,9 @@ func (s *Server) Count() (routers, gateways, peers int) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.purge()
+	if s.mkPeer != nil {
+		s.firstPeers()
+	}
 	return s.count()
 }
 
@@ -466,6 +471,7 @@ func (s *Server) wrap(h handler) http.HandlerFunc {
 			return
 		}
 		s.purge()
+		s.firstPeers()
 		b := body{}
 		if r.Body != nil {
 			_ = json.NewDecoder(r.Body).Decode(&b)
@@ -585,6 +591,7 @@ func (s *Server) mux() *http.ServeMux {
 		g.peers = append(g.peers, p)
 		return p
 	}
+	s.mkPeer = newPeer
 	h("POST /cloud-routers", func(w http.ResponseWriter, r *http.Request, b body) {
 		nr, ng, _ := s.count()
 		if nr >= s.Routers {
@@ -601,8 +608,7 @@ func (s *Server) mux() *http.ServeMux {
 		}
 		x.routes = []*route{{id: s.next(), dst: "0.0.0.0/0", gw: "192.0.2.1", dist: 1}, {id: s.next(), dst: "::/0", gw: "2001:db8::1", dist: 1}}
 		s.rs = append(s.rs, x)
-		g := newGateway(x, "")
-		newPeer(g, "", g.created)
+		newGateway(x, "").needPeer = true // wie das Original: der Peer kommt erst mit dem fertigen Gateway
 		send(w, 202, s.routerOut(x, true))
 	})
 	h("GET /cloud-routers/{token}", func(w http.ResponseWriter, r *http.Request, _ body) {
@@ -1112,6 +1118,18 @@ func (s *Server) mux() *http.ServeMux {
 	})
 	m.HandleFunc("/", s.wrap(func(w http.ResponseWriter, r *http.Request, _ body) { fail(w, 404, "not_found", "no such route", nil) }))
 	return m
+}
+
+// firstPeers legt den mitgelieferten Peer an, sobald ein neues Gateway fertig ist.
+func (s *Server) firstPeers() {
+	for _, r := range s.rs {
+		for _, g := range r.gws {
+			if g.needPeer && !g.deleting && !s.now().Before(g.created) {
+				g.needPeer = false
+				s.mkPeer(g, "", g.created)
+			}
+		}
+	}
 }
 
 func (s *Server) next() int64 {
