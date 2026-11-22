@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- VPN64 (neues Modul, Standard aus): eigene VPN-Server auf Basis von WireGuard – Server anlegen, Gerät hinzufügen, QR-Code scannen. Mehrere Server mit eigenem Netz (IPv4 und IPv6) und Port, Zugriff je Gerät (Heimnetz, alles über Zuhause, nur Internet für Gäste, nur VPN-Netz), Ablaufdatum, Übersicht mit verbundenen Karten und Zustand in Echtzeit. Braucht Linux mit WireGuard im Kernel und das Recht `NET_ADMIN`.
+
 ## 1.7.11 – 2026-11-22
 
 - PROXY64: Let’s-Encrypt-Prüfungen (HTTP-01) scheitern nicht mehr an Blocklisten, Honeypot-Sperre oder Ländersperre – auch hinter Proxy-Hosts mit „HTTPS erzwingen“ (z. B. Mailcow).

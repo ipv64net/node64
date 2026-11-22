@@ -372,6 +372,18 @@ Das Modul *IPAM64* (in den Einstellungen einschalten, standardmäßig aus) verwa
 
 Einzelheiten: [docs/IPAM64.md](docs/IPAM64.md). Grundlage war ein Entwurf aus der Community (UlrichSchwarz).
 
+## VPN64 (eigene VPN-Server)
+
+Das Modul *VPN64* (in den Einstellungen einschalten, standardmäßig aus) macht die Node zum VPN-Server auf Basis von WireGuard – so einfach wie ein QR-Code:
+
+- **Server anlegen, Gerät hinzufügen, QR-Code scannen:** Schlüssel, Adressen (IPv4 und IPv6) und die passende Konfiguration erzeugt Node64; QR-Code und Datei lassen sich jederzeit wieder abrufen.
+- **Mehrere VPN-Server** mit eigenem Netz und Port, z. B. *Familie* und *Gäste*. Vorschlag `10.8.0.0/24`, frei änderbar; Überschneidungen mit dem Heimnetz erkennt Node64.
+- **Wer darf was:** je Gerät Heimnetz, alles über Zuhause, nur Internet (Gäste) oder nur das VPN-Netz – durchgesetzt auf der Node, optional mit Ablaufdatum.
+- **Übersicht mit verbundenen Karten:** Geräte, VPN-Server und Ziele mit Zustand in Echtzeit.
+- **Voraussetzung:** Linux mit WireGuard im Kernel und das Recht `NET_ADMIN` (`cap_add: [NET_ADMIN]`); im Bridge-Netz je VPN-Server ein UDP-Port (`-p 51820:51820/udp`).
+
+Einzelheiten: [docs/VPN64.md](docs/VPN64.md).
+
 ## Honeypot64 (Fallen-Dienste)
 
 Das Modul *Honeypot64* (in den Einstellungen einschalten, standardmäßig aus) stellt Fallen-Dienste auf, die Angreifer anlocken: SSH und Telnet (Logins werden immer abgelehnt und mit Benutzername und Passwort erfasst), HTTP/HTTPS mit neutralen Login-Ködern und Einordnung der Web-Angriffe nach OWASP (SQL-Injection, Log4Shell, Path Traversal …), beliebige TCP-Ports (erste Bytes, z. B. RDP-Benutzername) und Port-Scan-Erkennung. Je Port wählbare Dienst-Profile (z. B. OpenSSH Debian/Ubuntu oder Dropbear, BusyBox- oder Linux-Telnet, MySQL oder MariaDB, nginx, Apache, Proxmox VE, Webmin, Home Assistant, Grafana, NAS, Elasticsearch) bestimmen Banner, Kopfzeilen, Antworten und Zertifikat; Hostname und Versionen variieren stabil je Sensor. Low Interaction: nichts wird ausgeführt, keine ausgehenden Verbindungen, Limits je IP. Profile `minimal`, `standard`, `full` oder eigene Auswahl; belegte Ports (PROXY64, DNS64, Streams) werden erkannt. Auswertung unter *Honeypot64*: Dienste, Verlauf, Top-IPs, Zugangsdaten, Pfade, User-Agents, letzte Ereignisse; Prometheus (`node64_honeypot_*`), optional Meldung bei neuen Angreifern. Daten lokal 7 Tage. API: `/api/honeypot/*`.

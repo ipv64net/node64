@@ -2,8 +2,8 @@
 
 Stand 2026-11-20, **Plan v12 nach den Vorgaben von Dennis und einer Selbstprüfung (2026-11-22). Die Ergänzung der API (P1) ist live, die Versuche (V0) sind erledigt: Kernel
 ([Abschnitt 17](#17-ergebnisse-v0--kernel-teil-2026-11-22)) und Cloud Router
-([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). Von V1 stehen Teil 1 und 2 (VPN-Server laufen im Kernel, Bedienung noch nur über die API,
-[Abschnitt 19](#19-stand-des-baus)).** Alle Entscheidungen sind getroffen; was
+([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). **V1 (lokale VPN-Server mit Oberfläche) ist gebaut** – im Zweig `vpn64`, noch nicht in `main`
+([Abschnitt 19](#19-stand-des-baus)).** Alle Entscheidungen sind getroffen; was
 technisch noch zu belegen ist, steht in [Abschnitt 15](#15-validitätsprüfung).
 
 Grundlagen: [PLAN-NODE64-DNS64.md](PLAN-NODE64-DNS64.md), [PLAN-NODE64-DYNDNS.md](PLAN-NODE64-DYNDNS.md), Doku des Cloud Routers unter ipv64.net/docs (Seiten
@@ -982,6 +982,7 @@ Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Ho
 |---|---|---|
 | 2026-11-22 | **V1 Teil 1 – Modulgerüst.** Rechenlogik (`calc.go`: Netze frei wählbar, nächste freie Adresse, Überschneidungen, AllowedIPs je Zugriff, Konfiguration der Geräte mit MTU, Keepalive 25 s und Preshared Key), Datenhaltung (`store.go`, zwei Tabellen, Schlüssel verschlüsselt), Prüfung der Voraussetzungen, Seite `/vpn64`. Auf der Testnode eingeschaltet; die Prüfung erkennt dort `NET_ADMIN`, Kernel 6.1, IPv4-Weiterleitung an, IPv6-Weiterleitung aus, Host-Netz. | `6d7d180c` |
 | 2026-11-22 | **V1 Teil 2 – VPN-Server laufen im Kernel (VPN64 0.2.0).** `engine_linux.go` (Netlink, `wgctrl`: Schnittstellen `n64vpn<n>`, Abgleich je Gerät ohne Abriss, Tabelle `inet node64_vpn64`, Freigabe in `DOCKER-USER`, Aufräumen), `rules.go` (Zugriff je Gerät als reine Regeln), `service.go` (Vorschläge, Prüfungen, Abgleich jede Minute, Zustand), `api.go` (`/api/vpn64/…`, Audit), UDP-Ports in der Ports-Übersicht, Hinweis bei abgeschaltetem IPv6. | `384350c4` |
+| 2026-11-22 | **V1 Teil 3 – Oberfläche (VPN64 0.3.0).** `ui.go` mit den Seiten Übersicht (verbundene Karten Geräte – VPN-Server – Heimnetz/Internet, Assistent für den ersten Server), VPN-Server (Geräte, Erweitert, Dialoge), Einstellungen (Adresse von außen, Heimnetze, Voraussetzungen) und der Seite eines Geräts (QR-Code, Datei, Zugriff, Ablauf, Schlüssel erneuern); `vpn64.js` (Linien, Zustand alle 5 s nachladen), Stile in `node64.css`, Dashboard-Karte (`card.go`), Logo `vpn64.svg`, DynDNS-Namen als Vorschlag für die Adresse, Doku `docs/VPN64.md`, README, öffentlicher Changelog. | siehe `git log` |
 
 ### 19.1 Prüfung von Teil 2 auf der Testnode (Host-Netz, echte WireGuard-Clients in Containern)
 
@@ -1000,7 +1001,33 @@ Skript `/root/vpn64/v1b_test.py` auf der agentbox, 35 Prüfungen, alle bestanden
 Nicht geprüft (bleibt offen): Bridge-Netz mit dem fertigen Modul (in V0 nur der Kern), DNS für Gäste (DNS64 lief
 auf der Testnode nicht), NAT66 ins Internet (IPv6-Weiterleitung der Box ist aus), echte Leitungen (MTU).
 
-**Als Nächstes (V1 Teil 3):** Oberfläche mit verbundenen Karten (wie die freigegebene Vorschau), Assistent,
-Formulare, QR-Code (in der Node erzeugt), Zustand je Gerät, Einstellung der Heimnetze (Bridge-Netz), Doku,
-öffentlicher Changelog-Eintrag (erst mit der Oberfläche ist VPN64 für Nutzer bedienbar), Entscheidung zur
-Weiterleitung im `.deb`.
+### 19.2 Prüfung von Teil 3
+
+- **Tests:** `ui_test.go` fährt Seiten und Formulare über den echten Webserver (Assistent, Server und Geräte anlegen,
+  ändern, löschen, Fehlermeldungen, Einstellungen) und prüft, dass kein Text fehlt und Schlüssel nur auf der Seite
+  eines Geräts stehen – nie in Listen, Übersicht oder beim Nachladen des Zustands.
+- **Testnode (8094):** Assistent über das echte Formular; Beispiel mit zwei VPN-Servern, vier Geräten und zwei
+  verbundenen WireGuard-Clients; Seiten im Browser angesehen (hell, dunkel, schmal): Linien und Punkte stimmen mit
+  dem Zustand, das Nachladen tauscht Karten und Linien aus, keine Fehler in der Konsole.
+- **QR-Code:** aus der Seite gelesen und dekodiert – ergibt Zeichen für Zeichen die Konfiguration, auch auf 150 px
+  verkleinert lesbar.
+
+Nicht geprüft: Scannen mit einem echten Handy über das Internet (braucht die Portweiterleitung im Router von
+Dennis), Rolle „Nur lesen“ im Browser, das klassische Design im Browser.
+
+### 19.3 Entscheidungen beim Bau von V1
+
+- **Weiterleitung (sysctl):** Node64 schreibt `ip_forward` und `forwarding` nie selbst – weder im Container noch im
+  `.deb` (dort bleibt `ProtectKernelTunables`). Die Voraussetzungen nennen die Abhilfe je Betriebsart.
+- **Seiten statt Einzelseiten-Anwendung:** Die Seiten kommen fertig vom Server (wie im restlichen Node64, mit
+  Formularen und CSRF); das Skript zeichnet nur Linien und lädt den Zustand nach. So greifen Rollen, Audit und
+  Tests wie überall.
+- **Schlüssel nur auf der Seite des Geräts:** jeder Aufruf ist ein Abruf im Audit-Log; das Nachladen des Zustands
+  (`?live=1`) liefert keine Schlüssel und schreibt keinen Eintrag.
+- **Dritte Spalte „Erreichbar“** (Heimnetz, Internet) statt der Cloud-Router-Spalte der Vorschau: zeigt, wohin
+  die Geräte über die Node kommen. Die Spalten für Cloud Router und Standorte kommen mit V2 bis V4 dazu.
+- **Menü:** Node64 zeigt im Menü nur Symbole; das Logo steht im Seitenkopf, in der Modulliste und auf dem Dashboard.
+
+**Als Nächstes:** V1 mit Dennis ansehen (Testnode 8094), dann nach `main` übernehmen (Ansage von Dennis) und der
+Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de nennen. Danach V2 (Cloud Router 64 verwalten,
+Aufträge mit Warten), V3 (Hybrid), V4 (Standorte).

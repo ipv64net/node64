@@ -350,7 +350,18 @@ func run() error {
 	vpnModule := vpn64.New(st, logger.Slog(), box)
 	vpnModule.SetPorts(portReg)                                                   // neuen UDP-Port vor dem Speichern pruefen
 	vpnModule.SetDNSRunning(func() bool { return modules.IsRunning(dns64.Name) }) // Geraete bekommen dann die Node als DNS
-	portReg.Provide(vpn64.Name, vpnModule.Claims)                                 // UDP-Ports in der Port-Uebersicht
+	// DynDNS-Namen dieser Node als Vorschlag fuer die Adresse von aussen
+	vpnModule.SetEndpointHints(func(ctx context.Context) []string {
+		targets, _ := dynModule.Targets(ctx)
+		var out []string
+		for _, t := range targets {
+			if t.Enabled && t.Domain != "" {
+				out = append(out, t.FQDN())
+			}
+		}
+		return out
+	})
+	portReg.Provide(vpn64.Name, vpnModule.Claims) // UDP-Ports in der Port-Uebersicht
 	modules.Register(vpnModule)
 	// Verknuepfung mit ipv64.net (Sync-Client); standalone bleibt alles wie gehabt
 	syncClient := nodesync.New(nodesync.Deps{Core: st, HC: hcModule, NF: nfStore, Box: box, Version: Version, Log: logger.Slog(), Senders: notify.Senders(Version), Modules: modules,

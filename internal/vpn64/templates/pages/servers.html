@@ -1,0 +1,175 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "vpn64-head" (dict "V" . "Tab" "servers")}}
+<div data-vpn64-live="/vpn64/servers">
+{{if not $d.Ready}}
+<div class="alert alert-warning small" id="vpn64-not-ready"><i class="bi bi-exclamation-triangle"></i> {{.T "vpn64.not_ready"}} <a class="alert-link" href="/vpn64/settings#vpn64-prereq">{{.T "vpn64.not_ready_link"}}</a></div>
+{{end}}
+{{if and $d.Servers (not $d.Endpoint)}}
+<div class="alert alert-warning small" id="vpn64-no-endpoint"><i class="bi bi-globe2"></i> {{.T "vpn64.device.no_endpoint"}} <a class="alert-link" href="/vpn64/settings">{{.T "vpn64.device.no_endpoint_link"}}</a></div>
+{{end}}
+
+{{range $d.Servers}}
+{{$s := .}}
+<div class="card mb-3" id="srv-{{.UID}}">
+	<div class="card-header d-flex flex-wrap align-items-center gap-2">
+		<span id="vpn64-sd-{{.UID}}" data-live class="d-inline-flex align-items-center"><span class="vpn-dot {{.Dot}}"></span><span class="visually-hidden">{{template "vpn64-srvstate" (dict "V" $ "S" .)}}</span></span>
+		<span class="fw-semibold">{{.Name}}</span>
+		<span class="font-monospace small text-body-secondary me-auto">{{.Net4}} · {{.Net6}} · UDP {{.Port}}</span>
+		<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-adv-{{.UID}}" aria-expanded="false" aria-controls="vpn64-adv-{{.UID}}"><i class="bi bi-sliders"></i> {{$.T "vpn64.form.advanced"}}</button>
+		{{if not $d.ReadOnly}}
+		<form method="post" action="/vpn64/servers/{{.UID}}/toggle" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">
+			<button class="btn btn-sm btn-outline-secondary" type="submit">{{if .Enabled}}<i class="bi bi-stop-circle"></i> {{$.T "vpn64.servers.stop"}}{{else}}<i class="bi bi-play-circle"></i> {{$.T "vpn64.servers.start"}}{{end}}</button></form>
+		<button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#vpn64-add" data-server="{{.UID}}" data-server-name="{{.Name}}" data-access="{{.Access}}"><i class="bi bi-plus-lg"></i> {{$.T "vpn64.servers.add_device"}}</button>
+		{{end}}
+	</div>
+	{{if and .Enabled (or .Error (not .Running))}}<div class="alert alert-danger rounded-0 border-0 border-bottom small mb-0"><i class="bi bi-x-octagon"></i> {{$.T "vpn64.servers.not_running"}}{{if .Error}} <span class="font-monospace">{{.Error}}</span>{{end}}</div>{{end}}
+	<div class="collapse" id="vpn64-adv-{{.UID}}">
+		<div class="card-body border-bottom small">
+			<form method="post" action="/vpn64/servers/{{.UID}}">
+				<input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="full" value="1">
+				<div class="row g-2 mb-2">
+					<div class="col-sm-6 col-xl-3"><label class="form-label" for="vpn64-name-{{.UID}}">{{$.T "vpn64.form.name"}}</label><input class="form-control form-control-sm" id="vpn64-name-{{.UID}}" name="name" value="{{.Name}}" maxlength="64" required></div>
+					<div class="col-sm-6 col-xl-3"><label class="form-label" for="vpn64-net4-{{.UID}}">{{$.T "vpn64.form.net4"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-net4-{{.UID}}" name="net4" value="{{.Net4}}" required></div>
+					<div class="col-sm-6 col-xl-3"><label class="form-label" for="vpn64-net6-{{.UID}}">{{$.T "vpn64.form.net6"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-net6-{{.UID}}" name="net6" value="{{.Net6}}" required></div>
+					<div class="col-6 col-sm-3 col-xl-2"><label class="form-label" for="vpn64-port-{{.UID}}">{{$.T "vpn64.form.port"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-port-{{.UID}}" name="port" value="{{.Port}}" inputmode="numeric" required></div>
+					<div class="col-6 col-sm-3 col-xl-1"><label class="form-label" for="vpn64-mtu-{{.UID}}">MTU</label><input class="form-control form-control-sm font-monospace" id="vpn64-mtu-{{.UID}}" name="mtu" value="{{.MTU}}" inputmode="numeric" required></div>
+				</div>
+				<div class="row g-2 mb-2">
+					<div class="col-sm-6 col-xl-4"><label class="form-label" for="vpn64-ep-{{.UID}}">{{$.T "vpn64.form.endpoint"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-ep-{{.UID}}" name="endpoint" value="{{.Endpoint}}" placeholder="{{$d.Endpoint}}"><div class="form-text">{{$.T "vpn64.form.endpoint_hint"}}</div></div>
+					<div class="col-sm-6 col-xl-4"><label class="form-label" for="vpn64-dns-{{.UID}}">{{$.T "vpn64.form.dns"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-dns-{{.UID}}" name="dns" value="{{.DNS}}"><div class="form-text">{{$.T "vpn64.form.dns_hint"}}</div></div>
+					<div class="col-sm-6 col-xl-4"><label class="form-label" for="vpn64-acc-{{.UID}}">{{$.T "vpn64.form.access_default"}}</label>{{template "vpn64-access" (dict "V" $ "Accesses" $d.Accesses "Sel" .Access "ID" (print "vpn64-acc-" .UID) "Small" true)}}</div>
+				</div>
+				<div class="form-check form-switch mb-2">
+					<input class="form-check-input" type="checkbox" role="switch" id="vpn64-nat-{{.UID}}" name="nat" value="1"{{if .NAT}} checked{{end}}>
+					<label class="form-check-label" for="vpn64-nat-{{.UID}}">{{$.T "vpn64.form.nat"}}</label>
+					<div class="form-text">{{$.T "vpn64.form.nat_hint"}}</div>
+				</div>
+				<div class="d-flex flex-wrap gap-1 mb-2">
+					<span class="badge text-bg-success"><i class="bi bi-check-lg"></i> {{$.T "vpn64.form.badge_psk"}}</span>
+					<span class="badge text-bg-success"><i class="bi bi-check-lg"></i> {{$.T "vpn64.form.badge_keepalive"}}</span>
+					<span class="badge text-bg-light border font-monospace">{{.IfName}}</span>
+				</div>
+				<div class="d-flex flex-wrap align-items-center gap-2">
+					<button class="btn btn-sm btn-primary" type="submit"{{if $d.ReadOnly}} disabled{{end}}>{{$.T "common.save"}}</button>
+					<span class="form-text mt-0">{{$.T "vpn64.form.change_hint"}}</span>
+				</div>
+			</form>
+			{{if not $d.ReadOnly}}
+			<hr>
+			<div class="d-flex flex-wrap gap-2">
+				<form method="post" action="/vpn64/servers/{{.UID}}/rotate" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">
+					<button class="btn btn-sm btn-outline-secondary" type="submit" data-confirm="{{$.T "vpn64.servers.rotate_confirm" "name" .Name}}"><i class="bi bi-key"></i> {{$.T "vpn64.servers.rotate"}}</button></form>
+				<form method="post" action="/vpn64/servers/{{.UID}}/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">
+					<button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.servers.delete_confirm" "name" .Name}}"><i class="bi bi-trash"></i> {{$.T "vpn64.servers.delete"}}</button></form>
+			</div>
+			{{end}}
+		</div>
+	</div>
+	{{if .Enabled}}
+	<div class="card-body py-2 border-bottom small text-body-secondary"><i class="bi bi-router"></i>
+		{{if $d.Bridge}}{{$.T "vpn64.servers.forward_bridge" "port" .Port}}{{else if $d.NodeIP}}{{$.T "vpn64.servers.forward_host" "port" .Port "ip" $d.NodeIP}}{{else}}{{$.T "vpn64.servers.forward" "port" .Port}}{{end}}</div>
+	{{end}}
+	<div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small">
+		<thead><tr><th class="ps-3"></th><th>{{$.T "vpn64.servers.device"}}</th><th>{{$.T "vpn64.servers.addrs"}}</th><th>{{$.T "vpn64.servers.access"}}</th><th>{{$.T "vpn64.servers.last"}}</th><th>{{$.T "vpn64.servers.traffic"}}</th><th></th></tr></thead>
+		<tbody id="vpn64-tb-{{.UID}}" data-live>
+			{{range .Devices}}
+			<tr{{if or (not .Enabled) .Expired}} class="text-body-secondary"{{end}}>
+				<td class="ps-3"><span class="vpn-dot {{.Dot}}"></span></td>
+				<td><a class="text-reset text-decoration-none" href="/vpn64/devices/{{.UID}}"><i class="bi {{.Icon}} text-body-secondary"></i> {{.Name}}</a>{{if .Expired}} <span class="badge text-bg-warning">{{$.T "vpn64.state.expired"}}</span>{{else if not .Enabled}} <span class="badge text-bg-secondary">{{$.T "vpn64.state.disabled"}}</span>{{end}}</td>
+				<td class="font-monospace">{{.Addr4}}<br>{{.Addr6}}</td>
+				<td>{{$.T (print "vpn64.access." .Access)}}</td>
+				<td>{{if .Connected}}{{$.T "vpn64.state.now"}}{{else if .Last.IsZero}}{{$.T "common.never"}}{{else}}{{$.Ago .Last}}{{end}}</td>
+				<td class="font-monospace text-nowrap"><span title="{{$.T "vpn64.servers.traffic_down"}}"><i class="bi bi-arrow-down"></i> {{$.Bytes .Tx}}</span> <span title="{{$.T "vpn64.servers.traffic_up"}}"><i class="bi bi-arrow-up"></i> {{$.Bytes .Rx}}</span></td>
+				<td class="text-end text-nowrap pe-3">
+					<a class="btn btn-sm btn-outline-secondary" href="/vpn64/devices/{{.UID}}"><i class="bi bi-qr-code"></i> {{$.T "vpn64.servers.qr"}}</a>
+					{{if not $d.ReadOnly}}
+					<form method="post" action="/vpn64/devices/{{.UID}}/toggle" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">
+						<button class="btn btn-sm btn-outline-secondary" type="submit">{{if .Enabled}}{{$.T "vpn64.servers.dev_off"}}{{else}}{{$.T "vpn64.servers.dev_on"}}{{end}}</button></form>
+					<form method="post" action="/vpn64/devices/{{.UID}}/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">
+						<button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.device.delete_confirm" "name" .Name}}" aria-label="{{$.T "common.delete"}}" title="{{$.T "common.delete"}}"><i class="bi bi-trash"></i></button></form>
+					{{end}}
+				</td>
+			</tr>
+			{{else}}
+			<tr><td colspan="7" class="text-body-secondary ps-3">{{$.T "vpn64.servers.no_devices"}}</td></tr>
+			{{end}}
+		</tbody>
+	</table></div>
+</div>
+{{else}}
+<div class="card mb-3"><div class="card-body small text-body-secondary">{{.T "vpn64.servers.none"}} <a href="/vpn64">{{.T "vpn64.setup.title"}}</a></div></div>
+{{end}}
+
+{{if and $d.Servers (not $d.ReadOnly)}}
+<button class="btn btn-sm btn-outline-secondary mb-3" type="button" data-bs-toggle="modal" data-bs-target="#vpn64-new"{{if not $d.Ready}} disabled{{end}}><i class="bi bi-plus-lg"></i> {{.T "vpn64.servers.new"}}</button>
+{{end}}
+</div>
+
+{{/* Geraet hinzufuegen: ein Dialog fuer alle Server, vpn64.js setzt Ziel und Vorgabe */}}
+<div class="modal fade" id="vpn64-add" tabindex="-1" aria-labelledby="vpn64-add-title" aria-hidden="true">
+	<div class="modal-dialog">
+		<form class="modal-content" method="post" action="{{if $d.Servers}}/vpn64/servers/{{(index $d.Servers 0).UID}}/devices{{end}}" id="vpn64-add-form">
+			<input type="hidden" name="_csrf" value="{{.CSRF}}">
+			<div class="modal-header">
+				<h2 class="modal-title h5" id="vpn64-add-title"><i class="bi bi-plus-lg text-primary"></i> {{.T "vpn64.servers.add_device"}} <span class="text-body-secondary fw-normal" id="vpn64-add-server"></span></h2>
+				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{.T "common.cancel"}}"></button>
+			</div>
+			<div class="modal-body">
+				<div class="mb-3">
+					<label class="form-label" for="vpn64-add-name">{{.T "vpn64.form.name"}}</label>
+					<input class="form-control" id="vpn64-add-name" name="name" maxlength="64" placeholder="{{.T "vpn64.device.name_ph"}}" required>
+				</div>
+				<div class="mb-3">
+					<label class="form-label" for="vpn64-add-access">{{.T "vpn64.servers.access"}}</label>
+					{{template "vpn64-access" (dict "V" . "Accesses" $d.Accesses "Sel" "home" "ID" "vpn64-add-access")}}
+					<div class="form-text" data-vpn64-access-hint="vpn64-add-access">{{.T "vpn64.access_hint.home"}}</div>
+				</div>
+				<div>
+					<label class="form-label" for="vpn64-add-expires">{{.T "vpn64.device.expires"}}</label>
+					<input class="form-control" type="date" id="vpn64-add-expires" name="expires">
+					<div class="form-text">{{.T "vpn64.device.expires_hint"}}</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{.T "common.cancel"}}</button>
+				<button type="submit" class="btn btn-primary"><i class="bi bi-qr-code"></i> {{.T "vpn64.device.create"}}</button>
+			</div>
+		</form>
+	</div>
+</div>
+
+{{/* Weiterer VPN-Server mit dem naechsten freien Netz und Port */}}
+<div class="modal fade" id="vpn64-new" tabindex="-1" aria-labelledby="vpn64-new-title" aria-hidden="true">
+	<div class="modal-dialog">
+		<form class="modal-content" method="post" action="/vpn64/servers">
+			<input type="hidden" name="_csrf" value="{{.CSRF}}">
+			<div class="modal-header">
+				<h2 class="modal-title h5" id="vpn64-new-title"><i class="bi bi-hdd-network text-primary"></i> {{.T "vpn64.servers.new"}}</h2>
+				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{.T "common.cancel"}}"></button>
+			</div>
+			<div class="modal-body">
+				<div class="mb-3">
+					<label class="form-label" for="vpn64-new-name">{{.T "vpn64.form.name"}}</label>
+					<input class="form-control" id="vpn64-new-name" name="name" maxlength="64" placeholder="{{.T "vpn64.servers.new_ph"}}" required>
+				</div>
+				<div class="row g-2 mb-3">
+					<div class="col-sm-6"><label class="form-label" for="vpn64-new-net4">{{.T "vpn64.form.net4"}}</label><input class="form-control font-monospace" id="vpn64-new-net4" name="net4" value="{{$d.New.Net4}}"></div>
+					<div class="col-sm-6"><label class="form-label" for="vpn64-new-port">{{.T "vpn64.form.port"}}</label><input class="form-control font-monospace" id="vpn64-new-port" name="port" value="{{$d.New.Port}}" inputmode="numeric"></div>
+					<div class="col-12"><label class="form-label" for="vpn64-new-net6">{{.T "vpn64.form.net6"}}</label><input class="form-control font-monospace" id="vpn64-new-net6" name="net6" value="{{$d.New.Net6}}"></div>
+				</div>
+				<div>
+					<label class="form-label" for="vpn64-new-access">{{.T "vpn64.form.access_default"}}</label>
+					{{template "vpn64-access" (dict "V" . "Accesses" $d.Accesses "Sel" "home" "ID" "vpn64-new-access")}}
+					<div class="form-text" data-vpn64-access-hint="vpn64-new-access">{{.T "vpn64.access_hint.home"}}</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{.T "common.cancel"}}</button>
+				<button type="submit" class="btn btn-primary"><i class="bi bi-plus-lg"></i> {{.T "vpn64.setup.submit"}}</button>
+			</div>
+		</form>
+	</div>
+</div>
+{{end}}
+{{define "scripts"}}<script src="/static/js/vpn64.js?v={{.Version}}"></script>{{end}}

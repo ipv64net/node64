@@ -592,6 +592,9 @@ func detectHostNets() HostNets {
 			if !ok || p.Addr().IsLinkLocalUnicast() || p.Addr().IsLoopback() {
 				continue
 			}
+			if l.Attrs().Index == def && p.Addr().Is4() && !hn.Addr4.IsValid() {
+				hn.Addr4 = p.Addr()
+			}
 			p = p.Masked()
 			hn.Local = append(hn.Local, NetUse{Prefix: p, What: "iface:" + name})
 			if l.Attrs().Index != def {

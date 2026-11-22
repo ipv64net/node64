@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- VPN64 (new module, off by default): your own VPN servers based on WireGuard – create a server, add a device, scan the QR code. Several servers with their own network (IPv4 and IPv6) and port, access per device (home network, everything via home, internet only for guests, VPN network only), expiry date, overview with connected cards and live state. Needs Linux with WireGuard in the kernel and the `NET_ADMIN` capability.
+
 ## 1.7.11 – 2026-11-22
 
 - PROXY64: Let’s Encrypt HTTP-01 validations no longer fail on blocklists, the honeypot block or country blocking – also behind proxy hosts with “Force HTTPS” (e.g. Mailcow).

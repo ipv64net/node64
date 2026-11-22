@@ -1,41 +1,115 @@
 {{define "content"}}
 {{$d := .Data}}
-<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-	<h1 class="h4 mb-0 me-auto"><i class="bi bi-shield-shaded text-primary me-1"></i>{{.T "vpn64.title"}}</h1>
-</div>
-<p class="text-body-secondary small">{{.T "vpn64.intro"}}</p>
+{{template "vpn64-head" (dict "V" . "Tab" "overview")}}
+<div data-vpn64-live="/vpn64">
+{{if not $d.Ready}}
+<div class="alert alert-warning small" id="vpn64-not-ready"><i class="bi bi-exclamation-triangle"></i> {{.T "vpn64.not_ready"}} <a class="alert-link" href="/vpn64/settings#vpn64-prereq">{{.T "vpn64.not_ready_link"}}</a></div>
+{{end}}
+{{if $d.RulesError}}<div class="alert alert-danger small" id="vpn64-rules-error"><i class="bi bi-x-octagon"></i> {{.T "vpn64.rules_error"}} <span class="font-monospace">{{$d.RulesError}}</span></div>{{end}}
 
-<div class="card mb-3" id="vpn64-prereq">
-	<div class="card-header d-flex flex-wrap align-items-center gap-2">
-		<span class="me-auto"><i class="bi bi-clipboard-check text-primary"></i> {{.T "vpn64.prereq.title"}}</span>
-		{{if $d.Ready}}<span class="badge text-bg-success">{{.T "vpn64.prereq.ready"}}</span>{{else}}<span class="badge text-bg-danger">{{.T "vpn64.prereq.not_ready"}}</span>{{end}}
+{{if not $d.Servers}}
+{{/* Erster Start: ein VPN-Server in einem Schritt */}}
+<div class="card mb-3" id="vpn64-setup">
+	<div class="card-body">
+		<div class="row g-4">
+			<div class="col-lg-7">
+				<h2 class="h5"><i class="bi bi-magic text-primary"></i> {{.T "vpn64.setup.title"}}</h2>
+				<p class="text-body-secondary small">{{.T "vpn64.setup.text"}}</p>
+				<form method="post" action="/vpn64/servers">
+					<input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="from" value="overview">
+					<div class="mb-3">
+						<label class="form-label" for="vpn64-setup-name">{{.T "vpn64.form.name"}}</label>
+						<input class="form-control" id="vpn64-setup-name" name="name" value="{{.T "vpn64.setup.name_default"}}" maxlength="64" required>
+					</div>
+					<div class="mb-3">
+						<label class="form-label" for="vpn64-setup-endpoint">{{.T "vpn64.settings.endpoint"}}</label>
+						<input class="form-control font-monospace" id="vpn64-setup-endpoint" name="node_endpoint" value="{{$d.Endpoint}}" placeholder="zuhause.ipv64.net" list="vpn64-hints" autocomplete="off" required>
+						<datalist id="vpn64-hints">{{range $d.Hints}}<option value="{{.}}">{{end}}</datalist>
+						<div class="form-text">{{.T "vpn64.settings.endpoint_hint"}}</div>
+					</div>
+					<details class="mb-3 small">
+						<summary class="text-body-secondary">{{.T "vpn64.form.advanced"}}</summary>
+						<div class="row g-2 mt-1">
+							<div class="col-sm-5"><label class="form-label" for="vpn64-setup-net4">{{.T "vpn64.form.net4"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-setup-net4" name="net4" value="{{$d.New.Net4}}"></div>
+							<div class="col-sm-5"><label class="form-label" for="vpn64-setup-net6">{{.T "vpn64.form.net6"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-setup-net6" name="net6" value="{{$d.New.Net6}}"></div>
+							<div class="col-sm-2"><label class="form-label" for="vpn64-setup-port">{{.T "vpn64.form.port"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-setup-port" name="port" value="{{$d.New.Port}}" inputmode="numeric"></div>
+						</div>
+						<div class="form-text">{{.T "vpn64.form.nets_hint"}}</div>
+					</details>
+					<button class="btn btn-primary" type="submit"{{if or (not $d.Ready) $d.ReadOnly}} disabled{{end}}><i class="bi bi-plus-lg"></i> {{.T "vpn64.setup.submit"}}</button>
+				</form>
+			</div>
+			<div class="col-lg-5">
+				<ol class="list-group list-group-numbered small">
+					<li class="list-group-item"><span class="fw-semibold">{{.T "vpn64.setup.step1"}}</span><div class="text-body-secondary">{{.T "vpn64.setup.step1_text"}}</div></li>
+					<li class="list-group-item"><span class="fw-semibold">{{.T "vpn64.setup.step2"}}</span><div class="text-body-secondary">{{if $d.Bridge}}{{.T "vpn64.setup.step2_bridge"}}{{else}}{{.T "vpn64.setup.step2_text"}}{{end}}</div></li>
+					<li class="list-group-item"><span class="fw-semibold">{{.T "vpn64.setup.step3"}}</span><div class="text-body-secondary">{{.T "vpn64.setup.step3_text"}}</div></li>
+				</ol>
+			</div>
+		</div>
 	</div>
-	{{if not $d.Prereq.Supported}}
-	<div class="card-body small">{{.T "vpn64.prereq.unsupported"}}</div>
-	{{else}}
-	<ul class="list-group list-group-flush small">
-		{{range $d.Prereq.Checks}}
-		<li class="list-group-item d-flex flex-wrap align-items-start gap-2" data-check="{{.Key}}" data-state="{{.State}}">
-			{{if eq .State "ok"}}<i class="bi bi-check-circle-fill text-success"></i>{{else if eq .State "fail"}}<i class="bi bi-x-octagon-fill text-danger"></i>{{else if eq .State "warn"}}<i class="bi bi-exclamation-triangle-fill text-warning"></i>{{else}}<i class="bi bi-info-circle text-body-secondary"></i>{{end}}
-			<span class="flex-grow-1"><span class="fw-semibold">{{$.T (print "vpn64.prereq." .Key)}}</span>{{if .Value}} <span class="font-monospace text-body-secondary">{{.Value}}</span>{{end}}
-				{{if ne .State "ok"}}<span class="d-block text-body-secondary">{{$.T (print "vpn64.prereq." .Key "_hint")}}</span>{{end}}</span>
-		</li>
-		{{end}}
-	</ul>
-	{{end}}
+</div>
+{{else}}
+<div class="row g-3 mb-3" id="vpn64-stats" data-live>
+	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/servers"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.tabs.servers"}}</div><div class="stat-value">{{len $d.Servers}}</div><div class="stat-sub">{{.T "vpn64.stats.running" "n" $d.Running}}</div></div><i class="bi bi-hdd-network stat-icon"></i></div></a></div>
+	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/servers"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.connected"}}</div><div class="stat-value">{{.T "vpn64.stats.of" "n" $d.Connected "all" $d.Devices}}</div><div class="stat-sub">{{.T "vpn64.stats.devices_sub"}}</div></div><i class="bi bi-phone stat-icon"></i></div></a></div>
+	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/settings"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.endpoint"}}</div><div class="stat-value stat-value-sm font-monospace text-truncate text-nowrap">{{if $d.Endpoint}}{{$d.Endpoint}}{{else}}<span class="text-danger">{{.T "vpn64.stats.endpoint_none"}}</span>{{end}}</div><div class="stat-sub">{{$d.Ports}}</div></div><i class="bi bi-globe2 stat-icon"></i></div></a></div>
+	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/settings"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.topo.home"}}</div><div class="stat-value stat-value-sm font-monospace text-truncate text-nowrap">{{if $d.Home}}{{index $d.Home 0}}{{else}}<span class="text-danger">{{.T "vpn64.stats.endpoint_none"}}</span>{{end}}</div><div class="stat-sub">{{if $d.HomeDetected}}{{.T "vpn64.stats.home_detected"}}{{else}}{{.T "vpn64.stats.home_set"}}{{end}}{{if gt (len $d.Home) 1}} · +{{sub (len $d.Home) 1}}{{end}}</div></div><i class="bi bi-house stat-icon"></i></div></a></div>
 </div>
 
-<div class="card mb-3" id="vpn64-servers">
-	<div class="card-header"><i class="bi bi-hdd-network text-primary"></i> {{.T "vpn64.servers.title"}}</div>
-	{{if $d.Servers}}
-	<div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small">
-		<thead><tr><th class="ps-3">{{.T "vpn64.servers.name"}}</th><th>{{.T "vpn64.servers.nets"}}</th><th>{{.T "vpn64.servers.port"}}</th><th>{{.T "vpn64.servers.devices"}}</th></tr></thead>
-		<tbody>
-			{{range $d.Servers}}<tr><td class="ps-3">{{.Server.Name}}</td><td class="font-monospace">{{.Server.Net4}}<br>{{.Server.Net6}}</td><td class="font-monospace">UDP {{.Server.Port}}</td><td>{{len .Devices}}</td></tr>{{end}}
-		</tbody>
-	</table></div>
-	{{else}}
-	<div class="card-body small text-body-secondary">{{.T "vpn64.servers.none"}}</div>
-	{{end}}
+<div class="card mb-3">
+	<div class="card-header d-flex flex-wrap align-items-center gap-3">
+		<span class="me-auto"><i class="bi bi-diagram-3 text-primary"></i> {{.T "vpn64.topo.title"}}</span>
+		<span class="small text-body-secondary d-flex flex-wrap align-items-center gap-3">
+			<span><span class="vpn-dot on"></span> {{.T "vpn64.state.on"}}</span>
+			<span><span class="vpn-dot idle"></span> {{.T "vpn64.topo.legend_idle"}}</span>
+			<span><span class="vpn-dot off"></span> {{.T "vpn64.topo.legend_off"}}</span>
+		</span>
+	</div>
+	<div class="card-body">
+		<div class="vpn-topo" id="vpn64-topo" data-live data-links="{{$d.Topo.Links}}">
+			<svg aria-hidden="true"></svg>
+			<div class="vpn-col">
+				<div class="vpn-colh"><i class="bi bi-phone"></i> {{.T "vpn64.topo.col_devices"}}</div>
+				{{range $d.Topo.Devices}}
+				<a class="vpn-card" id="vpn64-n-{{.UID}}" href="/vpn64/devices/{{.UID}}">
+					<span class="vpn-ct"><i class="bi {{.Icon}} text-body-secondary"></i><span class="vpn-cn">{{.Name}}</span><span class="vpn-dot {{.Dot}}"></span></span>
+					<span class="vpn-cs font-monospace">{{.Addr4}}</span>
+					<span class="vpn-cs">{{template "vpn64-devstate" (dict "V" $ "D" .)}}</span>
+				</a>
+				{{else}}
+				<div class="small text-body-secondary">{{.T "vpn64.topo.no_devices"}} <a href="/vpn64/servers">{{.T "vpn64.servers.add_device"}}</a></div>
+				{{end}}
+				{{if $d.Topo.More}}<a class="small" href="/vpn64/servers">{{.T "vpn64.topo.more" "n" $d.Topo.More}}</a>{{end}}
+			</div>
+			<div class="vpn-col">
+				<div class="vpn-colh"><img src="/static/img/favicon.png" alt="" height="16" width="16"> {{.T "vpn64.topo.col_node"}}{{if $d.NodeIP}} · <span class="font-monospace">{{$d.NodeIP}}</span>{{end}}</div>
+				{{range $d.Servers}}
+				<a class="vpn-card node" id="vpn64-n-{{.UID}}" href="/vpn64/servers#srv-{{.UID}}">
+					<span class="vpn-ct"><i class="bi bi-hdd-network text-body-secondary"></i><span class="vpn-cn">{{.Name}}</span><span class="vpn-dot {{.Dot}}"></span></span>
+					<span class="vpn-cs font-monospace">{{.Net4}} · UDP {{.Port}}</span>
+					<span class="vpn-cs">{{template "vpn64-srvstate" (dict "V" $ "S" .)}}</span>
+				</a>
+				{{end}}
+			</div>
+			<div class="vpn-col">
+				<div class="vpn-colh"><i class="bi bi-signpost-split"></i> {{.T "vpn64.topo.col_reach"}}</div>
+				<a class="vpn-card" id="vpn64-t-home" href="/vpn64/settings">
+					<span class="vpn-ct"><i class="bi bi-house text-body-secondary"></i><span class="vpn-cn">{{.T "vpn64.topo.home"}}</span><span class="vpn-dot {{if $d.Topo.Home}}{{$d.Topo.Home}}{{else}}off{{end}}"></span></span>
+					<span class="vpn-cs font-monospace">{{if $d.Home}}{{join $d.Home ", "}}{{else}}{{.T "vpn64.stats.endpoint_none"}}{{end}}</span>
+					<span class="vpn-cs">{{if eq $d.Topo.Home "on"}}{{.T "vpn64.topo.reach_on"}}{{else if $d.Topo.Home}}{{.T "vpn64.topo.reach_idle"}}{{else}}{{.T "vpn64.topo.reach_none"}}{{end}}</span>
+				</a>
+				<div class="vpn-card" id="vpn64-t-inet">
+					<span class="vpn-ct"><i class="bi bi-globe2 text-body-secondary"></i><span class="vpn-cn">{{.T "vpn64.topo.internet"}}</span><span class="vpn-dot {{if $d.Topo.Inet}}{{$d.Topo.Inet}}{{else}}off{{end}}"></span></span>
+					<span class="vpn-cs">{{.T "vpn64.topo.internet_sub"}}</span>
+					<span class="vpn-cs">{{if eq $d.Topo.Inet "on"}}{{.T "vpn64.topo.reach_on"}}{{else if $d.Topo.Inet}}{{.T "vpn64.topo.reach_idle"}}{{else}}{{.T "vpn64.topo.reach_none"}}{{end}}</span>
+				</div>
+			</div>
+		</div>
+	</div>
+	<div class="card-footer small text-body-secondary">{{.T "vpn64.topo.footer"}}</div>
 </div>
 {{end}}
+</div>
+{{end}}
+{{define "scripts"}}<script src="/static/js/vpn64.js?v={{.Version}}"></script>{{end}}

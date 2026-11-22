@@ -1,0 +1,48 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "vpn64-head" (dict "V" . "Tab" "settings")}}
+{{if $d.RulesError}}<div class="alert alert-danger small" id="vpn64-rules-error"><i class="bi bi-x-octagon"></i> {{.T "vpn64.rules_error"}} <span class="font-monospace">{{$d.RulesError}}</span></div>{{end}}
+
+<div class="card mb-3" id="vpn64-settings">
+	<div class="card-header"><i class="bi bi-globe2 text-primary"></i> {{.T "vpn64.settings.title"}}</div>
+	<div class="card-body">
+		<form method="post" action="/vpn64/settings">
+			<input type="hidden" name="_csrf" value="{{.CSRF}}">
+			<div class="row g-3">
+				<div class="col-lg-6">
+					<label class="form-label" for="vpn64-endpoint">{{.T "vpn64.settings.endpoint"}}</label>
+					<input class="form-control font-monospace" id="vpn64-endpoint" name="endpoint" value="{{$d.Endpoint}}" placeholder="zuhause.ipv64.net" list="vpn64-hints" autocomplete="off">
+					<datalist id="vpn64-hints">{{range $d.Hints}}<option value="{{.}}">{{end}}</datalist>
+					<div class="form-text">{{.T "vpn64.settings.endpoint_hint"}}</div>
+				</div>
+				<div class="col-lg-6">
+					<label class="form-label" for="vpn64-home">{{.T "vpn64.settings.home"}}</label>
+					<input class="form-control font-monospace" id="vpn64-home" name="home_nets" value="{{$d.HomeSet}}" placeholder="{{if $d.HomeDetected}}{{join $d.Home ", "}}{{else}}192.168.178.0/24{{end}}">
+					<div class="form-text">{{.T "vpn64.settings.home_hint"}}{{if and $d.HomeDetected $d.Home}} {{.T "vpn64.settings.home_detected" "nets" (join $d.Home ", ")}}{{end}}{{if $d.Bridge}} {{.T "vpn64.settings.home_bridge"}}{{end}}</div>
+				</div>
+			</div>
+			<button class="btn btn-primary mt-3" type="submit"{{if $d.ReadOnly}} disabled{{end}}>{{.T "common.save"}}</button>
+		</form>
+	</div>
+</div>
+
+<div class="card mb-3" id="vpn64-prereq">
+	<div class="card-header d-flex flex-wrap align-items-center gap-2">
+		<span class="me-auto"><i class="bi bi-clipboard-check text-primary"></i> {{.T "vpn64.prereq.title"}}</span>
+		{{if $d.Ready}}<span class="badge text-bg-success">{{.T "vpn64.prereq.ready"}}</span>{{else}}<span class="badge text-bg-danger">{{.T "vpn64.prereq.not_ready"}}</span>{{end}}
+	</div>
+	{{if not $d.Prereq.Supported}}
+	<div class="card-body small">{{.T "vpn64.prereq.unsupported"}}</div>
+	{{else}}
+	<ul class="list-group list-group-flush small">
+		{{range $d.Prereq.Checks}}
+		<li class="list-group-item d-flex align-items-start gap-2" data-check="{{.Key}}" data-state="{{.State}}">
+			{{if eq .State "ok"}}<i class="bi bi-check-circle-fill text-success"></i>{{else if eq .State "fail"}}<i class="bi bi-x-octagon-fill text-danger"></i>{{else if eq .State "warn"}}<i class="bi bi-exclamation-triangle-fill text-warning"></i>{{else}}<i class="bi bi-info-circle text-body-secondary"></i>{{end}}
+			<span class="flex-grow-1 vpn-min0"><span class="fw-semibold">{{$.T (print "vpn64.prereq." .Key)}}</span>{{if .Value}} <span class="font-monospace text-body-secondary">{{.Value}}</span>{{end}}
+				{{if ne .State "ok"}}<span class="d-block text-body-secondary">{{$.T (print "vpn64.prereq." .Key "_hint")}}</span>{{end}}</span>
+		</li>
+		{{end}}
+	</ul>
+	{{end}}
+</div>
+{{end}}

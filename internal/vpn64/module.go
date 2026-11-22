@@ -33,7 +33,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.2.0"
+const version = "0.3.0"
 
 // Module ist VPN64.
 type Module struct {
@@ -54,6 +54,7 @@ type Module struct {
 
 	ports      *ports.Registry
 	dnsRunning func() bool
+	hints      func(context.Context) []string // Vorschlaege fuer die Adresse von aussen
 
 	// austauschbar fuer Tests
 	prereq   func() Prereq   // Umgebung pruefen
@@ -79,7 +80,7 @@ func (m *Module) SetDNSRunning(f func() bool) { m.dnsRunning = f }
 func (m *Module) Store() *Store { return m.st }
 
 func (m *Module) Info() module.Info {
-	return module.Info{Name: Name, TitleKey: "nav.vpn64", Icon: "bi-shield-shaded", Path: "/vpn64", Available: true, Order: 47,
+	return module.Info{Name: Name, TitleKey: "nav.vpn64", Icon: "bi-shield-shaded", Image: "vpn64.svg", Path: "/vpn64", Available: true, Order: 47,
 		Version: version, Changelog: changelog, ChangelogEN: changelogEN}
 }
 

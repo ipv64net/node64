@@ -1,0 +1,27 @@
+{{/* Bausteine der VPN64-Seiten. Aufruf mit (dict "V" . ...), V ist die Ansicht der Seite. */}}
+
+{{/* Kopf: Logo, Einleitung, Reiter. Tab = aktiver Reiter. */}}
+{{define "vpn64-head"}}
+<div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+	<h1 class="h4 mb-0 me-auto"><img src="/static/img/vpn64.svg" alt="{{.V.T "vpn64.title"}}" height="26" class="me-1 align-text-bottom logo logo-light"><img src="/static/img/vpn64_dark.svg" alt="{{.V.T "vpn64.title"}}" height="26" class="me-1 align-text-bottom logo logo-dark"></h1>
+</div>
+<p class="text-body-secondary small">{{.V.T "vpn64.intro"}}</p>
+<ul class="nav nav-tabs mb-3" id="vpn64-tabs">
+	<li class="nav-item"><a class="nav-link{{if eq .Tab "overview"}} active{{end}}" href="/vpn64"><i class="bi bi-diagram-3"></i> {{.V.T "vpn64.tabs.overview"}}</a></li>
+	<li class="nav-item"><a class="nav-link{{if eq .Tab "servers"}} active{{end}}" href="/vpn64/servers"><i class="bi bi-hdd-network"></i> {{.V.T "vpn64.tabs.servers"}}</a></li>
+	<li class="nav-item"><a class="nav-link{{if eq .Tab "settings"}} active{{end}}" href="/vpn64/settings"><i class="bi bi-sliders"></i> {{.V.T "vpn64.tabs.settings"}}</a></li>
+</ul>
+{{end}}
+
+{{/* Zustand eines Geraets als Text. D = deviceView. */}}
+{{define "vpn64-devstate"}}{{if not .D.Enabled}}{{.V.T "vpn64.state.disabled"}}{{else if .D.Expired}}{{.V.T "vpn64.state.expired"}}{{else if .D.Connected}}{{.V.T "vpn64.state.on"}}{{else if .D.Last.IsZero}}{{.V.T "vpn64.state.never"}}{{else}}{{.V.T "vpn64.state.last" "ago" (.V.Ago .D.Last)}}{{end}}{{end}}
+
+{{/* Zustand eines VPN-Servers als Text. S = serverView. */}}
+{{define "vpn64-srvstate"}}{{if not .S.Enabled}}{{.V.T "vpn64.state.stopped"}}{{else if or .S.Error (not .S.Running)}}{{.V.T "vpn64.state.error"}}{{else if .S.Connected}}{{.V.T "vpn64.state.connected_n" "n" .S.Connected}}{{else}}{{.V.T "vpn64.state.idle"}}{{end}}{{end}}
+
+{{/* Auswahl "Darf erreichen". Sel = gewaehlter Wert, ID = id des Feldes. */}}
+{{define "vpn64-access"}}
+<select class="form-select{{if .Small}} form-select-sm{{end}}" name="access" id="{{.ID}}" data-vpn64-access>
+	{{range .Accesses}}<option value="{{.}}"{{if eq . $.Sel}} selected{{end}} data-hint="{{$.V.T (print "vpn64.access_hint." .)}}">{{$.V.T (print "vpn64.access." .)}}</option>{{end}}
+</select>
+{{end}}

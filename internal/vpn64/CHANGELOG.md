@@ -1,5 +1,14 @@
 # VPN64 – Änderungen
 
+## 0.3.0 – unveröffentlicht
+
+- Oberfläche: Übersicht mit verbundenen Karten (Geräte – VPN-Server – Heimnetz und Internet) und pulsierenden Punkten für den Zustand, der sich von selbst aktualisiert.
+- Assistent für den ersten VPN-Server: Name und die Adresse der Node aus dem Internet reichen (DynDNS-Namen der Node werden vorgeschlagen); Netz, Port und Schlüssel wählt Node64.
+- Seite *VPN-Server*: Geräte je Server mit Adressen, Zugriff, letzter Verbindung und Verkehr; Server starten und stoppen, erweiterte Einstellungen (Netz, Port, MTU, DNS, NAT), weitere Server mit dem nächsten freien Netz.
+- Seite eines Geräts: QR-Code für die WireGuard-App, Konfiguration als Datei oder Text, Zugriff, Ablaufdatum, Schlüssel erneuern. QR-Code und Konfiguration sehen nur Administratoren; jeder Abruf steht im Audit-Log.
+- Einstellungen: Adresse der Node aus dem Internet, Heimnetze (im Bridge-Netz einzutragen), Voraussetzungen.
+- Hinweis je VPN-Server, welcher UDP-Port im Router wohin weiterzuleiten ist. Dashboard-Karte, Logo.
+
 ## 0.2.0 – unveröffentlicht
 
 - VPN-Server laufen: Node64 legt je Server eine WireGuard-Schnittstelle im Kernel an (`n64vpn0`, `n64vpn1` …), mit eigenem Netz (Vorschlag `10.8.0.0/24` und ein eigenes IPv6-Netz, je Server frei wählbar), eigenem UDP-Port und beliebig vielen Geräten.

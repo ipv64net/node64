@@ -48,6 +48,7 @@ type HostNets struct {
 	Global6  []netip.Prefix // oeffentliche IPv6-Netze der Node (wechseln; nie in Geraete-Konfigurationen)
 	Local    []NetUse       // alle Netze an den Schnittstellen der Node (fuer die Pruefung auf Ueberschneidung)
 	Gateway  netip.Addr     // Standard-Gateway (IPv4), ungueltig = unbekannt
+	Addr4    netip.Addr     // IPv4-Adresse der Node an der Schnittstelle mit der Standardroute (Ziel der Portweiterleitung)
 	Detected bool           // Home wurde ermittelt, nicht eingestellt
 }
 
