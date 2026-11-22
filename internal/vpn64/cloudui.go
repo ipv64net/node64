@@ -1,0 +1,664 @@
+package vpn64
+
+import (
+	"errors"
+	"html/template"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ipv64net/node64/internal/ipv64api"
+	"github.com/ipv64net/node64/internal/module"
+)
+
+// Oberflaeche fuer den Cloud Router 64: Reiter mit Konto, Auftraegen, Cloud Routern, Gateways, Peers, Routen,
+// Portmapping und oeffentlichen IPs sowie die Seite eines Peers (QR-Code, Einstellungen, Routing-Hilfe). Jede Aenderung
+// wird ein Auftrag; die Seite zeigt ihn und laedt den Stand nach.
+
+func (m *Module) cloudRoutes(mux *http.ServeMux, g module.Guards) {
+	page := func(h http.HandlerFunc) http.Handler { return g.Enabled(g.Auth(h)) }
+	admin := func(h http.HandlerFunc) http.Handler { return g.Enabled(g.AdminAuth(h)) }
+	mux.Handle("GET /vpn64/cloud", page(m.pageCloud))
+	mux.Handle("POST /vpn64/cloud/routers", page(m.postCloudRouter))
+	mux.Handle("POST /vpn64/cloud/routers/{id}/rename", page(m.postCloudRename))
+	mux.Handle("POST /vpn64/cloud/routers/{id}/gateways", page(m.postCloudGatewayAdd))
+	mux.Handle("POST /vpn64/cloud/routers/{id}/routes", page(m.postCloudRoute))
+	mux.Handle("POST /vpn64/cloud/routers/{id}/routes/{row}/{action}", page(m.postCloudRouteAction))
+	mux.Handle("POST /vpn64/cloud/routers/{id}/ips", page(m.postCloudIP))
+	mux.Handle("POST /vpn64/cloud/routers/{id}/ips/{row}/{action}", page(m.postCloudIPAction))
+	mux.Handle("POST /vpn64/cloud/gateways/{id}", page(m.postCloudGateway))
+	mux.Handle("POST /vpn64/cloud/gateways/{id}/ospf", page(m.postCloudOSPF))
+	mux.Handle("POST /vpn64/cloud/gateways/{id}/peers", page(m.postCloudPeerAdd))
+	mux.Handle("POST /vpn64/cloud/gateways/{id}/forwards", page(m.postCloudForward))
+	mux.Handle("POST /vpn64/cloud/gateways/{id}/forwards/{row}/{action}", page(m.postCloudForwardAction))
+	mux.Handle("POST /vpn64/cloud/gateways/{id}/do/{action}", page(m.postCloudGatewayAction))
+	mux.Handle("GET /vpn64/cloud/peers/{id}", page(m.pageCloudPeer))
+	mux.Handle("GET /vpn64/cloud/peers/{id}/config", admin(m.downloadCloudConfig))
+	mux.Handle("POST /vpn64/cloud/peers/{id}", page(m.postCloudPeer))
+	mux.Handle("POST /vpn64/cloud/peers/{id}/do/{action}", page(m.postCloudPeerAction))
+	mux.Handle("POST /vpn64/cloud/jobs/{id}/{action}", page(m.postCloudJob))
+}
+
+const cloudPath = "/vpn64/cloud"
+
+// Zustand "wird eingerichtet" (CSS-Klasse von .vpn-dot).
+const dotWait = "wait"
+
+// handshakeAge liest die Angabe des Cloud Routers zum letzten Handshake ("22s", "1m5s", "2h3m") als Dauer.
+func handshakeAge(v string) (time.Duration, bool) {
+	v = strings.ReplaceAll(strings.TrimSpace(v), " ", "")
+	if v == "" {
+		return 0, false
+	}
+	d, err := time.ParseDuration(v)
+	return d, err == nil
+}
+
+// bare ist eine Adresse ohne Maske.
+func bare(v string) string { a, _, _ := strings.Cut(v, "/"); return a }
+
+type cloudPeerView struct {
+	ID        string
+	Name      string
+	IPv4      string
+	IPv6      string
+	State     string
+	Dot       string
+	Last      string // Angabe des Cloud Routers, leer = noch nie
+	Endpoint  string
+	Disabled  bool
+	S2S       bool
+	Connected bool
+	Rx, Tx    int64
+}
+
+type cloudGatewayView struct {
+	ID        string
+	Name      string
+	State     string
+	Dot       string
+	Server    string
+	Location  string
+	Port      int
+	IPv4      string
+	IPv6      string
+	Net4      string // Netz des Gateways (fuer die Vorgabe der AllowedIPs)
+	Net6      string
+	Disabled  bool
+	Throttled bool
+	OSPF      *ipv64api.CROSPF
+	PublicKey string
+	Rx, Tx    int64
+	Connected int
+	Peers     []cloudPeerView
+	Forwards  []ipv64api.CRPortForward
+	Allowed   string // Vorgabe der AllowedIPs fuer einen neuen Peer: Netze des Gateways und alle gemeldeten Netze
+}
+
+type cloudRouteView struct {
+	ID          int64
+	Destination string
+	Gateway     string
+	PeerID      string
+	PeerName    string
+	Distance    int
+	System      bool
+	Disabled    bool
+	State       string
+}
+
+type cloudRouterView struct {
+	ID        string
+	Name      string
+	Throttled bool
+	Gateways  []cloudGatewayView
+	Routes    []cloudRouteView
+	PublicIPs []ipv64api.CRPublicIP
+	Peers     []cloudPeerView // alle Peers des Cloud Routers (Auswahl fuer Routen)
+}
+
+// meter ist eine Zeile "3 von 10" mit Balken (Limit < 0 = unbekannt bzw. unbegrenzt).
+type meter struct {
+	Key   string
+	Used  int
+	Limit int
+	Pct   int
+	Class string
+	Full  bool
+}
+
+func newMeter(key string, c ipv64api.CRCount) meter {
+	mt := meter{Key: key, Used: c.Used, Limit: c.Limit, Full: c.Full()}
+	if c.Limit > 0 {
+		mt.Pct = min(100, c.Used*100/c.Limit)
+	}
+	mt.Class = module.BarClassOf(float64(mt.Pct), false)
+	return mt
+}
+
+type jobView struct {
+	ID         int64
+	Kind       string
+	Subject    string
+	State      string
+	Dot        string
+	Pos, Total int
+	StepOp     string // Art des laufenden Schritts mit "_" (fuer den Textschluessel)
+	Error      string
+	Code       string
+	Updated    time.Time
+	CanRetry   bool
+	CanCancel  bool
+	CanDismiss bool
+}
+
+func toJobView(j Job) jobView {
+	v := jobView{ID: j.ID, Kind: j.Kind, Subject: j.Subject, State: j.State, Pos: j.Pos(), Total: j.Total(), StepOp: strings.ReplaceAll(j.StepOp(), ".", "_"),
+		Error: j.Error, Code: j.Code, Updated: j.Updated, Dot: dotIdle}
+	switch {
+	case j.Active():
+		v.Dot, v.CanCancel = dotWait, true
+	case j.State == JobFailed:
+		v.Dot, v.CanRetry, v.CanCancel, v.CanDismiss = dotErr, !j.Cleaned, !j.Cleaned, j.Cleaned
+	case j.State == JobCanceled:
+		v.Dot, v.CanDismiss = dotOff, true
+	default:
+		v.CanDismiss = true
+	}
+	return v
+}
+
+type cloudData struct {
+	Tab        string
+	CrumbText  string
+	Linked     bool
+	Err        string
+	At         time.Time
+	Plan       string
+	Meters     []meter
+	TrafficGB  float64
+	TrafficMax float64
+	TrafficPct int
+	Throttled  bool
+	Bandwidth  int // Mbit/s; 0 = unbekannt, -1 = unbegrenzt
+	UpgradeURL string
+	CanAdd     bool // Cloud Router, Gateway und Peer passen noch in die Kontoklasse
+	Routers    []cloudRouterView
+	Jobs       []jobView
+	Busy       bool   // ein Auftrag laeuft
+	Shape      string // welche Cloud Router und Gateways es gibt (aendert es sich, laedt die Seite neu)
+	ReadOnly   bool
+}
+
+// Crumb liefert die letzte Stufe der Brotkrumen.
+func (d cloudData) Crumb() string { return d.CrumbText }
+
+func toPeerView(p ipv64api.CRPeer, gatewayUp bool) cloudPeerView {
+	v := cloudPeerView{ID: p.ID, Name: p.Name, IPv4: bare(p.IPv4), IPv6: bare(p.IPv6), State: p.State, Last: string(p.LastHandshake), Endpoint: p.CurrentEndpoint,
+		Disabled: p.Disabled, S2S: p.SiteToSite, Rx: int64(p.Traffic.In), Tx: int64(p.Traffic.Out), Dot: dotOff}
+	age, ok := handshakeAge(v.Last)
+	v.Connected = ok && age < connectedFor && !p.Disabled && gatewayUp && p.State == ipv64api.CRReady
+	switch {
+	case p.State != ipv64api.CRReady:
+		v.Dot = dotWait
+	case v.Connected:
+		v.Dot = dotOn
+	}
+	return v
+}
+
+func toGatewayView(g CloudGateway, routes []ipv64api.CRRoute) cloudGatewayView {
+	v := cloudGatewayView{ID: g.ID, Name: g.Name, State: g.State, Port: int(g.ListenPort), IPv4: g.IPv4, IPv6: g.IPv6, Disabled: g.Disabled, Throttled: g.TrafficLimited,
+		OSPF: g.OSPF, PublicKey: g.PublicKey, Rx: int64(g.Traffic.In), Tx: int64(g.Traffic.Out), Forwards: g.Forwards, Dot: dotIdle}
+	if g.Server != nil {
+		v.Server, v.Location = g.Server.Hostname, g.Server.Location
+	}
+	up := g.State == ipv64api.CRReady && !g.Disabled
+	for _, p := range g.Peers {
+		pv := toPeerView(p, up)
+		if pv.Connected {
+			v.Connected++
+		}
+		v.Peers = append(v.Peers, pv)
+	}
+	switch {
+	case g.State != ipv64api.CRReady:
+		v.Dot = dotWait
+	case g.Disabled:
+		v.Dot = dotOff
+	case v.Connected > 0:
+		v.Dot = dotOn
+	}
+	var nets []string
+	for _, n := range []string{g.IPv4, g.IPv6} {
+		if p, err := netipPrefix(n); err == nil {
+			nets = append(nets, p)
+		}
+	}
+	if len(nets) > 0 {
+		v.Net4 = nets[0]
+	}
+	if len(nets) > 1 {
+		v.Net6 = nets[1]
+	}
+	for _, rt := range routes {
+		if !rt.System && !rt.Disabled {
+			nets = append(nets, rt.Destination)
+		}
+	}
+	v.Allowed = strings.Join(nets, ", ")
+	return v
+}
+
+// netipPrefix: das Netz zu einer Adresse in CIDR ("10.7.0.1/24" -> "10.7.0.0/24").
+func netipPrefix(v string) (string, error) {
+	nets, err := ParseNetsAny(v)
+	if err != nil || len(nets) != 1 {
+		return "", ErrGatewayNet
+	}
+	return nets[0].String(), nil
+}
+
+func toRouterView(r CloudRouter) cloudRouterView {
+	v := cloudRouterView{ID: r.ID, Name: r.Name, Throttled: r.Throttled, PublicIPs: r.PublicIPs}
+	names := map[string]string{}
+	for _, g := range r.Gateways {
+		gv := toGatewayView(g, r.Routes)
+		v.Gateways = append(v.Gateways, gv)
+		for _, p := range gv.Peers {
+			names[p.ID] = p.Name
+			v.Peers = append(v.Peers, p)
+		}
+	}
+	for _, rt := range r.Routes {
+		v.Routes = append(v.Routes, cloudRouteView{ID: rt.ID, Destination: rt.Destination, Gateway: rt.Gateway, PeerID: rt.Peer, PeerName: names[rt.Peer], Distance: rt.Distance,
+			System: rt.System, Disabled: rt.Disabled, State: rt.State})
+	}
+	return v
+}
+
+func (m *Module) cloudData(r *http.Request) cloudData {
+	s := m.Cloud(r.Context(), false)
+	d := cloudData{Tab: "cloud", CrumbText: m.g.T(r, "vpn64.tabs.cloud"), Linked: s.Linked, Err: s.Err, At: s.At, Plan: s.Account.Plan, Throttled: s.Account.Throttled,
+		TrafficGB: s.Account.TrafficUsedGB, TrafficMax: s.Account.TrafficLimitGB, Bandwidth: s.BandwidthMbit, UpgradeURL: s.UpgradeURL, ReadOnly: m.readOnly(r)}
+	if !s.Linked {
+		return d
+	}
+	d.Meters = []meter{newMeter("routers", s.Account.Routers), newMeter("gateways", s.Account.Gateways), newMeter("peers", s.Account.Peers)}
+	d.CanAdd = !s.Account.Routers.Full() && !s.Account.Gateways.Full() && !s.Account.Peers.Full()
+	if d.TrafficMax > 0 {
+		d.TrafficPct = min(100, int(d.TrafficGB*100/d.TrafficMax))
+	}
+	var shape []string
+	for _, cr := range s.Routers {
+		rv := toRouterView(cr)
+		d.Routers = append(d.Routers, rv)
+		shape = append(shape, cr.ID)
+		for _, g := range cr.Gateways {
+			shape = append(shape, g.ID)
+		}
+	}
+	d.Shape = strings.Join(shape, ",")
+	jobs, err := m.Jobs(r.Context())
+	if err != nil {
+		m.log.Error("jobs not readable", "err", err)
+	}
+	for _, j := range jobs {
+		jv := toJobView(j)
+		d.Busy = d.Busy || j.Active()
+		d.Jobs = append(d.Jobs, jv)
+	}
+	return d
+}
+
+func (m *Module) pageCloud(w http.ResponseWriter, r *http.Request) {
+	m.g.Render(w, r, http.StatusOK, "vpn64/cloud", "vpn64.title", m.cloudData(r))
+}
+
+// ---------------------------------------------------------------- Meldungen
+
+// cloudErrText: Fehler der Cloud-Verwaltung in der Sprache des Benutzers.
+func (m *Module) cloudErrText(r *http.Request, err error) string {
+	var le *LimitError
+	if errors.As(err, &le) {
+		return m.g.T(r, "vpn64.cloud.err.limit", "what", m.g.T(r, "vpn64.cloud.meter."+le.What), "limit", le.Limit)
+	}
+	for key, e := range map[string]error{"no_key": ErrNoKey, "unknown": ErrCloudUnknown, "action": ErrCloudAction, "peer_addr": ErrPeerAddr, "keepalive": ErrKeepalive,
+		"gateway_net": ErrGatewayNet, "route_dest": ErrRouteDest, "route_gateway": ErrRouteGateway, "route_dup": ErrRouteDup, "route_overlap": ErrRouteOverlap,
+		"route_system": ErrRouteSystem, "forward": ErrForward, "ospf": ErrOSPF, "job_state": ErrJobState, "nets": ErrHomeNets} {
+		if errors.Is(err, e) {
+			return m.g.T(r, "vpn64.cloud.err."+key)
+		}
+	}
+	if errors.Is(err, ipv64api.ErrUnauthorized) {
+		return m.g.T(r, "vpn64.cloud.err.no_key")
+	}
+	var ae *ipv64api.APIError
+	if errors.As(err, &ae) && ae.Detail != "" {
+		return m.g.T(r, "vpn64.cloud.err.api", "detail", ae.Detail)
+	}
+	if _, code := errCode(err); code != "" {
+		return m.g.T(r, "vpn64.err."+code)
+	}
+	m.log.Warn("cloud router", "err", err)
+	return m.g.T(r, "vpn64.cloud.err.api", "detail", err.Error())
+}
+
+// queued meldet den angelegten Auftrag (oder dass nichts zu aendern war bzw. den Fehler) und leitet zurueck.
+func (m *Module) queued(w http.ResponseWriter, r *http.Request, j Job, err error, back string) {
+	switch {
+	case err != nil:
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+	case j.ID == 0:
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash.unchanged"))
+	default:
+		m.audit(r, "vpn64.cloud_change", j.Subject, j.Kind)
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash.queued", "title", m.g.T(r, "vpn64.job."+j.Kind, "name", j.Subject)))
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+func (m *Module) actor(r *http.Request) string {
+	if m.g.Actor != nil {
+		return m.g.Actor(r)
+	}
+	return ""
+}
+
+func formInt(r *http.Request, name string, def int) int {
+	n, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue(name)))
+	if err != nil {
+		return def
+	}
+	return n
+}
+
+func rowOf(r *http.Request) int64 {
+	n, _ := strconv.ParseInt(r.PathValue("row"), 10, 64)
+	return n
+}
+
+// ---------------------------------------------------------------- Formulare
+
+func (m *Module) postCloudRouter(w http.ResponseWriter, r *http.Request) {
+	j, err := m.CloudAddRouter(r.Context(), m.actor(r), r.PostFormValue("name"))
+	m.queued(w, r, j, err, cloudPath)
+}
+
+func (m *Module) postCloudRename(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if err := m.CloudRenameRouter(r.Context(), id, r.PostFormValue("name")); err != nil {
+		m.queued(w, r, Job{}, err, cloudPath)
+		return
+	}
+	m.audit(r, "vpn64.cloud_change", r.PostFormValue("name"), "router_rename")
+	m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash.renamed"))
+	http.Redirect(w, r, cloudPath+"#cr-"+id, http.StatusSeeOther)
+}
+
+func (m *Module) postCloudGatewayAdd(w http.ResponseWriter, r *http.Request) {
+	j, err := m.CloudAddGateway(r.Context(), m.actor(r), r.PathValue("id"), r.PostFormValue("name"))
+	m.queued(w, r, j, err, cloudPath+"#cr-"+r.PathValue("id"))
+}
+
+func (m *Module) postCloudGateway(w http.ResponseWriter, r *http.Request) {
+	name, v4, v6 := r.PostFormValue("name"), r.PostFormValue("ipv4"), r.PostFormValue("ipv6")
+	j, err := m.CloudSaveGateway(r.Context(), m.actor(r), r.PathValue("id"), GatewayInput{Name: &name, IPv4: &v4, IPv6: &v6})
+	m.queued(w, r, j, err, cloudPath+"#gw-"+r.PathValue("id"))
+}
+
+func (m *Module) postCloudGatewayAction(w http.ResponseWriter, r *http.Request) {
+	id, action := r.PathValue("id"), r.PathValue("action")
+	j, err := m.CloudGatewayAction(r.Context(), m.actor(r), id, action)
+	if err == nil && action == "reset_traffic" {
+		m.audit(r, "vpn64.cloud_change", id, "gateway_reset_traffic")
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash.traffic_reset"))
+		http.Redirect(w, r, cloudPath+"#gw-"+id, http.StatusSeeOther)
+		return
+	}
+	m.queued(w, r, j, err, cloudPath+"#gw-"+id)
+}
+
+func (m *Module) postCloudOSPF(w http.ResponseWriter, r *http.Request) {
+	j, err := m.CloudSetOSPF(r.Context(), m.actor(r), r.PathValue("id"), r.PostFormValue("area"), formInt(r, "version", 2), formInt(r, "cost", 1))
+	m.queued(w, r, j, err, cloudPath+"#gw-"+r.PathValue("id"))
+}
+
+// formPeer liest das Formular eines Peers. full: alle Felder des Formulars zaehlen (auch leere und der Schalter).
+func formPeer(r *http.Request, full bool) (PeerInput, error) {
+	var in PeerInput
+	str := func(name string) *string {
+		if _, ok := r.PostForm[name]; !ok {
+			return nil
+		}
+		v := strings.TrimSpace(r.PostFormValue(name))
+		return &v
+	}
+	in.Name, in.DNS, in.Allowed = str("name"), str("dns"), str("allowed")
+	if v := str("keepalive"); v != nil {
+		n, err := strconv.Atoi(*v)
+		if *v == "" {
+			n, err = 0, nil
+		}
+		if err != nil {
+			return in, ErrKeepalive
+		}
+		in.Keepalive = &n
+	}
+	if full {
+		in.Endpoint, in.IPv4, in.IPv6 = str("endpoint"), str("ipv4"), str("ipv6")
+		if v := str("endpoint_port"); v != nil {
+			n, err := strconv.Atoi(*v)
+			if *v == "" {
+				n, err = 0, nil
+			}
+			if err != nil {
+				return in, ErrPort
+			}
+			in.EndpointPort = &n
+		}
+	}
+	s2s := r.PostFormValue("s2s") != ""
+	in.SiteToSite = &s2s
+	return in, nil
+}
+
+func (m *Module) postCloudPeerAdd(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_ = r.ParseForm()
+	in, err := formPeer(r, false)
+	var j Job
+	if err == nil {
+		j, err = m.CloudAddPeer(r.Context(), m.actor(r), id, in)
+	}
+	m.queued(w, r, j, err, cloudPath+"#gw-"+id)
+}
+
+func cloudPeerPath(id string) string { return cloudPath + "/peers/" + id }
+
+func (m *Module) postCloudPeer(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_ = r.ParseForm()
+	in, err := formPeer(r, true)
+	var j Job
+	if err == nil {
+		j, err = m.CloudSavePeer(r.Context(), m.actor(r), id, in)
+	}
+	m.queued(w, r, j, err, cloudPeerPath(id))
+}
+
+func (m *Module) postCloudPeerAction(w http.ResponseWriter, r *http.Request) {
+	id, action := r.PathValue("id"), r.PathValue("action")
+	back := cloudPath
+	if r.PostFormValue("back") == "peer" && action != "delete" {
+		back = cloudPeerPath(id)
+	}
+	j, err := m.CloudPeerAction(r.Context(), m.actor(r), id, action)
+	m.queued(w, r, j, err, back)
+}
+
+func (m *Module) postCloudRoute(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	in := RouteInput{Destination: r.PostFormValue("destination"), Peer: r.PostFormValue("peer"), Distance: formInt(r, "distance", 1)}
+	var j Job
+	var err error
+	if old, _ := strconv.ParseInt(r.PostFormValue("replace"), 10, 64); old > 0 {
+		j, err = m.CloudChangeRoute(r.Context(), m.actor(r), id, old, in)
+	} else {
+		j, err = m.CloudAddRoute(r.Context(), m.actor(r), id, in)
+	}
+	m.queued(w, r, j, err, cloudPath+"#rt-"+id)
+}
+
+func (m *Module) postCloudRouteAction(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	j, err := m.CloudRouteAction(r.Context(), m.actor(r), id, rowOf(r), r.PathValue("action"))
+	m.queued(w, r, j, err, cloudPath+"#rt-"+id)
+}
+
+func (m *Module) postCloudIP(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	j, err := m.CloudAddPublicIP(r.Context(), m.actor(r), id)
+	m.queued(w, r, j, err, cloudPath+"#cr-"+id)
+}
+
+func (m *Module) postCloudIPAction(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	j, err := m.CloudPublicIPAction(r.Context(), m.actor(r), id, rowOf(r), r.PathValue("action"))
+	m.queued(w, r, j, err, cloudPath+"#cr-"+id)
+}
+
+func (m *Module) postCloudForward(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	j, err := m.CloudAddForward(r.Context(), m.actor(r), id, ForwardInput{Name: r.PostFormValue("name"), Destination: r.PostFormValue("destination"),
+		Port: formInt(r, "port", 0), Protocol: r.PostFormValue("protocol"), OwnIP: r.PostFormValue("own_ip") != ""})
+	m.queued(w, r, j, err, cloudPath+"#gw-"+id)
+}
+
+func (m *Module) postCloudForwardAction(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	j, err := m.CloudForwardAction(r.Context(), m.actor(r), id, rowOf(r), r.PathValue("action"))
+	m.queued(w, r, j, err, cloudPath+"#gw-"+id)
+}
+
+func (m *Module) postCloudJob(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	var err error
+	key := ""
+	switch r.PathValue("action") {
+	case "retry":
+		err, key = m.RetryJob(r.Context(), id), "job_retry"
+	case "cancel":
+		err, key = m.CancelJob(r.Context(), id), "job_cancel"
+	case "dismiss":
+		err = m.DismissJob(r.Context(), id)
+	default:
+		err = ErrCloudAction
+	}
+	switch {
+	case errors.Is(err, ErrNotFound):
+	case err != nil:
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+	case key != "":
+		m.audit(r, "vpn64.cloud_change", strconv.FormatInt(id, 10), key)
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash."+key))
+	}
+	http.Redirect(w, r, cloudPath+"#vpn64-jobs", http.StatusSeeOther)
+}
+
+// ---------------------------------------------------------------- Seite eines Peers
+
+type cloudPeerData struct {
+	Tab       string
+	CrumbText string
+	Router    cloudRouterView
+	Gateway   cloudGatewayView
+	Peer      cloudPeerView
+	DNS       string
+	Keepalive int
+	Endpoint  string
+	EPPort    int
+	Allowed   []string         // AllowedIPs: was der Peer in den Tunnel schickt
+	RoutesTo  []cloudRouteView // Routen: was der Cloud Router zu diesem Peer schickt
+	Secrets   bool
+	Busy      bool // der Peer wird gerade eingerichtet: Konfiguration folgt
+	QR        template.URL
+	Config    string
+	ConfigErr string
+	Jobs      []jobView
+	ReadOnly  bool
+}
+
+// Crumb: der Name des Peers als letzte Stufe der Brotkrumen.
+func (d cloudPeerData) Crumb() string { return d.CrumbText }
+
+// pageCloudPeer zeigt einen Peer: QR-Code und Konfiguration (frisch von ipv64 geholt, nie gespeichert; nur fuer
+// Administratoren, mit Eintrag im Audit-Log), Einstellungen und die Routing-Hilfe. Mit ?live=1 ohne Konfiguration.
+func (m *Module) pageCloudPeer(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	cr, cg, p, err := m.CloudPeer(r.Context(), id)
+	if err != nil {
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+		http.Redirect(w, r, cloudPath, http.StatusSeeOther)
+		return
+	}
+	rv := toRouterView(*cr)
+	d := cloudPeerData{Tab: "cloud", CrumbText: p.Name, Router: rv, DNS: p.DNSServer, Keepalive: KeepaliveSeconds(string(p.Keepalive)), Endpoint: p.Endpoint,
+		EPPort: int(p.EndpointPort), ReadOnly: m.readOnly(r)}
+	for _, g := range rv.Gateways {
+		if g.ID == cg.ID {
+			d.Gateway = g
+		}
+	}
+	d.Peer = toPeerView(*p, cg.State == ipv64api.CRReady && !cg.Disabled)
+	for _, n := range p.AllowedIPs {
+		d.Allowed = append(d.Allowed, n.Network)
+	}
+	for _, rt := range rv.Routes {
+		if rt.PeerID == id {
+			d.RoutesTo = append(d.RoutesTo, rt)
+		}
+	}
+	jobs, _ := m.Jobs(r.Context())
+	for _, j := range jobs {
+		if j.Active() || j.State == JobFailed {
+			d.Jobs = append(d.Jobs, toJobView(j))
+		}
+	}
+	d.Secrets, d.Busy = !d.ReadOnly, p.State != ipv64api.CRReady
+	if d.Secrets && !d.Busy && r.URL.Query().Get("live") == "" {
+		conf, err := m.CloudPeerConfig(r.Context(), id)
+		switch {
+		case err != nil && ipv64api.CRBusy(err):
+			d.Busy = true
+		case err != nil:
+			d.ConfigErr = m.cloudErrText(r, err)
+		default:
+			d.Config, d.QR = conf, qrPNG(conf)
+			m.audit(r, "vpn64.cloud_peer_config", p.Name, "")
+		}
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	m.g.Render(w, r, http.StatusOK, "vpn64/cloudpeer", "vpn64.title", d)
+}
+
+// downloadCloudConfig liefert die Konfiguration eines Peers als Datei (nur Administratoren, mit Eintrag im Audit-Log).
+func (m *Module) downloadCloudConfig(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	_, _, p, err := m.CloudPeer(r.Context(), id)
+	var conf string
+	if err == nil {
+		conf, err = m.CloudPeerConfig(r.Context(), id)
+	}
+	if err != nil {
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+		http.Redirect(w, r, cloudPeerPath(id), http.StatusSeeOther)
+		return
+	}
+	m.audit(r, "vpn64.cloud_peer_config", p.Name, "file")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Content-Disposition", `attachment; filename="`+fileName(p.Name)+`"`)
+	_, _ = w.Write([]byte(conf))
+}

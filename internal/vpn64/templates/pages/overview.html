@@ -110,6 +110,26 @@
 	<div class="card-footer small text-body-secondary">{{.T "vpn64.topo.footer"}}</div>
 </div>
 {{end}}
+{{if $d.Cloud}}
+<div class="card mb-3" id="vpn64-cloud-card">
+	<div class="card-header d-flex flex-wrap align-items-center gap-2">
+		<span class="me-auto"><i class="bi bi-cloud text-primary"></i> {{.T "vpn64.tabs.cloud"}}</span>
+		{{if $d.CloudBusy}}<span class="small text-body-secondary d-inline-flex align-items-center gap-2"><span class="vpn-dot wait"></span> {{.T "vpn64.cloud.busy"}}</span>{{end}}
+		<a class="btn btn-sm btn-outline-secondary" href="/vpn64/cloud">{{.T "vpn64.cloud.manage"}}</a>
+	</div>
+	<ul class="list-group list-group-flush small" id="vpn64-cloud-list" data-live>
+		{{range $d.Cloud}}{{$r := .}}{{range .Gateways}}
+		<li class="list-group-item d-flex flex-wrap align-items-center gap-2">
+			<span class="vpn-dot {{.Dot}}"></span>
+			<a class="fw-semibold text-reset text-decoration-none" href="/vpn64/cloud#gw-{{.ID}}">{{$r.Name}} › {{.Name}}</a>
+			<span class="font-monospace text-body-secondary me-auto">{{.Server}}{{if .Port}}:{{.Port}}{{end}} · {{.IPv4}}</span>
+			<span class="text-body-secondary">{{$.T "vpn64.cloud.peers_n" "n" (len .Peers) "on" .Connected}}</span>
+			{{template "vpn64-cstate" (dict "V" $ "State" .State "Disabled" .Disabled)}}
+		</li>
+		{{end}}{{end}}
+	</ul>
+</div>
+{{end}}
 </div>
 {{end}}
 {{define "scripts"}}<script src="/static/js/vpn64.js?v={{.Version}}"></script>{{end}}

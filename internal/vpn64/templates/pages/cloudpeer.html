@@ -1,0 +1,142 @@
+{{define "content"}}
+{{$d := .Data}}
+{{$p := $d.Peer}}
+{{$g := $d.Gateway}}
+{{template "vpn64-head" (dict "V" . "Tab" "cloud")}}
+<div data-vpn64-live="/vpn64/cloud/peers/{{$p.ID}}?live=1" data-vpn64-shape="{{$p.State}}">
+<div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+	<a class="btn btn-sm btn-outline-secondary" href="/vpn64/cloud#gw-{{$g.ID}}"><i class="bi bi-arrow-left"></i> {{$g.Name}}</a>
+	<h2 class="h5 mb-0"><i class="bi {{if $p.S2S}}bi-buildings{{else}}bi-phone{{end}} text-body-secondary"></i> {{$p.Name}}</h2>
+	<span class="small d-inline-flex align-items-center gap-2" id="vpn64-peer-state" data-live><span class="vpn-dot {{$p.Dot}}"></span>{{template "vpn64-cstate" (dict "V" . "State" $p.State "Disabled" $p.Disabled)}}</span>
+</div>
+<div id="vpn64-jobs" data-live>{{template "vpn64-jobs" (dict "V" . "Jobs" $d.Jobs "ReadOnly" $d.ReadOnly)}}</div>
+
+<div class="row g-3">
+	<div class="col-lg-6">
+		<div class="card mb-3" id="vpn64-qr-card">
+			<div class="card-header"><i class="bi bi-qr-code text-primary"></i> {{.T "vpn64.device.qr_title"}}</div>
+			<div class="card-body">
+				{{if not $d.Secrets}}
+				<div class="small text-body-secondary">{{.T "vpn64.device.admin_only"}}</div>
+				{{else if $d.Busy}}
+				<div class="small text-body-secondary d-flex align-items-center gap-2" id="vpn64-peer-busy"><span class="vpn-dot wait"></span> {{.T "vpn64.cloud.peer_busy"}}</div>
+				{{else if $d.ConfigErr}}
+				<div class="alert alert-warning small mb-0">{{$d.ConfigErr}}</div>
+				{{else if $d.Config}}
+				<div class="d-flex flex-wrap gap-3 align-items-start">
+					<img class="vpn-qr" id="vpn64-qr" src="{{$d.QR}}" alt="{{.T "vpn64.servers.qr"}}" width="240" height="240">
+					<div class="flex-grow-1 small vpn-qr-text">
+						<ol class="ps-3 mb-3">
+							<li class="mb-1">{{.T "vpn64.device.step1"}}</li>
+							<li class="mb-1">{{.T "vpn64.device.step2"}}</li>
+							<li>{{.T "vpn64.cloud.peer_step3"}}</li>
+						</ol>
+						<div class="d-flex flex-wrap gap-2">
+							<a class="btn btn-sm btn-outline-secondary" href="/vpn64/cloud/peers/{{$p.ID}}/config"><i class="bi bi-download"></i> {{.T "vpn64.device.download"}}</a>
+							<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-conf-box" aria-expanded="false" aria-controls="vpn64-conf-box"><i class="bi bi-file-text"></i> {{.T "vpn64.device.show"}}</button>
+						</div>
+					</div>
+				</div>
+				<div class="collapse mt-3" id="vpn64-conf-box">
+					<pre class="vpn-pre" id="vpn64-conf">{{$d.Config}}</pre>
+					<button class="btn btn-sm btn-outline-secondary mt-2" type="button" data-copy-target="#vpn64-conf"><i class="bi bi-clipboard"></i> {{.T "common.copy"}}</button>
+				</div>
+				<div class="form-text mt-3"><i class="bi bi-shield-lock"></i> {{.T "vpn64.cloud.peer_secret_hint"}}</div>
+				{{end}}
+			</div>
+		</div>
+
+		<div class="card mb-3" id="vpn64-routing">
+			<div class="card-header"><i class="bi bi-signpost-split text-primary"></i> {{.T "vpn64.cloud.routing_title"}}</div>
+			<div class="card-body small">
+				<div class="row g-3">
+					<div class="col-sm-6">
+						<div class="fw-semibold">{{.T "vpn64.cloud.routing_to"}}</div>
+						<div class="text-body-secondary mb-1">{{.T "vpn64.cloud.routing_to_hint"}}</div>
+						{{range $d.RoutesTo}}<div class="font-monospace{{if .Disabled}} text-body-secondary{{end}}">{{.Destination}}{{if .Disabled}} ({{$.T "vpn64.cloud.state.stopped"}}){{end}}</div>{{else}}<div class="text-body-secondary">–</div>{{end}}
+						<div class="font-monospace text-body-secondary">{{$p.IPv4}}{{if $p.IPv6}}, {{$p.IPv6}}{{end}}</div>
+					</div>
+					<div class="col-sm-6">
+						<div class="fw-semibold">{{.T "vpn64.cloud.routing_from"}}</div>
+						<div class="text-body-secondary mb-1">{{.T "vpn64.cloud.routing_from_hint"}}</div>
+						{{range $d.Allowed}}<div class="font-monospace">{{.}}</div>{{else}}<div class="text-body-secondary">–</div>{{end}}
+					</div>
+				</div>
+				<div class="form-text mt-2">{{.T "vpn64.cloud.routing_hint"}}</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="col-lg-6">
+		<div class="card mb-3" id="vpn64-peer-form">
+			<div class="card-header"><i class="bi bi-sliders text-primary"></i> {{.T "vpn64.cloud.peer_settings"}}</div>
+			<div class="card-body">
+				<form method="post" action="/vpn64/cloud/peers/{{$p.ID}}">
+					<input type="hidden" name="_csrf" value="{{.CSRF}}">
+					<div class="mb-3">
+						<label class="form-label" for="vpn64-cp-name">{{.T "vpn64.form.name"}}</label>
+						<input class="form-control" id="vpn64-cp-name" name="name" value="{{$p.Name}}" maxlength="100" required>
+					</div>
+					<div class="mb-3">
+						<label class="form-label" for="vpn64-cp-allowed">{{.T "vpn64.cloud.allowed"}}</label>
+						<input class="form-control font-monospace" id="vpn64-cp-allowed" name="allowed" value="{{join $d.Allowed ", "}}">
+						<div class="form-text">{{.T "vpn64.cloud.allowed_hint"}}</div>
+					</div>
+					<div class="row g-2 mb-3">
+						<div class="col-sm-6"><label class="form-label" for="vpn64-cp-v4">{{.T "vpn64.cloud.peer_v4"}}</label><input class="form-control font-monospace" id="vpn64-cp-v4" name="ipv4" value="{{$p.IPv4}}"></div>
+						<div class="col-sm-6"><label class="form-label" for="vpn64-cp-v6">{{.T "vpn64.cloud.peer_v6"}}</label><input class="form-control font-monospace" id="vpn64-cp-v6" name="ipv6" value="{{$p.IPv6}}"></div>
+						<div class="col-12 form-text mt-1">{{.T "vpn64.cloud.peer_addr_hint" "net4" $g.IPv4 "net6" $g.IPv6}}</div>
+					</div>
+					<div class="row g-2 mb-3">
+						<div class="col-sm-6"><label class="form-label" for="vpn64-cp-ka">{{.T "vpn64.cloud.keepalive"}}</label><input class="form-control font-monospace" id="vpn64-cp-ka" name="keepalive" value="{{$d.Keepalive}}" inputmode="numeric"><div class="form-text">{{.T "vpn64.cloud.keepalive_hint"}}</div></div>
+						<div class="col-sm-6"><label class="form-label" for="vpn64-cp-dns">{{.T "vpn64.cloud.dns"}}</label><input class="form-control font-monospace" id="vpn64-cp-dns" name="dns" value="{{$d.DNS}}"><div class="form-text">{{.T "vpn64.cloud.dns_hint"}}</div></div>
+					</div>
+					<div class="form-check form-switch mb-3">
+						<input class="form-check-input" type="checkbox" role="switch" id="vpn64-cp-s2s" name="s2s" value="1"{{if $p.S2S}} checked{{end}}>
+						<label class="form-check-label" for="vpn64-cp-s2s">{{.T "vpn64.cloud.s2s"}}</label>
+						<div class="form-text">{{.T "vpn64.cloud.s2s_hint"}}</div>
+					</div>
+					<details class="mb-3 small">
+						<summary class="text-body-secondary">{{.T "vpn64.cloud.endpoint_title"}}</summary>
+						<div class="row g-2 mt-1">
+							<div class="col-sm-8"><label class="form-label" for="vpn64-cp-ep">{{.T "vpn64.cloud.endpoint"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-cp-ep" name="endpoint" value="{{$d.Endpoint}}"></div>
+							<div class="col-sm-4"><label class="form-label" for="vpn64-cp-epp">Port</label><input class="form-control form-control-sm font-monospace" id="vpn64-cp-epp" name="endpoint_port" value="{{if $d.EPPort}}{{$d.EPPort}}{{end}}" inputmode="numeric"></div>
+						</div>
+						<div class="form-text">{{.T "vpn64.cloud.endpoint_hint"}}</div>
+					</details>
+					<button class="btn btn-primary" type="submit"{{if $d.ReadOnly}} disabled{{end}}>{{.T "common.save"}}</button>
+					<span class="form-text ms-2">{{.T "vpn64.cloud.peer_save_hint"}}</span>
+				</form>
+			</div>
+		</div>
+
+		<div class="card mb-3">
+			<div class="card-header"><i class="bi bi-activity text-primary"></i> {{.T "vpn64.device.state_title"}}</div>
+			<div class="card-body small" id="vpn64-peer-info" data-live>
+				<dl class="row mb-0">
+					<dt class="col-5">VPN Gateway</dt><dd class="col-7">{{$g.Name}} <span class="text-body-secondary font-monospace">{{$g.Server}}:{{$g.Port}}</span></dd>
+					<dt class="col-5">{{.T "vpn64.cloud.handshake"}}</dt><dd class="col-7">{{if $p.Last}}{{.T "vpn64.cloud.handshake_ago" "age" $p.Last}}{{else}}{{.T "common.never"}}{{end}}</dd>
+					<dt class="col-5">{{.T "vpn64.device.remote"}}</dt><dd class="col-7 font-monospace text-break">{{if $p.Endpoint}}{{$p.Endpoint}}{{else}}–{{end}}</dd>
+					<dt class="col-5">{{.T "vpn64.servers.traffic"}}</dt><dd class="col-7 font-monospace mb-0"><i class="bi bi-arrow-down"></i> {{.Bytes $p.Tx}} <i class="bi bi-arrow-up"></i> {{.Bytes $p.Rx}}</dd>
+				</dl>
+				<div class="form-text mt-2">{{.T "vpn64.cloud.state_hint"}}</div>
+			</div>
+		</div>
+
+		{{if not $d.ReadOnly}}
+		<div class="d-flex flex-wrap gap-2 mb-3">
+			<form method="post" action="/vpn64/cloud/peers/{{$p.ID}}/do/{{if $p.Disabled}}start{{else}}stop{{end}}" class="d-inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="peer">
+				<button class="btn btn-sm btn-outline-secondary" type="submit">{{if $p.Disabled}}<i class="bi bi-play-circle"></i> {{.T "vpn64.servers.start"}}{{else}}<i class="bi bi-stop-circle"></i> {{.T "vpn64.servers.stop"}}{{end}}</button></form>
+			<form method="post" action="/vpn64/cloud/peers/{{$p.ID}}/do/rotate" class="d-inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="peer">
+				<button class="btn btn-sm btn-outline-secondary" type="submit" data-confirm="{{.T "vpn64.device.rotate_confirm" "name" $p.Name}}"><i class="bi bi-key"></i> {{.T "vpn64.device.rotate"}}</button></form>
+			<form method="post" action="/vpn64/cloud/peers/{{$p.ID}}/do/rotate_psk" class="d-inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="peer">
+				<button class="btn btn-sm btn-outline-secondary" type="submit" data-confirm="{{.T "vpn64.device.rotate_confirm" "name" $p.Name}}"><i class="bi bi-key"></i> {{.T "vpn64.cloud.rotate_psk"}}</button></form>
+			<form method="post" action="/vpn64/cloud/peers/{{$p.ID}}/do/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{.CSRF}}">
+				<button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{.T "vpn64.cloud.peer_delete_confirm" "name" $p.Name}}"><i class="bi bi-trash"></i> {{.T "vpn64.cloud.peer_delete"}}</button></form>
+		</div>
+		{{end}}
+	</div>
+</div>
+</div>
+{{end}}
+{{define "scripts"}}<script src="/static/js/vpn64.js?v={{.Version}}"></script>{{end}}

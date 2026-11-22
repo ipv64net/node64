@@ -9,6 +9,7 @@
 <ul class="nav nav-tabs mb-3" id="vpn64-tabs">
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "overview"}} active{{end}}" href="/vpn64"><i class="bi bi-diagram-3"></i> {{.V.T "vpn64.tabs.overview"}}</a></li>
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "servers"}} active{{end}}" href="/vpn64/servers"><i class="bi bi-hdd-network"></i> {{.V.T "vpn64.tabs.servers"}}</a></li>
+	<li class="nav-item"><a class="nav-link{{if eq .Tab "cloud"}} active{{end}}" href="/vpn64/cloud"><i class="bi bi-cloud"></i> {{.V.T "vpn64.tabs.cloud"}}</a></li>
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "settings"}} active{{end}}" href="/vpn64/settings"><i class="bi bi-sliders"></i> {{.V.T "vpn64.tabs.settings"}}</a></li>
 </ul>
 {{end}}
@@ -24,4 +25,34 @@
 <select class="form-select{{if .Small}} form-select-sm{{end}}" name="access" id="{{.ID}}" data-vpn64-access>
 	{{range .Accesses}}<option value="{{.}}"{{if eq . $.Sel}} selected{{end}} data-hint="{{$.V.T (print "vpn64.access_hint." .)}}">{{$.V.T (print "vpn64.access." .)}}</option>{{end}}
 </select>
+{{end}}
+
+{{/* Zustand eines Eintrags am Cloud Router als Marke. State = ready|creating|applying|deleting, Disabled = gestoppt. */}}
+{{define "vpn64-cstate"}}{{if eq .State "deleting"}}<span class="badge text-bg-warning">{{.V.T "vpn64.cloud.state.deleting"}}</span>{{else if ne .State "ready"}}<span class="badge text-bg-warning">{{.V.T "vpn64.cloud.state.applying"}}</span>{{else if .Disabled}}<span class="badge text-bg-secondary">{{.V.T "vpn64.cloud.state.stopped"}}</span>{{else}}<span class="badge text-bg-success">{{.V.T "vpn64.cloud.state.ready"}}</span>{{end}}{{end}}
+
+{{/* Auftraege am Cloud Router. Jobs = []jobView. */}}
+{{define "vpn64-jobs"}}
+{{if .Jobs}}
+<div class="card mb-3">
+	<div class="card-header d-flex flex-wrap align-items-center gap-2">
+		<span class="me-auto"><i class="bi bi-hourglass-split text-primary"></i> {{.V.T "vpn64.cloud.jobs"}}</span>
+		<span class="small text-body-secondary">{{.V.T "vpn64.cloud.jobs_hint"}}</span>
+	</div>
+	<ul class="list-group list-group-flush small">
+		{{range .Jobs}}
+		<li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-job="{{.ID}}" data-job-state="{{.State}}">
+			<span class="vpn-dot {{.Dot}}"></span>
+			<span class="me-auto">{{$.V.T (print "vpn64.job." .Kind) "name" .Subject}}
+				{{if eq .State "failed"}}<span class="d-block text-danger">{{if eq .Code "timeout"}}{{$.V.T "vpn64.cloud.job_timeout" "n" .Pos "all" .Total}}{{else if eq .Code "limit_reached"}}{{$.V.T "vpn64.cloud.job_limit"}}{{else if eq .Code "no_key"}}{{$.V.T "vpn64.cloud.err.no_key"}}{{else}}{{$.V.T "vpn64.cloud.job_failed" "error" .Error}}{{end}}</span>{{end}}</span>
+			<span class="text-body-secondary">{{if eq .State "done"}}<i class="bi bi-check-lg text-success"></i> {{$.V.T "vpn64.cloud.job_done"}}{{else if eq .State "canceled"}}{{$.V.T "vpn64.cloud.job_canceled"}}{{else if eq .State "failed"}}{{$.V.T "vpn64.cloud.job_stopped"}}{{else}}{{$.V.T "vpn64.cloud.job_step" "n" .Pos "all" .Total}}: {{$.V.T (print "vpn64.jobstep." .StepOp)}}{{end}}</span>
+			{{if not $.ReadOnly}}
+			{{if .CanRetry}}<form method="post" action="/vpn64/cloud/jobs/{{.ID}}/retry" class="d-inline"><input type="hidden" name="_csrf" value="{{$.V.CSRF}}"><button class="btn btn-sm btn-outline-secondary py-0" type="submit"><i class="bi bi-arrow-repeat"></i> {{$.V.T "vpn64.cloud.job_retry"}}</button></form>{{end}}
+			{{if .CanCancel}}<form method="post" action="/vpn64/cloud/jobs/{{.ID}}/cancel" class="d-inline"><input type="hidden" name="_csrf" value="{{$.V.CSRF}}"><button class="btn btn-sm btn-outline-danger py-0" type="submit" data-confirm="{{$.V.T "vpn64.cloud.job_cancel_confirm"}}">{{$.V.T "common.cancel"}}</button></form>{{end}}
+			{{if .CanDismiss}}<form method="post" action="/vpn64/cloud/jobs/{{.ID}}/dismiss" class="d-inline"><input type="hidden" name="_csrf" value="{{$.V.CSRF}}"><button class="btn-close" type="submit" aria-label="{{$.V.T "vpn64.cloud.job_dismiss"}}" title="{{$.V.T "vpn64.cloud.job_dismiss"}}"></button></form>{{end}}
+			{{end}}
+		</li>
+		{{end}}
+	</ul>
+</div>
+{{end}}
 {{end}}

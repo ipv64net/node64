@@ -2,7 +2,7 @@
 
 Stand 2026-11-20, **Plan v12 nach den Vorgaben von Dennis und einer Selbstprüfung (2026-11-22). Die Ergänzung der API (P1) ist live, die Versuche (V0) sind erledigt: Kernel
 ([Abschnitt 17](#17-ergebnisse-v0--kernel-teil-2026-11-22)) und Cloud Router
-([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). **V1 (lokale VPN-Server mit Oberfläche) ist gebaut** – im Zweig `vpn64`, noch nicht in `main`
+([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). **V1 (lokale VPN-Server) und V2 (Cloud Router 64 verwalten) sind gebaut** – im Zweig `vpn64`, noch nicht in `main`
 ([Abschnitt 19](#19-stand-des-baus)).** Alle Entscheidungen sind getroffen; was
 technisch noch zu belegen ist, steht in [Abschnitt 15](#15-validitätsprüfung).
 
@@ -983,6 +983,9 @@ Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Ho
 | 2026-11-22 | **V1 Teil 1 – Modulgerüst.** Rechenlogik (`calc.go`: Netze frei wählbar, nächste freie Adresse, Überschneidungen, AllowedIPs je Zugriff, Konfiguration der Geräte mit MTU, Keepalive 25 s und Preshared Key), Datenhaltung (`store.go`, zwei Tabellen, Schlüssel verschlüsselt), Prüfung der Voraussetzungen, Seite `/vpn64`. Auf der Testnode eingeschaltet; die Prüfung erkennt dort `NET_ADMIN`, Kernel 6.1, IPv4-Weiterleitung an, IPv6-Weiterleitung aus, Host-Netz. | `6d7d180c` |
 | 2026-11-22 | **V1 Teil 2 – VPN-Server laufen im Kernel (VPN64 0.2.0).** `engine_linux.go` (Netlink, `wgctrl`: Schnittstellen `n64vpn<n>`, Abgleich je Gerät ohne Abriss, Tabelle `inet node64_vpn64`, Freigabe in `DOCKER-USER`, Aufräumen), `rules.go` (Zugriff je Gerät als reine Regeln), `service.go` (Vorschläge, Prüfungen, Abgleich jede Minute, Zustand), `api.go` (`/api/vpn64/…`, Audit), UDP-Ports in der Ports-Übersicht, Hinweis bei abgeschaltetem IPv6. | `384350c4` |
 | 2026-11-22 | **V1 Teil 3 – Oberfläche (VPN64 0.3.0).** `ui.go` mit den Seiten Übersicht (verbundene Karten Geräte – VPN-Server – Heimnetz/Internet, Assistent für den ersten Server), VPN-Server (Geräte, Erweitert, Dialoge), Einstellungen (Adresse von außen, Heimnetze, Voraussetzungen) und der Seite eines Geräts (QR-Code, Datei, Zugriff, Ablauf, Schlüssel erneuern); `vpn64.js` (Linien, Zustand alle 5 s nachladen), Stile in `node64.css`, Dashboard-Karte (`card.go`), Logo `vpn64.svg`, DynDNS-Namen als Vorschlag für die Adresse, Doku `docs/VPN64.md`, README, öffentlicher Changelog. | siehe `git log` |
+| 2026-11-22 | **V2 Teil 1 – API-Client.** `internal/ipv64api/cloudrouter.go` (Cloud Router, Gateways, Peers, AllowedIPs, Routen, Portmapping, öffentliche IPs, OSPF, Stand des Kontos) und `crfake`, ein nachgebauter Cloud Router für Tests mit Zuständen, Wartezeiten, Ablehnungen und einer Uhr zum Vorstellen. | `d7439a34` |
+| 2026-11-22 | **V2 Teil 2 – Aufträge und Dienstlogik.** `cloudjobs.go` (gespeicherte Aufträge mit Schritten, Warten, Fortsetzen nach Neustart, Wartegrenze, Abbrechen mit Aufräumen), `cloud.go` (Stand mit Zwischenspeicher, Grenzen, Prüfungen, alle Aktionen als Aufträge). | `00997a49`, `28c5757e` |
+| 2026-11-22 | **V2 Teil 3 – Oberfläche (VPN64 0.4.0).** Reiter *Cloud Router 64* (`cloudui.go`, `cloud.html`), Seite eines Peers mit QR-Code und Routing-Hilfe (`cloudpeer.html`), Karte der Aufträge, Karte in der Übersicht, `GET /api/vpn64/cloud`, Doku. | siehe `git log` |
 
 ### 19.1 Prüfung von Teil 2 auf der Testnode (Host-Netz, echte WireGuard-Clients in Containern)
 
@@ -1028,6 +1031,46 @@ Dennis), Rolle „Nur lesen“ im Browser, das klassische Design im Browser.
   die Geräte über die Node kommen. Die Spalten für Cloud Router und Standorte kommen mit V2 bis V4 dazu.
 - **Menü:** Node64 zeigt im Menü nur Symbole; das Logo steht im Seitenkopf, in der Modulliste und auf dem Dashboard.
 
-**Als Nächstes:** V1 mit Dennis ansehen (Testnode 8094), dann nach `main` übernehmen (Ansage von Dennis) und der
-Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de nennen. Danach V2 (Cloud Router 64 verwalten,
-Aufträge mit Warten), V3 (Hybrid), V4 (Standorte).
+### 19.4 Prüfung von V2
+
+- **Nachgebauter Cloud Router (`crfake`):** Client, Aufträge (ganzer Weg, Fortsetzen nach „verlorener“ Antwort,
+  Wartegrenze mit Fortsetzen und Abbrechen, Ablehnung an der Grenze, fehlender Key) und die Seiten über den echten
+  Webserver; auch mit dem Race-Detector.
+- **Echtes Testkonto:** `TestCloudLive` (nur mit `VPN64_LIVE_KEY_FILE`) fährt den ganzen Ablauf gegen ipv64 – Cloud
+  Router anlegen, Peer als Standort mit Keepalive und AllowedIPs, Routen IPv4/IPv6, Route ändern, Peer stoppen und
+  starten, Portmapping, alles löschen. Danach dasselbe über die Formulare der Testnode (8094). Das Konto ist danach
+  wieder leer.
+- **Gemessene Zeiten (zwei Läufe):** Cloud Router anlegen 6–11 s, Peer mit Einstellungen (drei Schritte) 11 s, Route
+  4–6 s, Route ändern (löschen und neu anlegen) 29 s, Peer stoppen bzw. starten 4–6 s, Portmapping 4–6 s, Gateway
+  löschen 8–13 s. Die Wartegrenze von zwei Minuten je Schritt passt.
+
+**Was der Lauf gegen das Original gezeigt hat** (über Abschnitt 18 hinaus):
+
+- Die Antwort auf das Anlegen eines Cloud Routers enthält den mitgelieferten Peer **noch nicht**; ipv64 legt ihn an,
+  wenn das Gateway fertig ist. Der Auftrag wartet darauf und merkt sich dann seine Kennung. In einem Lauf blieb ein
+  neues Gateway über 20 s im Zustand „creating“ – Schwankungen sind also normal.
+- Adressen der Peers liefert die API mit Maske (`10.7.0.2/32`), die Konfiguration trennt Listen ohne Leerzeichen
+  (`AllowedIPs = 10.7.0.0/24,fd64::/64`). Node64 liest beides.
+- System-Routen zeigen als Gateway die Adresse des Servers bzw. `fe80::1%ether1`.
+
+Nicht geprüft: OSPF und öffentliche IP gegen das Original (nur gegen den Nachbau), Verhalten an der Grenze der
+Account-Klasse gegen das Original (Testkonto ist Company), ein zweites Gateway im selben Cloud Router, Rolle „Nur
+lesen“ im Browser.
+
+### 19.5 Entscheidungen beim Bau von V2
+
+- **Ein Auftrag zur Zeit** für die ganze Node (nicht je Gateway): einfache Reihenfolge, ruhige API. Reicht bei 4–30 s
+  je Auftrag; Parallelität je Cloud Router ließe sich später ergänzen.
+- **Schritte als JSON** im Auftrag (`vpn64_jobs.data`) statt einer zweiten Tabelle `vpn64_job_steps`.
+- **Kein Abbild des Cloud Routers in der Datenbank:** Der Stand kommt immer von ipv64, mit 15 s Zwischenspeicher; die
+  Übersicht wartet nie auf ipv64 (zuletzt gelesener Stand, Abfrage im Hintergrund).
+- **Lokale API nur lesend** (`GET /api/vpn64/cloud`): Wer den Cloud Router per Skript ändern will, nimmt die API von
+  ipv64 selbst.
+- **Aufklappbare Formulare statt Dialoge** für Peer, Gateway, Route und Portmapping – ohne Skript bedienbar.
+- **Noch nicht drin:** „von dieser Node64 angelegt“ als Kennzeichen (kommt mit V3, wenn es eine eigene
+  Cloud-Verbindung gibt) und die Benachrichtigung bei stehenden Aufträgen (Liste und Log gibt es; Benachrichtigung
+  gehört zu V5).
+
+**Als Nächstes:** V1 und V2 mit Dennis ansehen (Testnode 8094; dort ist der Key des Testkontos hinterlegt), dann nach
+`main` übernehmen (Ansage von Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de nennen.
+Danach V3 (Hybrid: Node64 als Peer am Cloud Router, Netze melden, Geräte mit zwei Profilen), V4 (Standorte).

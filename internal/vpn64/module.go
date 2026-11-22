@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/ipv64net/node64/internal/module"
@@ -33,7 +34,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.3.0"
+const version = "0.4.0"
 
 // Module ist VPN64.
 type Module struct {
@@ -62,7 +63,8 @@ type Module struct {
 	cfetch      sync.Mutex // nur eine Abfrage bei ipv64 zur Zeit
 	cstate      *CloudState
 	cdirty      bool
-	jobMu       sync.Mutex // ein Auftrag zur Zeit; auch fuer Abbrechen und Fortsetzen
+	cpeek       atomic.Bool // eine Abfrage im Hintergrund laeuft schon
+	jobMu       sync.Mutex  // ein Auftrag zur Zeit; auch fuer Abbrechen und Fortsetzen
 	jobWake     chan struct{}
 	jobsDone    chan struct{}
 	poll        time.Duration // Abstand der Abfragen, solange ein Schritt wartet
@@ -102,6 +104,7 @@ func (m *Module) Migrations() []store.Migration { return Migrations() }
 func (m *Module) Routes(mux *http.ServeMux, g module.Guards) {
 	m.g = g
 	m.uiRoutes(mux, g)
+	m.cloudRoutes(mux, g)
 	m.apiRoutes(mux, g)
 }
 

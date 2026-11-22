@@ -380,6 +380,7 @@ Das Modul *VPN64* (in den Einstellungen einschalten, standardmäßig aus) macht 
 - **Mehrere VPN-Server** mit eigenem Netz und Port, z. B. *Familie* und *Gäste*. Vorschlag `10.8.0.0/24`, frei änderbar; Überschneidungen mit dem Heimnetz erkennt Node64.
 - **Wer darf was:** je Gerät Heimnetz, alles über Zuhause, nur Internet (Gäste) oder nur das VPN-Netz – durchgesetzt auf der Node, optional mit Ablaufdatum.
 - **Übersicht mit verbundenen Karten:** Geräte, VPN-Server und Ziele mit Zustand in Echtzeit.
+- **Cloud Router 64 verwalten:** VPN Gateways, Peers (mit QR-Code), Routen, Portmapping, öffentliche IPs und OSPF des Cloud Routers von ipv64.net direkt in Node64 – nur mit dem ipv64-API-Key, auch ohne lokalen VPN-Server. Änderungen laufen als Aufträge mit Fortschritt.
 - **Voraussetzung:** Linux mit WireGuard im Kernel und das Recht `NET_ADMIN` (`cap_add: [NET_ADMIN]`); im Bridge-Netz je VPN-Server ein UDP-Port (`-p 51820:51820/udp`).
 
 Einzelheiten: [docs/VPN64.md](docs/VPN64.md).

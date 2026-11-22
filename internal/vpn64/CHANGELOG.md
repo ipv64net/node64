@@ -1,5 +1,14 @@
 # VPN64 – Änderungen
 
+## 0.4.0 – unveröffentlicht
+
+- Neuer Reiter *Cloud Router 64*: den Cloud Router von ipv64.net vollständig in Node64 verwalten – Cloud Router, VPN Gateways (Name, Netze, stoppen und starten, Schlüssel, OSPF), Peers (anlegen, einstellen, AllowedIPs, stoppen und starten, Schlüssel), Routen, Portmapping und öffentliche IPs. Braucht nur den ipv64-API-Key, keinen lokalen VPN-Server und kein `NET_ADMIN`.
+- Aufträge: Der Cloud Router übernimmt Änderungen nicht sofort. Node64 führt jede Änderung als Auftrag mit Schritten, wartet zwischen den Schritten, zeigt den Fortschritt und macht nach einem Neustart an derselben Stelle weiter. Dauert ein Schritt zu lange, bleibt der Auftrag stehen: fortsetzen oder abbrechen (räumt weg, was er schon angelegt hat).
+- Seite eines Peers: QR-Code und Konfiguration (frisch von ipv64 geholt, in Node64 nicht gespeichert, nur für Administratoren, jeder Abruf im Audit-Log), Einstellungen und eine Routing-Hilfe – was der Cloud Router zu diesem Peer schickt und was der Peer in den Tunnel schickt.
+- Routen mit Prüfung: Als Gateway setzt Node64 die Tunnel-Adresse des Peers; kein Ziel doppelt, keine Überschneidung mit dem Netz eines Gateways. Neue Peers bekommen als AllowedIPs das Netz des Gateways und alle gemeldeten Netze vorgeschlagen.
+- Grenzen der Account-Klasse: Stand und Grenzen (Cloud Router, Gateways, Peers, Traffic, Bandbreite) stehen oben; ist eine Grenze erreicht, bietet Node64 das Anlegen nicht mehr an.
+- Übersicht: Karte mit den VPN Gateways am Cloud Router. Lokale API `GET /api/vpn64/cloud` (Stand und Aufträge, nur lesen).
+
 ## 0.3.0 – unveröffentlicht
 
 - Oberfläche: Übersicht mit verbundenen Karten (Geräte – VPN-Server – Heimnetz und Internet) und pulsierenden Punkten für den Zustand, der sich von selbst aktualisiert.

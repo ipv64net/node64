@@ -44,7 +44,12 @@
 
 	// ---- Zustand nachladen: dieselbe Seite holen und nur die Teile mit data-live austauschen
 	var liveRoot = document.querySelector("[data-vpn64-live]");
-	var EVERY = 5000;
+	var EVERY = 5000, EVERY_BUSY = 2000; // solange ein Auftrag am Cloud Router laeuft, oefter nachsehen
+	// editing: jemand tippt gerade oder hat ein Formular aufgeklappt - dann die Seite nicht neu laden
+	function editing() {
+		var a = document.activeElement;
+		return !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) || !!document.querySelector(".collapse.show form, details[open] input");
+	}
 	function busy() {
 		if (document.hidden || document.querySelector(".modal.show")) { return true; }
 		var a = document.activeElement;
@@ -57,6 +62,12 @@
 		}).then(function (html) {
 			if (busy()) { return; }
 			var doc = new DOMParser().parseFromString(html, "text/html");
+			// Aufbau geaendert (neuer Cloud Router, Gateway weg, Peer fertig): ganze Seite neu laden
+			var shape = doc.querySelector("[data-vpn64-shape]");
+			if (shape && liveRoot.hasAttribute("data-vpn64-shape") && shape.getAttribute("data-vpn64-shape") !== liveRoot.getAttribute("data-vpn64-shape")) {
+				if (!editing()) { location.reload(); }
+				return;
+			}
 			var redraw = false;
 			document.querySelectorAll("[data-live][id]").forEach(function (el) {
 				var neu = doc.getElementById(el.id);
@@ -80,7 +91,12 @@
 			if (redraw) { draw(); } // sonst bleiben die Punkte stehen und pulsieren ruhig weiter
 		}).catch(function () { /* naechster Versuch beim naechsten Takt */ });
 	}
-	if (liveRoot && window.fetch && window.DOMParser) { setInterval(refresh, EVERY); }
+	function tick() {
+		refresh();
+		var busyJob = document.querySelector('[data-job-state="queued"], [data-job-state="running"], .vpn-dot.wait');
+		setTimeout(tick, busyJob ? EVERY_BUSY : EVERY);
+	}
+	if (liveRoot && window.fetch && window.DOMParser) { setTimeout(tick, EVERY_BUSY); }
 
 	// ---- Auswahl "Darf erreichen": Erklaerung der gewaehlten Stufe darunter
 	function accessHint(sel) {

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ipv64net/node64/internal/ipv64api"
 	"github.com/ipv64net/node64/internal/module"
 )
 
@@ -33,6 +34,7 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("DELETE /api/vpn64/devices/{uid}", api(m.apiDeviceDelete))
 	mux.Handle("POST /api/vpn64/devices/{uid}/rotate-keys", api(m.apiDeviceRotate))
 	mux.Handle("GET /api/vpn64/devices/{uid}/config", admin(m.apiDeviceConfig))
+	mux.Handle("GET /api/vpn64/cloud", api(m.apiCloud))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -527,4 +529,39 @@ func (m *Module) apiSettings(w http.ResponseWriter, r *http.Request) {
 	}
 	m.audit(r, "vpn64.settings", "", "")
 	m.apiStatus(w, r)
+}
+
+// apiCloud liefert den Stand des Cloud Routers 64, wie Node64 ihn zuletzt bei ipv64 gelesen hat, und die Auftraege.
+// Nur lesen: Aenderungen am Cloud Router gehen ueber die Oberflaeche oder direkt ueber die API von ipv64.
+func (m *Module) apiCloud(w http.ResponseWriter, r *http.Request) {
+	s := m.Cloud(r.Context(), r.URL.Query().Get("fresh") == "1")
+	type jobOut struct {
+		ID      int64  `json:"id"`
+		Kind    string `json:"kind"`
+		Subject string `json:"subject"`
+		State   string `json:"state"`
+		Step    int    `json:"step"`
+		Steps   int    `json:"steps"`
+		Error   string `json:"error,omitempty"`
+		Code    string `json:"code,omitempty"`
+		Updated string `json:"updated"`
+	}
+	jobs := []jobOut{}
+	if list, err := m.Jobs(r.Context()); err == nil {
+		for _, j := range list {
+			jobs = append(jobs, jobOut{j.ID, j.Kind, j.Subject, j.State, j.Pos(), j.Total(), j.Error, j.Code, rfc(j.Updated)})
+		}
+	}
+	count := func(c ipv64api.CRCount) map[string]int { return map[string]int{"used": c.Used, "limit": c.Limit} }
+	routers := s.Routers
+	if routers == nil {
+		routers = []CloudRouter{}
+	}
+	out := map[string]any{"linked": s.Linked, "read_at": rfc(s.At), "jobs": jobs, "routers": routers,
+		"account": map[string]any{"plan": s.Account.Plan, "cloud_routers": count(s.Account.Routers), "vpn_gateways": count(s.Account.Gateways), "vpn_peers": count(s.Account.Peers),
+			"traffic_gb": map[string]any{"used": s.Account.TrafficUsedGB, "limit": s.Account.TrafficLimitGB, "throttled": s.Account.Throttled}, "bandwidth_mbit": s.BandwidthMbit}}
+	if s.Err != "" {
+		out["error"] = s.Err
+	}
+	writeJSON(w, http.StatusOK, out)
 }

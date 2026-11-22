@@ -57,17 +57,17 @@ func (e *LimitError) Error() string {
 // CloudGateway ist ein VPN Gateway mit seinen Peers und Portmappings.
 type CloudGateway struct {
 	ipv64api.CRGateway
-	Forwards []ipv64api.CRPortForward
+	Forwards []ipv64api.CRPortForward `json:"port_forwards"`
 }
 
 // CloudRouter ist ein Cloud Router mit allem, was dazugehoert.
 type CloudRouter struct {
-	ID        string
-	Name      string
-	Throttled bool
-	Gateways  []CloudGateway
-	Routes    []ipv64api.CRRoute
-	PublicIPs []ipv64api.CRPublicIP
+	ID        string                `json:"id"`
+	Name      string                `json:"name"`
+	Throttled bool                  `json:"traffic_limited"`
+	Gateways  []CloudGateway        `json:"gateways"`
+	Routes    []ipv64api.CRRoute    `json:"routes"`
+	PublicIPs []ipv64api.CRPublicIP `json:"public_ips"`
 }
 
 // CloudState ist der Stand bei ipv64, wie Node64 ihn zuletzt gelesen hat.
@@ -165,6 +165,24 @@ func (m *Module) Cloud(ctx context.Context, fresh bool) *CloudState {
 	m.cstate = s
 	m.cmu.Unlock()
 	return s
+}
+
+// CloudPeek liefert den zuletzt gelesenen Stand, ohne auf ipv64 zu warten (nil = kein Key oder noch nichts gelesen).
+// Ist er veraltet, liest eine Abfrage im Hintergrund neu - so haelt die Uebersicht nie an, wenn ipv64 langsam ist.
+func (m *Module) CloudPeek(ctx context.Context) *CloudState {
+	if key, _ := m.cloudKey(ctx); key == "" {
+		return nil
+	}
+	m.cmu.Lock()
+	cur, dirty := m.cstate, m.cdirty
+	m.cmu.Unlock()
+	if (cur == nil || dirty || m.now().Sub(cur.At) >= cloudMaxAge) && m.cpeek.CompareAndSwap(false, true) {
+		go func() {
+			defer m.cpeek.Store(false)
+			m.Cloud(context.WithoutCancel(ctx), false)
+		}()
+	}
+	return cur
 }
 
 func (m *Module) fetchCloud(ctx context.Context, c *ipv64api.Client, key string) (*CloudState, error) {

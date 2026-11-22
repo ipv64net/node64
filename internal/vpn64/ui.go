@@ -145,7 +145,9 @@ type pageData struct {
 	Accesses     []string
 	RulesError   string
 	ReadOnly     bool
-	CrumbText    string // letzte Stufe der Brotkrumen (Reiter), leer = Modulname
+	CrumbText    string            // letzte Stufe der Brotkrumen (Reiter), leer = Modulname
+	Cloud        []cloudRouterView // Cloud Router 64 (zuletzt gelesener Stand), fuer die Karte der Uebersicht
+	CloudBusy    bool              // am Cloud Router laeuft ein Auftrag
 }
 
 // Crumb liefert die letzte Stufe der Brotkrumen.
@@ -369,6 +371,14 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 	}
 	m.mu.Unlock()
 	d.Topo = buildTopo(servers)
+	if cs := m.CloudPeek(ctx); cs != nil {
+		for _, cr := range cs.Routers {
+			d.Cloud = append(d.Cloud, toRouterView(cr))
+		}
+		if j, ok, _ := m.st.NextJob(ctx); ok && j.Active() {
+			d.CloudBusy = true
+		}
+	}
 	return d, nil
 }
 

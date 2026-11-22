@@ -4,7 +4,8 @@ VPN64 ist das Node64-Modul für VPN-Server im eigenen Netz: Server anlegen, Ger�
 erzeugt Schlüssel, Adressen und die passende Konfiguration und setzt die Regeln, wer was erreichen darf. Plan und
 Entscheidungen: [PLAN-NODE64-VPN64.md](PLAN-NODE64-VPN64.md).
 
-Stand: lokale VPN-Server (Stufe V1). Die Verwaltung des Cloud Router 64 und das Verbinden von Standorten folgen.
+Stand: lokale VPN-Server (Stufe V1) und die Verwaltung des Cloud Router 64 (Stufe V2). Die Verbindung beider (Hybrid) und das
+Verbinden von Standorten folgen.
 
 ## Voraussetzungen
 
@@ -71,6 +72,33 @@ verbinden*. Ein ausgeschaltetes Gerät ist sofort getrennt, die anderen merken n
 Ändern sich Netz, Port, Adresse oder DNS, brauchen die Geräte einen neuen QR-Code. *Schlüssel erneuern* gibt es je
 Gerät und für den Server (dann brauchen alle Geräte dieses Servers einen neuen QR-Code).
 
+## Cloud Router 64 verwalten
+
+Der Reiter *Cloud Router 64* verwaltet den Cloud Router von ipv64.net – erreichbar ohne Portweiterleitung, auch hinter
+DS-Lite oder CGNAT. Er braucht **nur den ipv64-API-Key** der Node (*Einstellungen → ipv64-API*), keinen lokalen
+VPN-Server und kein `NET_ADMIN`.
+
+- **Konto:** Account-Klasse, Stand und Grenzen von Cloud Routern, VPN Gateways und Peers, Traffic und Bandbreite. Ist
+  eine Grenze erreicht, bietet Node64 das Anlegen nicht mehr an.
+- **Cloud Router:** anlegen (ipv64 legt ein VPN Gateway und einen ersten Peer gleich mit an), umbenennen, eigene
+  öffentliche IPv6. Ein Cloud Router verschwindet mit seinem letzten Gateway.
+- **VPN Gateway:** Name, Netze, stoppen und starten, Schlüssel erneuern, Zähler zurücksetzen, OSPF, Portmapping, löschen.
+- **Peers:** anlegen mit Name, AllowedIPs, Keepalive, DNS und „Standort“; ändern, stoppen und starten, Schlüssel und
+  Preshared Key erneuern, löschen (Routen zum Peer gehen mit). Schlüssel erzeugt der Cloud Router; QR-Code und
+  Konfiguration holt Node64 bei jedem Aufruf frisch von ipv64 und speichert sie nicht.
+- **Routen:** Ziel und Peer wählen – als Gateway setzt Node64 die Tunnel-Adresse des Peers. Geprüft wird: kein Ziel
+  doppelt, keine Überschneidung mit dem Netz eines Gateways. System-Routen sind nur zu sehen.
+- **Routing-Hilfe** auf der Seite eines Peers: links, was der Cloud Router zu ihm schickt (Routen), rechts, was er in
+  den Tunnel schickt (AllowedIPs). Damit zwei Netze sich erreichen, braucht es beide Seiten.
+
+**Aufträge:** Der Cloud Router übernimmt Änderungen nicht sofort (wenige Sekunden bis etwa eine halbe Minute). Node64
+führt jede Änderung als Auftrag mit Schritten, wartet dazwischen und zeigt „Schritt 2 von 3“. Nach einem Neustart von
+Node64 geht es an derselben Stelle weiter. Dauert ein Schritt länger als zwei Minuten, bleibt der Auftrag stehen:
+*Fortsetzen* wartet weiter, *Abbrechen* räumt weg, was der Auftrag schon angelegt hat. Lehnt ipv64 ab, weil die Grenze
+der Account-Klasse erreicht ist, versucht Node64 es nicht erneut.
+
+Im Portal von ipv64.net bleiben: die Firewall des Cloud Routers, die Live-Routing-Tabelle und die Live-Daten von OSPF.
+
 ## Sicherheit
 
 - Private Schlüssel und Preshared Keys liegen verschlüsselt in der Datenbank der Node. QR-Code und Konfiguration
@@ -93,3 +121,4 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `POST /api/vpn64/servers/{uid}/devices`, `PUT` / `DELETE /api/vpn64/devices/{uid}` | Geräte |
 | `POST /api/vpn64/devices/{uid}/rotate-keys` | Schlüssel des Geräts erneuern |
 | `GET /api/vpn64/devices/{uid}/config` | Konfiguration (nur Administratoren; `Accept: text/plain` liefert die Datei) |
+| `GET /api/vpn64/cloud` | Cloud Router 64: Konto, Cloud Router mit Gateways, Peers, Routen, Portmapping und die Aufträge (nur lesen; `?fresh=1` liest neu bei ipv64). Ändern geht über die Oberfläche oder die API von ipv64. |

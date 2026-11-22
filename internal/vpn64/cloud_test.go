@@ -45,6 +45,7 @@ func cloudModule(t *testing.T) *cloudTest {
 	m.SetKey(c.key)
 	m.poll = time.Millisecond
 	m.now = func() time.Time { return c.clock }
+	m.st.now = m.now // auch die Zeiten in der Datenbank kommen von der Testuhr
 	return c
 }
 

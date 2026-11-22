@@ -878,7 +878,7 @@ func (m *Module) enqueue(ctx context.Context, actor, kind, subject string, steps
 	return j, err
 }
 
-// Jobs liefert die Auftraege fuer die Anzeige: offene und gescheiterte immer, erledigte nur kurz (eine Stunde).
+// Jobs liefert die Auftraege fuer die Anzeige: offene und gescheiterte immer, erledigte nur kurz (zehn Minuten).
 func (m *Module) Jobs(ctx context.Context) ([]Job, error) {
 	all, err := m.st.Jobs(ctx, jobsKeep)
 	if err != nil {
@@ -886,7 +886,7 @@ func (m *Module) Jobs(ctx context.Context) ([]Job, error) {
 	}
 	var out []Job
 	for _, j := range all {
-		if j.Active() || j.State == JobFailed || m.now().Sub(j.Updated) < time.Hour {
+		if j.Active() || j.State == JobFailed || m.now().Sub(j.Updated) < 10*time.Minute {
 			out = append(out, j)
 		}
 	}

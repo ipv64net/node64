@@ -5,6 +5,7 @@ Short summary of what changes per version. Details per module are in the node un
 ## Unreleased
 
 - VPN64 (new module, off by default): your own VPN servers based on WireGuard – create a server, add a device, scan the QR code. Several servers with their own network (IPv4 and IPv6) and port, access per device (home network, everything via home, internet only for guests, VPN network only), expiry date, overview with connected cards and live state. Needs Linux with WireGuard in the kernel and the `NET_ADMIN` capability.
+- VPN64: tab *Cloud Router 64* – manage the ipv64.net cloud router in Node64 (VPN gateways, peers with QR code, routes, port forwarding, public IPs, OSPF). Changes run as jobs with progress; the limits of the account class are shown alongside. Needs only the ipv64 API key.
 
 ## 1.7.11 – 2026-11-22
 
