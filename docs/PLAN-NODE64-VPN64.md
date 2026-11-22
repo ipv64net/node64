@@ -1,10 +1,9 @@
 # Plan: VPN64 (WireGuard in Node64, Cloud Router 64 verwalten, Standorte verbinden)
 
-Stand 2026-11-20, **Plan v12 nach den Vorgaben von Dennis und einer Selbstprüfung (2026-11-22). Vom Modul ist noch nichts gebaut.
-Die Ergänzung der API (P1) ist live, die Versuche (V0) sind erledigt: Kernel
+Stand 2026-11-20, **Plan v12 nach den Vorgaben von Dennis und einer Selbstprüfung (2026-11-22). Die Ergänzung der API (P1) ist live, die Versuche (V0) sind erledigt: Kernel
 ([Abschnitt 17](#17-ergebnisse-v0--kernel-teil-2026-11-22)) und Cloud Router
-([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). V1 ist begonnen
-([Abschnitt 19](#19-stand-des-baus)).** Alle Entscheidungen sind getroffen; was
+([Abschnitt 18](#18-ergebnisse-v0--teil-cloud-router-2026-11-22)). Von V1 stehen Teil 1 und 2 (VPN-Server laufen im Kernel, Bedienung noch nur über die API,
+[Abschnitt 19](#19-stand-des-baus)).** Alle Entscheidungen sind getroffen; was
 technisch noch zu belegen ist, steht in [Abschnitt 15](#15-validitätsprüfung).
 
 Grundlagen: [PLAN-NODE64-DNS64.md](PLAN-NODE64-DNS64.md), [PLAN-NODE64-DYNDNS.md](PLAN-NODE64-DYNDNS.md), Doku des Cloud Routers unter ipv64.net/docs (Seiten
@@ -982,8 +981,26 @@ Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Ho
 | Datum | Stand | Commit |
 |---|---|---|
 | 2026-11-22 | **V1 Teil 1 – Modulgerüst.** Rechenlogik (`calc.go`: Netze frei wählbar, nächste freie Adresse, Überschneidungen, AllowedIPs je Zugriff, Konfiguration der Geräte mit MTU, Keepalive 25 s und Preshared Key), Datenhaltung (`store.go`, zwei Tabellen, Schlüssel verschlüsselt), Prüfung der Voraussetzungen, Seite `/vpn64`. Auf der Testnode eingeschaltet; die Prüfung erkennt dort `NET_ADMIN`, Kernel 6.1, IPv4-Weiterleitung an, IPv6-Weiterleitung aus, Host-Netz. | `6d7d180c` |
+| 2026-11-22 | **V1 Teil 2 – VPN-Server laufen im Kernel (VPN64 0.2.0).** `engine_linux.go` (Netlink, `wgctrl`: Schnittstellen `n64vpn<n>`, Abgleich je Gerät ohne Abriss, Tabelle `inet node64_vpn64`, Freigabe in `DOCKER-USER`, Aufräumen), `rules.go` (Zugriff je Gerät als reine Regeln), `service.go` (Vorschläge, Prüfungen, Abgleich jede Minute, Zustand), `api.go` (`/api/vpn64/…`, Audit), UDP-Ports in der Ports-Übersicht, Hinweis bei abgeschaltetem IPv6. | `384350c4` |
 
-**Als Nächstes (V1 Teil 2):** die Schnittstellen im Kernel (Netlink, `wgctrl`, nftables mit NAT, Regeln je Gerät und
-der Freigabe in `DOCKER-USER`), übernehmen statt neu anlegen beim Neustart, Heimnetze der Node ermitteln.
-**Danach (V1 Teil 3):** Oberfläche mit verbundenen Karten, Assistent, Formulare, QR-Code, Zustand je Gerät, API,
-Ports-Übersicht, Doku.
+### 19.1 Prüfung von Teil 2 auf der Testnode (Host-Netz, echte WireGuard-Clients in Containern)
+
+Skript `/root/vpn64/v1b_test.py` auf der agentbox, 35 Prüfungen, alle bestanden:
+
+- **Tunnel:** IPv4 und IPv6 zur Node, Heimnetz (`192.168.10.1`) über NAT und die Freigabe in `DOCKER-USER`.
+- **Zugriff:** „Heimnetz“ verwirft Internet-Ziele auf der Node (auch wenn der Client alles in den Tunnel schickt);
+  Umstellen auf „alles“ wirkt sofort, ohne neu zu verbinden. Gast („nur Internet“) auf einem zweiten Server mit
+  eigenem Netz `10.9.0.0/24`: Internet geht, Heimnetz, anderes VPN-Netz, Ping und Oberfläche der Node sind gesperrt.
+- **Neustart von Node64:** Schnittstellen werden übernommen, die Verbindung bleibt dieselbe, während des Neustarts
+  läuft der Verkehr weiter.
+- **Gerät aus/an:** sofort getrennt; nach dem Einschalten verbindet sich der Client von selbst (12–15 s).
+- **Modul aus/an:** Schnittstellen, Tabelle und `DOCKER-USER`-Regeln verschwinden vollständig und kommen wieder;
+  der Client ist nach 15–18 s wieder da.
+
+Nicht geprüft (bleibt offen): Bridge-Netz mit dem fertigen Modul (in V0 nur der Kern), DNS für Gäste (DNS64 lief
+auf der Testnode nicht), NAT66 ins Internet (IPv6-Weiterleitung der Box ist aus), echte Leitungen (MTU).
+
+**Als Nächstes (V1 Teil 3):** Oberfläche mit verbundenen Karten (wie die freigegebene Vorschau), Assistent,
+Formulare, QR-Code (in der Node erzeugt), Zustand je Gerät, Einstellung der Heimnetze (Bridge-Netz), Doku,
+öffentlicher Changelog-Eintrag (erst mit der Oberfläche ist VPN64 für Nutzer bedienbar), Entscheidung zur
+Weiterleitung im `.deb`.
