@@ -46,7 +46,7 @@ func TestBuildRules(t *testing.T) {
 		{Server: s, Devices: []Device{{Host: 2, Access: AccessHome}, {Host: 3, Access: AccessAll}, {Host: 4, Access: AccessVPN}}},
 		{Server: guestSrv, Devices: []Device{{Host: 2, Access: AccessInet}}},
 	}
-	rules := BuildRules(states, testNets())
+	rules := BuildRules(states, testNets(), nil)
 
 	if r := rules[0]; r.Chain != ChainForward || !r.Established || r.Verdict != VerdictAccept {
 		t.Fatalf("erste Regel: %+v", r)
@@ -130,7 +130,7 @@ func TestBuildRules(t *testing.T) {
 		t.Errorf("NAT: %+v", nat)
 	}
 	// ohne Server nur die eine Regel fuer bestehende Verbindungen
-	if empty := BuildRules(nil, testNets()); len(empty) != 1 {
+	if empty := BuildRules(nil, testNets(), nil); len(empty) != 1 {
 		t.Errorf("ohne Server: %+v", empty)
 	}
 }

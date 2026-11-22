@@ -110,6 +110,9 @@ func (s Server) IfName() string { return ifacePrefix + strconv.Itoa(s.Iface) }
 
 // IsOurIface: Schnittstelle gehoert VPN64 (zum Aufraeumen und fuer Regeln).
 func IsOurIface(name string) bool {
+	if name == UplinkIface {
+		return true
+	}
 	n, ok := strings.CutPrefix(name, ifacePrefix)
 	if !ok || n == "" {
 		return false

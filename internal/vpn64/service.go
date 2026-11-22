@@ -289,7 +289,18 @@ func (m *Module) Sync(ctx context.Context) {
 		return
 	}
 	states := States(servers, devices, m.now())
-	res := m.eng.Apply(states, BuildRules(states, m.Nets(ctx)))
+	var up *Uplink
+	var upRules *UplinkRules
+	var upErr error
+	if row, ok, err := m.st.Uplink(ctx); err != nil {
+		upErr = err
+	} else if ok {
+		up, upRules, upErr = row.Kernel()
+	}
+	res := m.eng.Apply(states, up, BuildRules(states, m.Nets(ctx), upRules))
+	if upErr != nil {
+		res.Uplink, res.UplinkUp = upErr, false
+	}
 	m.mu.Lock()
 	prev := m.last
 	m.last, m.lastAt = res, m.now()
@@ -302,6 +313,12 @@ func (m *Module) Sync(ctx context.Context) {
 		case e == nil && was != nil:
 			m.log.Info("vpn server running again", "name", st.Server.Name, "interface", st.Server.IfName())
 		}
+	}
+	switch {
+	case res.Uplink != nil && (prev.Uplink == nil || prev.Uplink.Error() != res.Uplink.Error()):
+		m.log.Error("cloud connection not running", "interface", UplinkIface, "err", res.Uplink)
+	case res.UplinkUp && !prev.UplinkUp:
+		m.log.Info("cloud connection running", "interface", UplinkIface)
 	}
 	if res.Rules != nil && (prev.Rules == nil || prev.Rules.Error() != res.Rules.Error()) {
 		m.log.Error("rules not applied", "err", res.Rules)
@@ -319,6 +336,7 @@ func (m *Module) loop(ctx context.Context, done chan struct{}) {
 			return
 		case <-t.C:
 			m.Sync(ctx)
+			m.uplinkDrift(ctx) // neues Heimnetz, neues IPv6-Praefix, neuer VPN-Server: am Cloud Router nachziehen
 		}
 	}
 }

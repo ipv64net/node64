@@ -11,7 +11,8 @@ import (
 type Engine interface {
 	// Apply bringt den Kernel auf den gewuenschten Stand: Schnittstellen der Server anlegen bzw. angleichen, fremd
 	// gewordene n64vpn-Schnittstellen entfernen, Regeln ersetzen. Fehler je Server stehen im Ergebnis.
-	Apply(states []ServerState, rules []Rule) ApplyResult
+	// up ist die Cloud-Verbindung (nil = keine): Schnittstelle n64cr0 als WireGuard-Client samt Routen.
+	Apply(states []ServerState, up *Uplink, rules []Rule) ApplyResult
 	// Stats liefert je Schnittstelle den Zustand der Geraete (nach oeffentlichem Schluessel).
 	Stats() (map[string]map[string]PeerStat, error)
 	// Remove entfernt alles, was VPN64 im Kernel angelegt hat (Modul ausgeschaltet).
@@ -20,9 +21,11 @@ type Engine interface {
 
 // ApplyResult ist das Ergebnis eines Abgleichs.
 type ApplyResult struct {
-	Servers map[string]error // je UID eines Servers: nil = laeuft
-	Rules   error            // Regeln (nftables)
-	Docker  string           // "set" = Freigabe in Dockers Kette DOCKER-USER gesetzt, "" = nicht noetig, sonst Fehlertext
+	Servers  map[string]error // je UID eines Servers: nil = laeuft
+	Rules    error            // Regeln (nftables)
+	Uplink   error            // Cloud-Verbindung: nil = steht bzw. gibt es nicht
+	UplinkUp bool             // Cloud-Verbindung steht im Kernel
+	Docker   string           // "set" = Freigabe in Dockers Kette DOCKER-USER gesetzt, "" = nicht noetig, sonst Fehlertext
 }
 
 // PeerStat ist der Zustand eines Geraets im Kernel.

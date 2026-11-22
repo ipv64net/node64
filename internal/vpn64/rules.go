@@ -79,7 +79,7 @@ func States(servers []Server, devices []Device, now time.Time) []ServerState {
 
 // BuildRules erzeugt alle Regeln. Grundsatz: Aus einem VPN-Netz kommt nur durch, was die Auswahl des Geraets erlaubt;
 // alles andere von dieser Schnittstelle wird verworfen.
-func BuildRules(states []ServerState, nets HostNets) []Rule {
+func BuildRules(states []ServerState, nets HostNets, up *UplinkRules) []Rule {
 	rules := []Rule{{Chain: ChainForward, Established: true, Verdict: VerdictAccept}}
 	var home4, home6 []netip.Prefix
 	for _, p := range compact(nets.Home) {
@@ -147,5 +147,40 @@ func BuildRules(states []ServerState, nets HostNets) []Rule {
 				Rule{Chain: ChainPostrouting, Src: s.Net6, Out: ifn, OutNot: true, Verdict: VerdictMasquerade})
 		}
 	}
+	if up != nil {
+		rules = append(rules, uplinkRules(states, home4, append(append([]netip.Prefix{}, home6...), global6...), up)...)
+	}
 	return rules
+}
+
+// uplinkRules: was aus der Cloud-Verbindung (n64cr0) durchkommt. Wer sein Heimnetz an den Cloud Router meldet, oeffnet
+// es fuer dessen Peers - deshalb filtert Node64 selbst: durch kommt nur, was von erlaubten Absendern stammt (Netz des
+// Gateways, angenommene Netze anderer Standorte), und nur zu Heimnetzen und VPN-Netzen. Verkehr aus dem Internet ueber
+// ein Portmapping kommt mit der Adresse des Gateways selbst als Absender an und wird verworfen.
+func uplinkRules(states []ServerState, home4, home6 []netip.Prefix, up *UplinkRules) []Rule {
+	const ifn = UplinkIface
+	rules := []Rule{{Chain: ChainInput, In: ifn, Established: true, Verdict: VerdictAccept}}
+	for _, g := range up.Gateways {
+		p := netip.PrefixFrom(g, g.BitLen())
+		rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: p, Verdict: VerdictDrop}, Rule{Chain: ChainInput, In: ifn, Src: p, Verdict: VerdictDrop})
+	}
+	targets := append(append([]netip.Prefix{}, home4...), home6...)
+	for _, st := range states {
+		targets = append(targets, st.Server.Net4, st.Server.Net6)
+	}
+	for _, s := range up.Senders {
+		if !s.IsValid() || s.Bits() == 0 {
+			continue
+		}
+		for _, t := range targets {
+			if t.IsValid() && t.Addr().Is4() == s.Addr().Is4() {
+				rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: s, Dst: t, Verdict: VerdictAccept})
+			}
+		}
+		rules = append(rules, Rule{Chain: ChainInput, In: ifn, Src: s, Verdict: VerdictAccept})
+		if up.NAT {
+			rules = append(rules, Rule{Chain: ChainPostrouting, Src: s, Out: ifn, OutNot: true, Verdict: VerdictMasquerade})
+		}
+	}
+	return append(rules, Rule{Chain: ChainForward, In: ifn, Verdict: VerdictDrop}, Rule{Chain: ChainInput, In: ifn, Verdict: VerdictDrop})
 }

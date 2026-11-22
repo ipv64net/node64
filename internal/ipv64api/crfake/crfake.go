@@ -5,6 +5,8 @@
 package crfake
 
 import (
+	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -176,6 +178,20 @@ func (s *Server) Connect(peerTok, endpoint string, in, out float64) {
 	if p := s.peer(peerTok); p != nil {
 		p.handshake, p.currentEP, p.trafIn, p.trafOut = "22s", endpoint, in, out
 	}
+}
+
+// fakeKey ist ein gueltig geformter WireGuard-Schluessel (32 Byte, Base64), fest zu Art und Nummer.
+func fakeKey(kind byte, n int64) string {
+	var b [32]byte
+	b[0] = kind
+	binary.BigEndian.PutUint64(b[24:], uint64(n))
+	return base64.StdEncoding.EncodeToString(b[:])
+}
+
+// tokNum ist die Nummer in einer Kennung.
+func tokNum(tok string) int64 {
+	n, _ := strconv.ParseInt(tok[1:], 10, 64)
+	return n
 }
 
 func (s *Server) now() time.Time { return time.Now().Add(s.offset) }
@@ -553,7 +569,7 @@ func (s *Server) mux() *http.ServeMux {
 	newGateway := func(x *router, name string) *gateway {
 		n := len(x.gws)
 		g := &gateway{tok: s.tok("g"), name: name, r: x, created: s.now().Add(s.Delay["router"]), ip4: fmt.Sprintf("10.7.%d.1/24", n), ip6: fmt.Sprintf("fd64:%x::1/64", n),
-			port: 23541 + int(s.seq), pub: "GWPUB" + strconv.FormatInt(s.seq, 10) + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}
+			port: 23541 + int(s.seq), pub: fakeKey('G', s.seq)}
 		if n == 0 {
 			g.ip6 = "fd64::1/64"
 		}
@@ -586,7 +602,7 @@ func (s *Server) mux() *http.ServeMux {
 			name = "Some Peer"
 		}
 		p := &peer{tok: s.tok("p"), name: name, gw: g, busyUntil: ready, created: ready, ip4: a4.String(), ip6: netip.AddrFrom16(b6).String(), dns: "86.54.11.100", keepalive: "00:00:00",
-			pub: "PEERPUB" + strconv.FormatInt(s.seq, 10) + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", psk: true}
+			pub: fakeKey('P', s.seq), psk: true}
 		p.allowed = []network{{s.next(), "0.0.0.0/0"}, {s.next(), "::/0"}}
 		g.peers = append(g.peers, p)
 		return p
@@ -690,7 +706,7 @@ func (s *Server) mux() *http.ServeMux {
 		if g == nil || busyGW(w, g) {
 			return
 		}
-		g.pub, g.busyUntil = "GWPUBNEW"+strconv.FormatInt(s.next(), 10)+"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", s.now().Add(s.Delay["patch"])
+		g.pub, g.busyUntil = fakeKey('G', s.next()), s.now().Add(s.Delay["patch"])
 		send(w, 202, s.gwOut(g, false))
 	})
 	h("POST /gateways/{token}/reset-traffic", func(w http.ResponseWriter, r *http.Request, _ body) {
@@ -938,7 +954,7 @@ func (s *Server) mux() *http.ServeMux {
 		if p == nil || busyPeer(w, p) {
 			return
 		}
-		p.pub, p.busyUntil = "PEERPUBNEW"+strconv.FormatInt(s.next(), 10)+"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", s.now().Add(s.Delay["patch"])
+		p.pub, p.busyUntil = fakeKey('P', s.next()), s.now().Add(s.Delay["patch"])
 		send(w, 202, s.peerOut(p, false))
 	}
 	h("POST /peers/{token}/rotate-keys", rotate)
@@ -1152,13 +1168,13 @@ func (s *Server) config(p *peer) string {
 		nets = append(nets, n.net)
 	}
 	var b strings.Builder
-	b.WriteString("[Interface]\nPrivateKey = PEERPRIV" + p.tok[len(p.tok)-6:] + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\nAddress = " + a4 + ", " + a6 + "\n")
+	b.WriteString("[Interface]\nPrivateKey = " + fakeKey('S', tokNum(p.tok)) + "\nAddress = " + a4 + ", " + a6 + "\n")
 	if p.dns != "" {
 		b.WriteString("DNS = " + p.dns + "\n")
 	}
 	b.WriteString("\n[Peer]\nPublicKey = " + p.gw.pub + "\n")
 	if p.psk {
-		b.WriteString("PresharedKey = PEERPSK" + p.tok[len(p.tok)-6:] + "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=\n")
+		b.WriteString("PresharedKey = " + fakeKey('K', tokNum(p.tok)) + "\n")
 	}
 	b.WriteString("AllowedIPs = " + strings.Join(nets, ", ") + "\nEndpoint = vpn-test1.ipv64.net:" + strconv.Itoa(p.gw.port) + "\n")
 	if p.keepalive != "" && p.keepalive != "00:00:00" {

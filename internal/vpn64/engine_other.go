@@ -9,8 +9,11 @@ type noEngine struct{}
 
 func newEngine(*slog.Logger) Engine { return noEngine{} }
 
-func (noEngine) Apply(states []ServerState, rules []Rule) ApplyResult {
+func (noEngine) Apply(states []ServerState, up *Uplink, rules []Rule) ApplyResult {
 	res := ApplyResult{Servers: map[string]error{}}
+	if up != nil {
+		res.Uplink = ErrUnsupported
+	}
 	for _, st := range states {
 		res.Servers[st.Server.UID] = ErrUnsupported
 	}

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/google/nftables"
 	"github.com/google/nftables/binaryutil"
@@ -54,12 +55,12 @@ func mapErr(err error) error {
 	return err
 }
 
-func (e *kernelEngine) Apply(states []ServerState, rules []Rule) ApplyResult {
+func (e *kernelEngine) Apply(states []ServerState, up *Uplink, rules []Rule) ApplyResult {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	res := ApplyResult{Servers: map[string]error{}}
 	want := map[string]bool{}
-	var up []string
+	var up0 []string
 	wc, werr := wgctrl.New()
 	if werr == nil {
 		defer wc.Close()
@@ -74,10 +75,26 @@ func (e *kernelEngine) Apply(states []ServerState, rules []Rule) ApplyResult {
 		err := e.applyServer(wc, st)
 		res.Servers[st.Server.UID] = err
 		if err == nil {
-			up = append(up, name)
+			up0 = append(up0, name)
 		}
 	}
-	// Schnittstellen von VPN64, die es nicht mehr geben soll (Server geloescht oder gestoppt)
+	var upIfaces []string
+	upIfaces = append(upIfaces, up0...)
+	if up != nil { // Cloud-Verbindung
+		want[UplinkIface] = true
+		switch {
+		case werr != nil:
+			res.Uplink = mapErr(werr)
+		default:
+			if err := e.applyUplink(wc, up); err != nil {
+				res.Uplink = mapErr(err)
+			} else {
+				res.UplinkUp = true
+				upIfaces = append(upIfaces, UplinkIface)
+			}
+		}
+	}
+	// Schnittstellen von VPN64, die es nicht mehr geben soll (Server geloescht oder gestoppt, Cloud-Verbindung getrennt)
 	if links, err := netlink.LinkList(); err == nil {
 		for _, l := range links {
 			if n := l.Attrs().Name; IsOurIface(n) && !want[n] {
@@ -90,34 +107,15 @@ func (e *kernelEngine) Apply(states []ServerState, rules []Rule) ApplyResult {
 		}
 	}
 	res.Rules = e.applyRules(rules)
-	res.Docker = e.applyDocker(up)
+	res.Docker = e.applyDocker(upIfaces)
 	return res
 }
 
 func (e *kernelEngine) applyServer(wc *wgctrl.Client, st ServerState) error {
 	s, name := st.Server, st.Server.IfName()
-	link, err := netlink.LinkByName(name)
+	link, err := e.ensureLink(name, s.MTU)
 	if err != nil {
-		var nf netlink.LinkNotFoundError
-		if !errors.As(err, &nf) {
-			return mapErr(err)
-		}
-		la := netlink.NewLinkAttrs()
-		la.Name, la.MTU = name, s.MTU
-		if err := netlink.LinkAdd(&netlink.Wireguard{LinkAttrs: la}); err != nil {
-			return mapErr(err)
-		}
-		if link, err = netlink.LinkByName(name); err != nil {
-			return err
-		}
-		e.log.Info("interface created", "name", name)
-	} else if link.Type() != linkType {
-		return fmt.Errorf("interface %s exists and is not wireguard", name)
-	}
-	if link.Attrs().MTU != s.MTU {
-		if err := netlink.LinkSetMTU(link, s.MTU); err != nil {
-			return mapErr(err)
-		}
+		return err
 	}
 	if err := e.applyDevice(wc, st); err != nil {
 		return mapErr(err)
@@ -128,6 +126,156 @@ func (e *kernelEngine) applyServer(wc *wgctrl.Client, st ServerState) error {
 	if link.Attrs().Flags&net.FlagUp == 0 {
 		if err := netlink.LinkSetUp(link); err != nil {
 			return mapErr(err)
+		}
+	}
+	return nil
+}
+
+// ensureLink legt eine WireGuard-Schnittstelle an bzw. uebernimmt eine vorhandene und stellt die MTU ein.
+func (e *kernelEngine) ensureLink(name string, mtu int) (netlink.Link, error) {
+	link, err := netlink.LinkByName(name)
+	if err != nil {
+		var nf netlink.LinkNotFoundError
+		if !errors.As(err, &nf) {
+			return nil, mapErr(err)
+		}
+		la := netlink.NewLinkAttrs()
+		la.Name, la.MTU = name, mtu
+		if err := netlink.LinkAdd(&netlink.Wireguard{LinkAttrs: la}); err != nil {
+			return nil, mapErr(err)
+		}
+		if link, err = netlink.LinkByName(name); err != nil {
+			return nil, err
+		}
+		e.log.Info("interface created", "name", name)
+	} else if link.Type() != linkType {
+		return nil, fmt.Errorf("interface %s exists and is not wireguard", name)
+	}
+	if link.Attrs().MTU != mtu {
+		if err := netlink.LinkSetMTU(link, mtu); err != nil {
+			return nil, mapErr(err)
+		}
+	}
+	return link, nil
+}
+
+// routeProto kennzeichnet Routen, die VPN64 fuer die Cloud-Verbindung angelegt hat (nur die raeumt es wieder weg).
+const routeProto = 164
+
+// applyUplink bringt die Cloud-Verbindung auf den Stand der Konfiguration vom Cloud Router: Schnittstelle n64cr0 als
+// WireGuard-Client mit genau einer Gegenstelle (dem VPN Gateway), Adressen und je Netz aus den AllowedIPs eine Route
+// ueber die Schnittstelle. Unveraendertes bleibt unberuehrt, damit die Verbindung nicht abreisst.
+func (e *kernelEngine) applyUplink(wc *wgctrl.Client, up *Uplink) error {
+	link, err := e.ensureLink(UplinkIface, up.MTU)
+	if err != nil {
+		return err
+	}
+	dev, err := wc.Device(UplinkIface)
+	if err != nil {
+		return err
+	}
+	key, err1 := wgtypes.ParseKey(up.PrivateKey)
+	pub, err2 := wgtypes.ParseKey(up.PeerKey)
+	if err1 != nil || err2 != nil {
+		return ErrKey
+	}
+	var cfg wgtypes.Config
+	changed := false
+	if dev.PrivateKey != key {
+		cfg.PrivateKey, changed = &key, true
+	}
+	var cur *wgtypes.Peer
+	for i := range dev.Peers {
+		if dev.Peers[i].PublicKey == pub {
+			cur = &dev.Peers[i]
+			continue
+		}
+		cfg.Peers = append(cfg.Peers, wgtypes.PeerConfig{PublicKey: dev.Peers[i].PublicKey, Remove: true})
+		changed = true
+	}
+	ka := time.Duration(up.Keepalive) * time.Second
+	pc := wgtypes.PeerConfig{PublicKey: pub, ReplaceAllowedIPs: true, AllowedIPs: ipNets(up.Allowed), PersistentKeepaliveInterval: &ka}
+	need := cur == nil || cur.PersistentKeepaliveInterval != ka || !sameNets(cur.AllowedIPs, pc.AllowedIPs)
+	if up.PSK != "" {
+		psk, err := wgtypes.ParseKey(up.PSK)
+		if err != nil {
+			return ErrKey
+		}
+		pc.PresharedKey = &psk
+		need = need || cur.PresharedKey != psk
+	}
+	// Gegenstelle: beim ersten Mal aufloesen - und erneut, wenn laenger kein Handshake kam (der Server kann umgezogen sein)
+	if cur == nil || cur.Endpoint == nil || time.Since(cur.LastHandshakeTime) > connectedFor {
+		addr, err := net.ResolveUDPAddr("udp", up.Endpoint)
+		switch {
+		case err == nil && (cur == nil || cur.Endpoint == nil || !cur.Endpoint.IP.Equal(addr.IP) || cur.Endpoint.Port != addr.Port):
+			pc.Endpoint, need = addr, true
+		case err != nil && (cur == nil || cur.Endpoint == nil):
+			return fmt.Errorf("endpoint %s not resolvable: %w", up.Endpoint, err)
+		}
+	}
+	if need {
+		cfg.Peers = append(cfg.Peers, pc)
+		changed = true
+	}
+	if changed {
+		if err := wc.ConfigureDevice(UplinkIface, cfg); err != nil {
+			return err
+		}
+	}
+	if err := e.setAddrs(link, up.Addrs); err != nil {
+		return err
+	}
+	if link.Attrs().Flags&net.FlagUp == 0 {
+		if err := netlink.LinkSetUp(link); err != nil {
+			return err
+		}
+	}
+	return e.applyRoutes(link, up)
+}
+
+// applyRoutes legt je Netz der AllowedIPs eine Route ueber die Cloud-Verbindung an und entfernt eigene Routen, die es
+// nicht mehr geben soll. Netze, die schon an der Schnittstelle anliegen (Adresse mit Netzlaenge), brauchen keine.
+func (e *kernelEngine) applyRoutes(link netlink.Link, up *Uplink) error {
+	want := map[string]netip.Prefix{}
+	for _, p := range up.Allowed {
+		if p.Bits() == 0 {
+			continue // nie die Standardroute der Node in den Tunnel legen
+		}
+		onLink := false
+		for _, a := range up.Addrs {
+			onLink = onLink || a.Masked() == p
+		}
+		if !onLink {
+			want[p.String()] = p
+		}
+	}
+	have, err := netlink.RouteList(link, netlink.FAMILY_ALL)
+	if err != nil {
+		return err
+	}
+	for i := range have {
+		if int(have[i].Protocol) != routeProto {
+			continue
+		}
+		if p, ok := prefixOf(have[i].Dst); ok {
+			if _, keep := want[p.String()]; keep {
+				delete(want, p.String())
+				continue
+			}
+		}
+		if err := netlink.RouteDel(&have[i]); err != nil {
+			e.log.Warn("stale route not removed", "dst", have[i].Dst, "err", err)
+		}
+	}
+	for _, p := range want {
+		err := netlink.RouteReplace(&netlink.Route{LinkIndex: link.Attrs().Index, Dst: ipNet(p), Scope: netlink.SCOPE_LINK, Protocol: routeProto})
+		if err != nil && p.Addr().Is6() { // IPv6 in diesem Netz-Namensraum aus: nur IPv4
+			e.log.Warn("ipv6 route not set", "dst", p.String(), "err", err)
+			continue
+		}
+		if err != nil {
+			return err
 		}
 	}
 	return nil
@@ -188,8 +336,13 @@ func (e *kernelEngine) applyDevice(wc *wgctrl.Client, st ServerState) error {
 // applyAddrs setzt die Adressen der Node im VPN-Netz und entfernt andere (link-local bleibt). Ist IPv6 in diesem
 // Netz-Namensraum abgeschaltet, laeuft der Server nur mit IPv4 weiter.
 func (e *kernelEngine) applyAddrs(link netlink.Link, s Server) error {
+	return e.setAddrs(link, []netip.Prefix{s.Addr4(), s.Addr6()})
+}
+
+// setAddrs setzt genau diese Adressen an einer Schnittstelle (link-local bleibt).
+func (e *kernelEngine) setAddrs(link netlink.Link, list []netip.Prefix) error {
 	want := map[string]netip.Prefix{}
-	for _, p := range []netip.Prefix{s.Addr4(), s.Addr6()} {
+	for _, p := range list {
 		if p.IsValid() {
 			want[p.String()] = p
 		}

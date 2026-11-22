@@ -21,6 +21,7 @@ import (
 type fakeEngine struct {
 	mu      sync.Mutex
 	states  []ServerState
+	up      *Uplink
 	rules   []Rule
 	applies int
 	removed int
@@ -28,12 +29,12 @@ type fakeEngine struct {
 	stats   map[string]map[string]PeerStat
 }
 
-func (f *fakeEngine) Apply(states []ServerState, rules []Rule) ApplyResult {
+func (f *fakeEngine) Apply(states []ServerState, up *Uplink, rules []Rule) ApplyResult {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.states, f.rules = states, rules
+	f.states, f.up, f.rules = states, up, rules
 	f.applies++
-	res := ApplyResult{Servers: map[string]error{}}
+	res := ApplyResult{Servers: map[string]error{}, UplinkUp: up != nil}
 	for _, st := range states {
 		res.Servers[st.Server.UID] = f.fail[st.Server.Name]
 	}

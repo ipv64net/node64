@@ -469,7 +469,7 @@ func (m *Module) send(ctx context.Context, c *ipv64api.Client, key string, j *Jo
 	case "ip.delete":
 		return c.DeletePublicIP(ctx, key, a["router"], argID(a, "id"))
 	default:
-		return errors.New("vpn64: unknown job step " + st.Op)
+		return m.uplinkSend(ctx, c, key, st, a) // Schritte der Cloud-Verbindung (uplink.go)
 	}
 	return nil
 }
@@ -511,6 +511,9 @@ func (m *Module) setAllowed(ctx context.Context, c *ipv64api.Client, key, peer, 
 // ready: der Eintrag, den der Schritt geaendert hat, ist wieder bereit (bzw. beim Loeschen: verschwunden).
 func (m *Module) ready(ctx context.Context, c *ipv64api.Client, key string, j *Job, st *Step, a map[string]string) (bool, error) {
 	kind, _, _ := strings.Cut(st.Op, ".")
+	if kind == "uplink" {
+		return m.uplinkReady(ctx, c, key, st, a)
+	}
 	del := deletes(st.Op)
 	gone := func(err error) (bool, error) {
 		if del && ipv64api.CRGone(err) {

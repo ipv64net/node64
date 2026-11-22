@@ -1,6 +1,7 @@
 package vpn64
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -35,6 +36,10 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("POST /api/vpn64/devices/{uid}/rotate-keys", api(m.apiDeviceRotate))
 	mux.Handle("GET /api/vpn64/devices/{uid}/config", admin(m.apiDeviceConfig))
 	mux.Handle("GET /api/vpn64/cloud", api(m.apiCloud))
+	mux.Handle("GET /api/vpn64/uplink", api(m.apiUplink))
+	mux.Handle("POST /api/vpn64/uplink", api(m.apiUplinkConnect))
+	mux.Handle("PUT /api/vpn64/uplink", api(m.apiUplinkSave))
+	mux.Handle("DELETE /api/vpn64/uplink", api(m.apiUplinkDisconnect))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -564,4 +569,120 @@ func (m *Module) apiCloud(w http.ResponseWriter, r *http.Request) {
 		out["error"] = s.Err
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// nodeName ist der Name dieser Node (Einstellungen > Allgemein), fuer den Peer am Cloud Router.
+func (m *Module) nodeName(ctx context.Context) string { return m.core.SettingOr(ctx, "node.name", "") }
+
+func prefixStrings(ps []netip.Prefix) []string {
+	out := make([]string, 0, len(ps))
+	for _, p := range ps {
+		out = append(out, p.String())
+	}
+	return out
+}
+
+func skippedOut(list []SkippedNet) []map[string]string {
+	out := make([]map[string]string, 0, len(list))
+	for _, s := range list {
+		out = append(out, map[string]string{"network": s.Prefix.String(), "reason": s.Why})
+	}
+	return out
+}
+
+// uplinkOut formt die Cloud-Verbindung fuer die API (ohne Schluessel).
+func (m *Module) uplinkOut(ctx context.Context) (map[string]any, error) {
+	st, ok, err := m.Uplink(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return map[string]any{"connected": false, "configured": false}, nil
+	}
+	out := map[string]any{"configured": true, "interface": UplinkIface, "router": st.Router, "gateway": st.Gateway, "peer": st.Peer, "nat": st.NAT, "mtu": st.MTU,
+		"running": st.Running, "connected": st.Connected, "lost": st.Lost, "addresses": prefixStrings(st.Conf.Addrs), "endpoint": st.Conf.Endpoint,
+		"allowed_ips": prefixStrings(st.Conf.Allowed), "announced": prefixStrings(st.Routes), "missing": prefixStrings(st.Missing), "not_announced": skippedOut(st.Unsent),
+		"rejected": skippedOut(st.Rejected), "current_endpoint": st.Stat.Endpoint, "last_handshake": rfc(st.Stat.LastHandshake), "rx_bytes": st.Stat.Rx, "tx_bytes": st.Stat.Tx,
+		"config_at": rfc(st.ConfigAt)}
+	if st.Error != "" {
+		out["error"] = st.Error
+	}
+	return out, nil
+}
+
+func (m *Module) apiUplink(w http.ResponseWriter, r *http.Request) {
+	out, err := m.uplinkOut(r.Context())
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// cloudFail beantwortet Fehler der Cloud-Verwaltung (Grenze der Kontoklasse, kein Key, unbekanntes Gateway ...).
+func (m *Module) cloudFail(w http.ResponseWriter, err error) {
+	var le *LimitError
+	switch {
+	case errors.As(err, &le):
+		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "code": "limit_reached", "limit": le.What})
+	case errors.Is(err, ErrNoKey):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "no_api_key"})
+	case errors.Is(err, ErrUplinkExists):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "uplink_exists"})
+	case errors.Is(err, ErrNoUplink), errors.Is(err, ErrCloudUnknown):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error(), "code": "not_found"})
+	default:
+		var ae *ipv64api.APIError
+		if errors.As(err, &ae) {
+			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error(), "code": "ipv64_" + ae.Code})
+			return
+		}
+		m.apiFail(w, err)
+	}
+}
+
+// apiUplinkConnect verbindet die Node mit dem Cloud Router: {"new_router": "Name"} oder {"gateway": "Kennung"}.
+// Antwort 202 mit dem Auftrag; der Fortschritt steht unter GET /api/vpn64/cloud (jobs).
+func (m *Module) apiUplinkConnect(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		NewRouter string `json:"new_router"`
+		Gateway   string `json:"gateway"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	j, err := m.UplinkConnect(r.Context(), m.actor(r), UplinkInput{NewRouter: in.NewRouter, Gateway: in.Gateway, NodeName: m.nodeName(r.Context())})
+	if err != nil {
+		m.cloudFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.uplink_connect", j.Subject, "")
+	writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID, "kind": j.Kind, "steps": j.Total()})
+}
+
+func (m *Module) apiUplinkSave(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		NAT *bool `json:"nat"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	if in.NAT != nil {
+		if err := m.UplinkSetNAT(r.Context(), *in.NAT); err != nil {
+			m.cloudFail(w, err)
+			return
+		}
+		m.audit(r, "vpn64.uplink_save", UplinkName, "nat="+onOff(*in.NAT))
+	}
+	m.apiUplink(w, r)
+}
+
+func (m *Module) apiUplinkDisconnect(w http.ResponseWriter, r *http.Request) {
+	j, err := m.UplinkDisconnect(r.Context(), m.actor(r))
+	if err != nil {
+		m.cloudFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.uplink_disconnect", UplinkName, "")
+	writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID, "kind": j.Kind, "steps": j.Total()})
 }
