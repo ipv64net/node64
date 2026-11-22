@@ -1,0 +1,413 @@
+package vpn64
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/ipv64net/node64/internal/ports"
+)
+
+// Dienst von VPN64: verbindet Datenhaltung, Rechenlogik und Kernel. Jede Aenderung laeuft hier durch - pruefen,
+// speichern, abgleichen (sync) - und dazu regelmaessig, damit abgelaufene Geraete verschwinden und der Kernel nach
+// fremden Eingriffen wieder stimmt.
+
+// Einstellungen des Moduls.
+const (
+	setHome     = "vpn64.home_nets" // Heimnetze fuer die Geraete (Liste; leer = ermitteln)
+	setEndpoint = "vpn64.endpoint"  // Name bzw. Adresse der Node von aussen (ohne Port)
+	setULA      = "vpn64.ula"       // IPv6-Praefix (/48) fuer die VPN-Netze dieser Node, einmal erzeugt
+
+	syncEvery = time.Minute
+	stopWait  = 10 * time.Second
+)
+
+// ErrHomeNets: ungueltige Liste von Heimnetzen.
+var ErrHomeNets = errors.New("vpn64: home networks must be a list of networks in CIDR notation")
+
+// ErrPortBusy: der Port ist auf der Node schon belegt.
+var ErrPortBusy = errors.New("vpn64: port is already in use on this node")
+
+// ParseNets liest eine Liste von Netzen (Komma, Leerzeichen oder Zeilen).
+func ParseNets(s string) ([]netip.Prefix, error) {
+	var out []netip.Prefix
+	for _, f := range strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == ' ' || r == ';' || r == '\n' || r == '\r' || r == '\t' }) {
+		p, err := netip.ParsePrefix(f)
+		if err != nil || p.Bits() == 0 {
+			return nil, ErrHomeNets
+		}
+		out = append(out, p.Masked())
+	}
+	if len(out) > 16 {
+		return nil, ErrHomeNets
+	}
+	return compact(out), nil
+}
+
+// Nets liefert die Netze der Node; eingestellte Heimnetze gehen vor ermittelten.
+func (m *Module) Nets(ctx context.Context) HostNets {
+	hn := m.hostNets()
+	if own, err := ParseNets(m.core.SettingOr(ctx, setHome, "")); err == nil && len(own) > 0 {
+		hn.Home, hn.Detected = own, false
+	}
+	return hn
+}
+
+// SetHomeNets speichert die Heimnetze (leer = wieder ermitteln) und gleicht ab.
+func (m *Module) SetHomeNets(ctx context.Context, list string) error {
+	nets, err := ParseNets(list)
+	if err != nil {
+		return err
+	}
+	if len(nets) == 0 {
+		if err := m.core.DeleteSetting(ctx, setHome); err != nil {
+			return err
+		}
+	} else if err := m.core.SetSetting(ctx, setHome, joinPrefixes(nets)); err != nil {
+		return err
+	}
+	m.Sync(ctx)
+	return nil
+}
+
+// Endpoint: Name bzw. Adresse, unter der Geraete die Node erreichen (ohne Port); leer = noch nicht eingestellt.
+func (m *Module) Endpoint(ctx context.Context) string { return m.core.SettingOr(ctx, setEndpoint, "") }
+
+// SetEndpoint speichert den Namen der Node fuer die Geraete.
+func (m *Module) SetEndpoint(ctx context.Context, host string) error {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return m.core.DeleteSetting(ctx, setEndpoint)
+	}
+	if !ValidEndpoint(host) {
+		return ErrEndpoint
+	}
+	return m.core.SetSetting(ctx, setEndpoint, host)
+}
+
+// ula liefert das IPv6-Praefix der VPN-Netze dieser Node und erzeugt es beim ersten Mal.
+func (m *Module) ula(ctx context.Context) (netip.Prefix, error) {
+	if p, err := netip.ParsePrefix(m.core.SettingOr(ctx, setULA, "")); err == nil && p.Bits() == 48 {
+		return p, nil
+	}
+	p, err := NewULA()
+	if err != nil {
+		return p, err
+	}
+	return p, m.core.SetSetting(ctx, setULA, p.String())
+}
+
+// known: alle Netze, mit denen sich ein VPN-Netz nicht ueberschneiden darf - die der Node und die der anderen Server.
+func (m *Module) known(ctx context.Context, except string) ([]NetUse, []Server, error) {
+	servers, err := m.st.Servers(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	out := append([]NetUse{}, m.Nets(ctx).Local...)
+	for _, s := range servers {
+		if s.UID == except {
+			continue
+		}
+		out = append(out, NetUse{s.Net4, "server:" + s.Name}, NetUse{s.Net6, "server:" + s.Name})
+	}
+	return out, servers, nil
+}
+
+// Suggest schlaegt Werte fuer einen neuen VPN-Server vor: naechstes freies Netz (ab 10.8.0.0/24), naechster Port.
+func (m *Module) Suggest(ctx context.Context) (Server, error) {
+	known, servers, err := m.known(ctx, "")
+	if err != nil {
+		return Server{}, err
+	}
+	ula, err := m.ula(ctx)
+	if err != nil {
+		return Server{}, err
+	}
+	taken := make([]netip.Prefix, 0, len(known))
+	for _, k := range known {
+		taken = append(taken, k.Prefix)
+	}
+	var portsUsed []int
+	for _, s := range servers {
+		portsUsed = append(portsUsed, s.Port)
+	}
+	s := Server{Port: SuggestPort(portsUsed), MTU: DefaultMTU, NAT: true, Local: true, Enabled: true, Access: AccessHome}
+	s.Net4, s.Net6, err = SuggestNets(ula, taken)
+	return s, err
+}
+
+// SaveServer prueft und speichert einen VPN-Server (UID leer = neu) und gleicht den Kernel ab.
+func (m *Module) SaveServer(ctx context.Context, s Server) (Server, error) {
+	m.write.Lock()
+	defer m.write.Unlock()
+	s.Net4, s.Net6 = s.Net4.Masked(), s.Net6.Masked()
+	if err := ValidateServer(s); err != nil {
+		return s, err
+	}
+	known, servers, err := m.known(ctx, s.UID)
+	if err != nil {
+		return s, err
+	}
+	if err := CheckOverlap(s, known); err != nil {
+		return s, err
+	}
+	oldPort := 0
+	for _, o := range servers {
+		if o.UID == s.UID {
+			oldPort = o.Port
+		}
+	}
+	if s.Port != oldPort { // neuer Port: frei von anderen Teilen der Node und von fremden Programmen
+		if m.ports != nil {
+			claim := ports.Claim{Owner: Name, Purpose: "VPN64", Proto: ports.UDP, Port: s.Port}
+			if err := m.ports.Check(ctx, Name, []ports.Claim{claim}); err != nil {
+				return s, fmt.Errorf("%w: %v", ErrPortBusy, err)
+			}
+		}
+		if err := m.probe(s.Port); err != nil {
+			return s, fmt.Errorf("%w: %v", ErrPortBusy, err)
+		}
+	}
+	out, err := m.st.SaveServer(ctx, s)
+	if err != nil {
+		return out, err
+	}
+	m.Sync(ctx)
+	return out, nil
+}
+
+// DeleteServer entfernt einen VPN-Server mit seinen Geraeten.
+func (m *Module) DeleteServer(ctx context.Context, uid string) error {
+	m.write.Lock()
+	defer m.write.Unlock()
+	if err := m.st.DeleteServer(ctx, uid); err != nil {
+		return err
+	}
+	m.Sync(ctx)
+	return nil
+}
+
+// RotateServerKey gibt dem Server ein neues Schluesselpaar.
+func (m *Module) RotateServerKey(ctx context.Context, uid string) (Server, error) {
+	m.write.Lock()
+	defer m.write.Unlock()
+	s, err := m.st.RotateServerKey(ctx, uid)
+	if err == nil {
+		m.Sync(ctx)
+	}
+	return s, err
+}
+
+// AddDevice legt ein Geraet an.
+func (m *Module) AddDevice(ctx context.Context, d Device) (Device, error) {
+	m.write.Lock()
+	defer m.write.Unlock()
+	out, err := m.st.AddDevice(ctx, d)
+	if err == nil {
+		m.Sync(ctx)
+	}
+	return out, err
+}
+
+// UpdateDevice aendert ein Geraet.
+func (m *Module) UpdateDevice(ctx context.Context, d Device) (Device, error) {
+	m.write.Lock()
+	defer m.write.Unlock()
+	out, err := m.st.UpdateDevice(ctx, d)
+	if err == nil {
+		m.Sync(ctx)
+	}
+	return out, err
+}
+
+// RotateDeviceKeys gibt dem Geraet neue Schluessel.
+func (m *Module) RotateDeviceKeys(ctx context.Context, uid string) (Device, error) {
+	m.write.Lock()
+	defer m.write.Unlock()
+	out, err := m.st.RotateDeviceKeys(ctx, uid)
+	if err == nil {
+		m.Sync(ctx)
+	}
+	return out, err
+}
+
+// DeleteDevice entfernt ein Geraet.
+func (m *Module) DeleteDevice(ctx context.Context, uid string) error {
+	m.write.Lock()
+	defer m.write.Unlock()
+	if err := m.st.DeleteDevice(ctx, uid); err != nil {
+		return err
+	}
+	m.Sync(ctx)
+	return nil
+}
+
+// autoDNS: DNS-Adressen fuer Geraete ohne eigene Angabe am Server. Laeuft DNS64, die Adressen der Node im VPN (dann
+// gilt der Filter auch unterwegs); sonst keine - das Geraet behaelt seinen DNS.
+func (m *Module) autoDNS(s Server) []netip.Addr {
+	if m.dnsRunning == nil || !m.dnsRunning() {
+		return nil
+	}
+	return []netip.Addr{s.Addr4().Addr(), s.Addr6().Addr()}
+}
+
+// DeviceConfig liefert die Konfiguration eines Geraets (fuer QR-Code, Text und Datei). Enthaelt Schluessel.
+func (m *Module) DeviceConfig(ctx context.Context, uid string) (string, Device, error) {
+	d, err := m.st.Device(ctx, uid)
+	if err != nil {
+		return "", d, err
+	}
+	s, err := m.st.Server(ctx, d.Server)
+	if err != nil {
+		return "", d, err
+	}
+	conf, err := RenderConfig(s, d, ConfigInput{Endpoint: m.Endpoint(ctx), Home: m.Nets(ctx).Home, DNS: m.autoDNS(s)})
+	return conf, d, err
+}
+
+// Sync bringt den Kernel auf den Stand der Datenbank. Fehler landen im Zustand (Status), nicht beim Aufrufer: eine
+// gespeicherte Aenderung bleibt gespeichert, auch wenn der Kernel sie gerade nicht umsetzen kann.
+func (m *Module) Sync(ctx context.Context) {
+	m.mu.Lock()
+	running := m.running
+	m.mu.Unlock()
+	if !running {
+		return
+	}
+	servers, err := m.st.Servers(ctx)
+	if err != nil {
+		m.log.Error("servers not readable", "err", err)
+		return
+	}
+	devices, err := m.st.Devices(ctx, "")
+	if err != nil {
+		m.log.Error("devices not readable", "err", err)
+		return
+	}
+	states := States(servers, devices, m.now())
+	res := m.eng.Apply(states, BuildRules(states, m.Nets(ctx)))
+	m.mu.Lock()
+	prev := m.last
+	m.last, m.lastAt = res, m.now()
+	m.mu.Unlock()
+	for _, st := range states {
+		e, was := res.Servers[st.Server.UID], prev.Servers[st.Server.UID]
+		switch {
+		case e != nil && (was == nil || was.Error() != e.Error()):
+			m.log.Error("vpn server not running", "name", st.Server.Name, "interface", st.Server.IfName(), "err", e)
+		case e == nil && was != nil:
+			m.log.Info("vpn server running again", "name", st.Server.Name, "interface", st.Server.IfName())
+		}
+	}
+	if res.Rules != nil && (prev.Rules == nil || prev.Rules.Error() != res.Rules.Error()) {
+		m.log.Error("rules not applied", "err", res.Rules)
+	}
+}
+
+func (m *Module) loop(ctx context.Context, done chan struct{}) {
+	defer close(done)
+	m.Sync(ctx)
+	t := time.NewTicker(syncEvery)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			m.Sync(ctx)
+		}
+	}
+}
+
+// DeviceStatus ist ein Geraet mit seinem Zustand im Kernel.
+type DeviceStatus struct {
+	Device    Device
+	Addr4     netip.Addr
+	Addr6     netip.Addr
+	Stat      PeerStat
+	Connected bool
+	Expired   bool
+}
+
+// ServerStatus ist ein VPN-Server mit Zustand und Geraeten.
+type ServerStatus struct {
+	Server    Server
+	IfName    string
+	Running   bool   // Schnittstelle steht
+	Error     string // warum nicht
+	Connected int    // verbundene Geraete
+	Devices   []DeviceStatus
+}
+
+// Status liefert alle VPN-Server mit ihren Geraeten und dem Zustand aus dem Kernel (ohne Schluessel).
+func (m *Module) Status(ctx context.Context) ([]ServerStatus, error) {
+	servers, err := m.st.Servers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	devices, err := m.st.Devices(ctx, "")
+	if err != nil {
+		return nil, err
+	}
+	stats, serr := m.eng.Stats()
+	m.mu.Lock()
+	last, running := m.last, m.running
+	m.mu.Unlock()
+	now := m.now()
+	out := make([]ServerStatus, 0, len(servers))
+	for _, s := range servers {
+		st := ServerStatus{Server: s, IfName: s.IfName()}
+		st.Server.PrivateKey = ""
+		if e, ok := last.Servers[s.UID]; ok && e != nil {
+			st.Error = e.Error()
+		} else if ok && running && s.Enabled {
+			st.Running = true
+		}
+		if st.Running && serr != nil {
+			st.Error = serr.Error()
+		}
+		peers := stats[s.IfName()]
+		for _, d := range devices {
+			if d.Server != s.UID {
+				continue
+			}
+			a4, a6 := s.DeviceAddrs(d)
+			ds := DeviceStatus{Device: d, Addr4: a4.Addr(), Addr6: a6.Addr(), Stat: peers[d.PublicKey], Expired: d.Expired(now)}
+			ds.Device.PrivateKey, ds.Device.PSK = "", ""
+			ds.Connected = st.Running && d.Active(now) && ds.Stat.Connected(now)
+			if ds.Connected {
+				st.Connected++
+			}
+			st.Devices = append(st.Devices, ds)
+		}
+		sort.SliceStable(st.Devices, func(i, j int) bool { return st.Devices[i].Device.Host < st.Devices[j].Device.Host })
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+// Claims meldet die UDP-Ports der VPN-Server an die Port-Uebersicht.
+func (m *Module) Claims(ctx context.Context) []ports.Claim {
+	servers, err := m.st.Servers(ctx)
+	if err != nil {
+		return nil
+	}
+	m.mu.Lock()
+	last, running := m.last, m.running
+	m.mu.Unlock()
+	var out []ports.Claim
+	for _, s := range servers {
+		c := ports.Claim{Owner: Name, Purpose: "VPN64 " + s.Name, Proto: ports.UDP, Port: s.Port}
+		if e, ok := last.Servers[s.UID]; ok && e != nil {
+			c.Error = e.Error()
+		} else {
+			c.Active = ok && running && s.Enabled
+		}
+		out = append(out, c)
+	}
+	return out
+}

@@ -22,5 +22,6 @@ func checkPrereq() Prereq {
 	status, _ := os.ReadFile("/proc/self/status")
 	_, err := os.Stat("/sys/module/wireguard")
 	return buildPrereq(hasCap(string(status), capNetAdmin), readTrim("/proc/sys/kernel/osrelease"), err == nil,
-		readTrim("/proc/sys/net/ipv4/ip_forward") == "1", readTrim("/proc/sys/net/ipv6/conf/all/forwarding") == "1", localnet.Bridge())
+		readTrim("/proc/sys/net/ipv4/ip_forward") == "1", readTrim("/proc/sys/net/ipv6/conf/all/forwarding") == "1", localnet.Bridge(),
+		readTrim("/proc/sys/net/ipv6/conf/all/disable_ipv6") == "1")
 }

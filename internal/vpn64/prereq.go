@@ -32,6 +32,7 @@ type Prereq struct {
 	Bridge    bool // Container im Docker-Bridge-Netz
 	Forward4  bool
 	Forward6  bool
+	IPv6Off   bool // IPv6 ist in diesem Netz-Namensraum abgeschaltet
 }
 
 // Ready: lokale VPN-Server koennen laufen (kein Check auf "fail").
@@ -71,8 +72,8 @@ func kernelAtLeast(release string, major, minor int) bool {
 }
 
 // buildPrereq setzt die Liste aus den gelesenen Werten zusammen (rein, damit testbar).
-func buildPrereq(netAdmin bool, kernel string, wgLoaded bool, fwd4, fwd6, bridge bool) Prereq {
-	p := Prereq{Supported: true, NetAdmin: netAdmin, Bridge: bridge, Forward4: fwd4, Forward6: fwd6}
+func buildPrereq(netAdmin bool, kernel string, wgLoaded bool, fwd4, fwd6, bridge, ipv6Off bool) Prereq {
+	p := Prereq{Supported: true, NetAdmin: netAdmin, Bridge: bridge, Forward4: fwd4, Forward6: fwd6 && !ipv6Off, IPv6Off: ipv6Off}
 	add := func(key, state, value string) {
 		p.Checks = append(p.Checks, Check{Key: key, State: state, Value: value})
 	}
@@ -94,9 +95,12 @@ func buildPrereq(netAdmin bool, kernel string, wgLoaded bool, fwd4, fwd6, bridge
 	} else {
 		add("forward4", CheckFail, "")
 	}
-	if fwd6 {
+	switch {
+	case ipv6Off:
+		add("ipv6_off", CheckWarn, "") // IPv6 im Netz-Namensraum aus: VPN-Server laufen nur mit IPv4
+	case fwd6:
 		add("forward6", CheckOK, "")
-	} else {
+	default:
 		add("forward6", CheckWarn, "") // ohne IPv6-Weiterleitung nur IPv4 ins Heimnetz und Internet
 	}
 	if bridge {

@@ -42,23 +42,26 @@ func TestBuildPrereq(t *testing.T) {
 		return ""
 	}
 	// Host-Netz mit allem: bereit
-	p := buildPrereq(true, "6.1.0-53-amd64", false, true, true, false)
+	p := buildPrereq(true, "6.1.0-53-amd64", false, true, true, false, false)
 	if !p.Ready() || state(p, "net_admin") != CheckOK || state(p, "kernel_autoload") != CheckOK || state(p, "hostnet") != CheckInfo || state(p, "bridge") != "" {
 		t.Fatalf("bereit: %+v", p)
 	}
 	// ohne NET_ADMIN: nicht bereit
-	if p := buildPrereq(false, "6.1.0", true, true, true, false); p.Ready() || state(p, "net_admin") != CheckFail || state(p, "kernel") != CheckOK {
+	if p := buildPrereq(false, "6.1.0", true, true, true, false, false); p.Ready() || state(p, "net_admin") != CheckFail || state(p, "kernel") != CheckOK {
 		t.Fatalf("ohne NET_ADMIN: %+v", p)
 	}
 	// ohne IPv4-Weiterleitung: nicht bereit; ohne IPv6-Weiterleitung: nur ein Hinweis
-	if p := buildPrereq(true, "6.1.0", true, false, true, true); p.Ready() || state(p, "forward4") != CheckFail || state(p, "bridge") != CheckInfo {
+	if p := buildPrereq(true, "6.1.0", true, false, true, true, false); p.Ready() || state(p, "forward4") != CheckFail || state(p, "bridge") != CheckInfo {
 		t.Fatalf("ohne IPv4-Weiterleitung: %+v", p)
 	}
-	if p := buildPrereq(true, "6.1.0", true, true, false, true); !p.Ready() || state(p, "forward6") != CheckWarn {
+	if p := buildPrereq(true, "6.1.0", true, true, false, true, false); !p.Ready() || state(p, "forward6") != CheckWarn {
 		t.Fatalf("ohne IPv6-Weiterleitung: %+v", p)
 	}
 	// alter Kernel ohne geladenes Modul: Hinweis, kein Abbruch (manche Distributionen bringen WireGuard mit)
-	if p := buildPrereq(true, "4.19.0", false, true, true, false); !p.Ready() || state(p, "kernel_old") != CheckWarn {
+	if p := buildPrereq(true, "6.1.0", true, true, true, true, true); !p.Ready() || state(p, "ipv6_off") != CheckWarn || state(p, "forward6") != "" || p.Forward6 {
+		t.Errorf("abgeschaltetes IPv6 muss ein Hinweis sein und die IPv6-Weiterleitung ersetzen: %+v", p.Checks)
+	}
+	if p := buildPrereq(true, "4.19.0", false, true, true, false, false); !p.Ready() || state(p, "kernel_old") != CheckWarn {
 		t.Fatalf("alter Kernel: %+v", p)
 	}
 	// nicht Linux
@@ -72,7 +75,7 @@ func TestOverviewPage(t *testing.T) {
 	st, core := testStore(t)
 	m := New(core, slog.New(slog.NewTextHandler(io.Discard, nil)), nil)
 	m.st = st
-	m.prereq = func() Prereq { return buildPrereq(true, "6.1.0", true, true, false, false) }
+	m.prereq = func() Prereq { return buildPrereq(true, "6.1.0", true, true, false, false, false) }
 	ctx := context.Background()
 	srv, err := st.SaveServer(ctx, newServer("Familie", 51820, "10.8.0.0/24", "fd64:a1b2:c3d4::/64"))
 	if err != nil {

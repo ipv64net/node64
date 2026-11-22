@@ -59,7 +59,7 @@ func b2i(b bool) int {
 	return 0
 }
 
-func unix(t time.Time) int64 {
+func toUnix(t time.Time) int64 {
 	if t.IsZero() {
 		return 0
 	}
@@ -171,7 +171,7 @@ func (s *Store) SaveServer(ctx context.Context, x Server) (Server, error) {
 		x.UID, x.Iface, x.PrivateKey, x.PublicKey, x.Created, x.Updated = newUID(), NextIface(ifaces), priv, pub, now, now
 		_, err = s.core.Writer().ExecContext(ctx, `INSERT INTO vpn64_servers (`+serverCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 			x.UID, x.Name, x.Iface, x.Port, x.Net4.String(), x.Net6.String(), x.MTU, b2i(x.NAT), b2i(x.Local), b2i(x.Enabled), x.Endpoint, x.DNS, x.Access,
-			s.seal(x.PrivateKey), x.PublicKey, unix(x.Created), unix(x.Updated))
+			s.seal(x.PrivateKey), x.PublicKey, toUnix(x.Created), toUnix(x.Updated))
 		return x, err
 	}
 	if old == nil {
@@ -189,7 +189,7 @@ func (s *Store) SaveServer(ctx context.Context, x Server) (Server, error) {
 	x.Iface, x.PrivateKey, x.PublicKey, x.Created, x.Updated = old.Iface, old.PrivateKey, old.PublicKey, old.Created, now
 	_, err = s.core.Writer().ExecContext(ctx, `UPDATE vpn64_servers SET name = ?, port = ?, net4 = ?, net6 = ?, mtu = ?, nat = ?, local = ?, enabled = ?, endpoint = ?,
 		dns = ?, access = ?, updated = ? WHERE uid = ?`,
-		x.Name, x.Port, x.Net4.String(), x.Net6.String(), x.MTU, b2i(x.NAT), b2i(x.Local), b2i(x.Enabled), x.Endpoint, x.DNS, x.Access, unix(x.Updated), x.UID)
+		x.Name, x.Port, x.Net4.String(), x.Net6.String(), x.MTU, b2i(x.NAT), b2i(x.Local), b2i(x.Enabled), x.Endpoint, x.DNS, x.Access, toUnix(x.Updated), x.UID)
 	return x, err
 }
 
@@ -206,7 +206,7 @@ func (s *Store) RotateServerKey(ctx context.Context, uid string) (Server, error)
 		return x, err
 	}
 	x.Updated = s.now().UTC().Truncate(time.Second)
-	_, err = s.core.Writer().ExecContext(ctx, `UPDATE vpn64_servers SET private_key = ?, public_key = ?, updated = ? WHERE uid = ?`, s.seal(x.PrivateKey), x.PublicKey, unix(x.Updated), uid)
+	_, err = s.core.Writer().ExecContext(ctx, `UPDATE vpn64_servers SET private_key = ?, public_key = ?, updated = ? WHERE uid = ?`, s.seal(x.PrivateKey), x.PublicKey, toUnix(x.Updated), uid)
 	return x, err
 }
 
@@ -324,7 +324,7 @@ func (s *Store) AddDevice(ctx context.Context, d Device) (Device, error) {
 		return d, err
 	}
 	_, err = s.core.Writer().ExecContext(ctx, `INSERT INTO vpn64_devices (`+deviceCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
-		d.UID, d.Server, d.Name, d.Host, d.Access, s.seal(d.PrivateKey), d.PublicKey, s.seal(d.PSK), b2i(d.Enabled), unix(d.Expires), unix(d.Created), unix(d.Updated))
+		d.UID, d.Server, d.Name, d.Host, d.Access, s.seal(d.PrivateKey), d.PublicKey, s.seal(d.PSK), b2i(d.Enabled), toUnix(d.Expires), toUnix(d.Created), toUnix(d.Updated))
 	return d, err
 }
 
@@ -357,7 +357,7 @@ func (s *Store) UpdateDevice(ctx context.Context, d Device) (Device, error) {
 		return old, err
 	}
 	_, err = s.core.Writer().ExecContext(ctx, `UPDATE vpn64_devices SET name = ?, access = ?, enabled = ?, expires = ?, updated = ? WHERE uid = ?`,
-		old.Name, old.Access, b2i(old.Enabled), unix(old.Expires), unix(old.Updated), old.UID)
+		old.Name, old.Access, b2i(old.Enabled), toUnix(old.Expires), toUnix(old.Updated), old.UID)
 	return old, err
 }
 
@@ -378,7 +378,7 @@ func (s *Store) RotateDeviceKeys(ctx context.Context, uid string) (Device, error
 	}
 	d.Updated = s.now().UTC().Truncate(time.Second)
 	_, err = s.core.Writer().ExecContext(ctx, `UPDATE vpn64_devices SET private_key = ?, public_key = ?, psk = ?, updated = ? WHERE uid = ?`,
-		s.seal(d.PrivateKey), d.PublicKey, s.seal(d.PSK), unix(d.Updated), uid)
+		s.seal(d.PrivateKey), d.PublicKey, s.seal(d.PSK), toUnix(d.Updated), uid)
 	return d, err
 }
 

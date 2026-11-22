@@ -1,0 +1,610 @@
+//go:build linux
+
+package vpn64
+
+import (
+	"crypto/sha256"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/netip"
+	"sort"
+	"strings"
+	"sync"
+	"syscall"
+
+	"github.com/google/nftables"
+	"github.com/google/nftables/binaryutil"
+	"github.com/google/nftables/expr"
+	"github.com/vishvananda/netlink"
+	"golang.org/x/sys/unix"
+	"golang.zx2c4.com/wireguard/wgctrl"
+	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
+)
+
+// Namen im Kernel.
+const (
+	nftTable = "node64_vpn64" // Tabelle der Familie inet
+	ruleTag  = "node64-vpn64" // Kennzeichen eigener Regeln in fremden Ketten (DOCKER-USER)
+	dockerCh = "DOCKER-USER"  // Kette von Docker fuer eigene Regeln der Nutzer
+	linkType = "wireguard"
+)
+
+// kernelEngine: WireGuard im Kernel ueber Netlink (Schnittstellen, Adressen), wgctrl (Schluessel, Peers) und nftables
+// (Regeln). Braucht NET_ADMIN; ohne Shell, ohne wg, ip und iptables.
+type kernelEngine struct {
+	log *slog.Logger
+
+	mu       sync.Mutex
+	ruleHash [32]byte // zuletzt gesetzte Regeln (nur bei Aenderung neu setzen, damit Zaehler stehen bleiben)
+}
+
+func newEngine(log *slog.Logger) Engine { return &kernelEngine{log: log} }
+
+// mapErr uebersetzt die beiden Fehler, zu denen die Oberflaeche eine Abhilfe kennt.
+func mapErr(err error) error {
+	switch {
+	case errors.Is(err, syscall.EPERM), errors.Is(err, syscall.EACCES):
+		return fmt.Errorf("%w (%v)", ErrNoPermission, err)
+	case errors.Is(err, syscall.EOPNOTSUPP), errors.Is(err, syscall.ENOTSUP), errors.Is(err, syscall.EPROTONOSUPPORT):
+		return fmt.Errorf("%w (%v)", ErrNoWireGuard, err)
+	}
+	return err
+}
+
+func (e *kernelEngine) Apply(states []ServerState, rules []Rule) ApplyResult {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	res := ApplyResult{Servers: map[string]error{}}
+	want := map[string]bool{}
+	var up []string
+	wc, werr := wgctrl.New()
+	if werr == nil {
+		defer wc.Close()
+	}
+	for _, st := range states {
+		name := st.Server.IfName()
+		want[name] = true
+		if werr != nil {
+			res.Servers[st.Server.UID] = mapErr(werr)
+			continue
+		}
+		err := e.applyServer(wc, st)
+		res.Servers[st.Server.UID] = err
+		if err == nil {
+			up = append(up, name)
+		}
+	}
+	// Schnittstellen von VPN64, die es nicht mehr geben soll (Server geloescht oder gestoppt)
+	if links, err := netlink.LinkList(); err == nil {
+		for _, l := range links {
+			if n := l.Attrs().Name; IsOurIface(n) && !want[n] {
+				if err := netlink.LinkDel(l); err != nil {
+					e.log.Warn("stale interface not removed", "name", n, "err", err)
+				} else {
+					e.log.Info("interface removed", "name", n)
+				}
+			}
+		}
+	}
+	res.Rules = e.applyRules(rules)
+	res.Docker = e.applyDocker(up)
+	return res
+}
+
+func (e *kernelEngine) applyServer(wc *wgctrl.Client, st ServerState) error {
+	s, name := st.Server, st.Server.IfName()
+	link, err := netlink.LinkByName(name)
+	if err != nil {
+		var nf netlink.LinkNotFoundError
+		if !errors.As(err, &nf) {
+			return mapErr(err)
+		}
+		la := netlink.NewLinkAttrs()
+		la.Name, la.MTU = name, s.MTU
+		if err := netlink.LinkAdd(&netlink.Wireguard{LinkAttrs: la}); err != nil {
+			return mapErr(err)
+		}
+		if link, err = netlink.LinkByName(name); err != nil {
+			return err
+		}
+		e.log.Info("interface created", "name", name)
+	} else if link.Type() != linkType {
+		return fmt.Errorf("interface %s exists and is not wireguard", name)
+	}
+	if link.Attrs().MTU != s.MTU {
+		if err := netlink.LinkSetMTU(link, s.MTU); err != nil {
+			return mapErr(err)
+		}
+	}
+	if err := e.applyDevice(wc, st); err != nil {
+		return mapErr(err)
+	}
+	if err := e.applyAddrs(link, s); err != nil {
+		return mapErr(err)
+	}
+	if link.Attrs().Flags&net.FlagUp == 0 {
+		if err := netlink.LinkSetUp(link); err != nil {
+			return mapErr(err)
+		}
+	}
+	return nil
+}
+
+// applyDevice gleicht Schluessel, Port und Geraete an. Unveraenderte Geraete bleiben unberuehrt, damit ihre Verbindung
+// nicht abreisst.
+func (e *kernelEngine) applyDevice(wc *wgctrl.Client, st ServerState) error {
+	s, name := st.Server, st.Server.IfName()
+	dev, err := wc.Device(name)
+	if err != nil {
+		return err
+	}
+	key, err := wgtypes.ParseKey(s.PrivateKey)
+	if err != nil {
+		return ErrKey
+	}
+	var cfg wgtypes.Config
+	changed := false
+	if dev.PrivateKey != key {
+		cfg.PrivateKey, changed = &key, true
+	}
+	if dev.ListenPort != s.Port {
+		port := s.Port
+		cfg.ListenPort, changed = &port, true
+	}
+	have := map[wgtypes.Key]wgtypes.Peer{}
+	for _, p := range dev.Peers {
+		have[p.PublicKey] = p
+	}
+	wantKeys := map[wgtypes.Key]bool{}
+	for _, d := range st.Devices {
+		pub, err1 := wgtypes.ParseKey(d.PublicKey)
+		psk, err2 := wgtypes.ParseKey(d.PSK)
+		if err1 != nil || err2 != nil {
+			return ErrKey
+		}
+		wantKeys[pub] = true
+		allowed := ipNets(ServerAllowed(s, d))
+		if cur, ok := have[pub]; ok && cur.PresharedKey == psk && sameNets(cur.AllowedIPs, allowed) {
+			continue
+		}
+		cfg.Peers = append(cfg.Peers, wgtypes.PeerConfig{PublicKey: pub, PresharedKey: &psk, ReplaceAllowedIPs: true, AllowedIPs: allowed})
+		changed = true
+	}
+	for k := range have {
+		if !wantKeys[k] {
+			cfg.Peers = append(cfg.Peers, wgtypes.PeerConfig{PublicKey: k, Remove: true})
+			changed = true
+		}
+	}
+	if !changed {
+		return nil
+	}
+	return wc.ConfigureDevice(name, cfg)
+}
+
+// applyAddrs setzt die Adressen der Node im VPN-Netz und entfernt andere (link-local bleibt). Ist IPv6 in diesem
+// Netz-Namensraum abgeschaltet, laeuft der Server nur mit IPv4 weiter.
+func (e *kernelEngine) applyAddrs(link netlink.Link, s Server) error {
+	want := map[string]netip.Prefix{}
+	for _, p := range []netip.Prefix{s.Addr4(), s.Addr6()} {
+		if p.IsValid() {
+			want[p.String()] = p
+		}
+	}
+	addrs, err := netlink.AddrList(link, netlink.FAMILY_ALL)
+	if err != nil {
+		return err
+	}
+	for _, a := range addrs {
+		p, ok := prefixOf(a.IPNet)
+		if !ok || p.Addr().IsLinkLocalUnicast() {
+			continue
+		}
+		if _, keep := want[p.String()]; keep {
+			delete(want, p.String())
+			continue
+		}
+		if err := netlink.AddrDel(link, &a); err != nil {
+			return err
+		}
+	}
+	for _, p := range want {
+		err := netlink.AddrAdd(link, &netlink.Addr{IPNet: ipNet(p)})
+		if err != nil && p.Addr().Is6() && (errors.Is(err, syscall.EACCES) || errors.Is(err, syscall.EPERM)) {
+			e.log.Warn("ipv6 is disabled in this network namespace, vpn server runs with ipv4 only", "name", link.Attrs().Name)
+			continue
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func ipNet(p netip.Prefix) *net.IPNet {
+	return &net.IPNet{IP: p.Addr().AsSlice(), Mask: net.CIDRMask(p.Bits(), p.Addr().BitLen())}
+}
+
+func ipNets(ps []netip.Prefix) []net.IPNet {
+	out := make([]net.IPNet, len(ps))
+	for i, p := range ps {
+		out[i] = *ipNet(p)
+	}
+	return out
+}
+
+func prefixOf(n *net.IPNet) (netip.Prefix, bool) {
+	if n == nil {
+		return netip.Prefix{}, false
+	}
+	a, ok := netip.AddrFromSlice(n.IP)
+	if !ok {
+		return netip.Prefix{}, false
+	}
+	ones, _ := n.Mask.Size()
+	return netip.PrefixFrom(a.Unmap(), ones), true
+}
+
+func sameNets(a, b []net.IPNet) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	key := func(l []net.IPNet) string {
+		s := make([]string, len(l))
+		for i := range l {
+			s[i] = l[i].String()
+		}
+		sort.Strings(s)
+		return strings.Join(s, ",")
+	}
+	return key(a) == key(b)
+}
+
+// ---------------------------------------------------------------- Regeln (nftables)
+
+func ifname(n string) []byte {
+	b := make([]byte, 16)
+	copy(b, n)
+	return b
+}
+
+// ruleExprs uebersetzt eine Regel in Ausdruecke von nftables (Tabelle der Familie inet).
+func ruleExprs(r Rule) ([]expr.Any, error) {
+	var ex []expr.Any
+	if r.Established {
+		ex = append(ex,
+			&expr.Ct{Register: 1, Key: expr.CtKeySTATE},
+			&expr.Bitwise{SourceRegister: 1, DestRegister: 1, Len: 4, Mask: binaryutil.NativeEndian.PutUint32(expr.CtStateBitESTABLISHED | expr.CtStateBitRELATED), Xor: []byte{0, 0, 0, 0}},
+			&expr.Cmp{Op: expr.CmpOpNeq, Register: 1, Data: []byte{0, 0, 0, 0}})
+	}
+	if r.In != "" {
+		ex = append(ex, &expr.Meta{Key: expr.MetaKeyIIFNAME, Register: 1}, &expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: ifname(r.In)})
+	}
+	if r.Out != "" {
+		op := expr.CmpOpEq
+		if r.OutNot {
+			op = expr.CmpOpNeq
+		}
+		ex = append(ex, &expr.Meta{Key: expr.MetaKeyOIFNAME, Register: 1}, &expr.Cmp{Op: op, Register: 1, Data: ifname(r.Out)})
+	}
+	if r.Src.IsValid() || r.Dst.IsValid() {
+		v4 := r.Src.IsValid() && r.Src.Addr().Is4() || !r.Src.IsValid() && r.Dst.Addr().Is4()
+		if r.Src.IsValid() && r.Dst.IsValid() && r.Src.Addr().Is4() != r.Dst.Addr().Is4() {
+			return nil, fmt.Errorf("vpn64: rule mixes ipv4 and ipv6: %s -> %s", r.Src, r.Dst)
+		}
+		proto, srcOff, dstOff, l := byte(unix.NFPROTO_IPV6), uint32(8), uint32(24), uint32(16)
+		if v4 {
+			proto, srcOff, dstOff, l = unix.NFPROTO_IPV4, 12, 16, 4
+		}
+		ex = append(ex, &expr.Meta{Key: expr.MetaKeyNFPROTO, Register: 1}, &expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: []byte{proto}})
+		for _, m := range []struct {
+			p   netip.Prefix
+			off uint32
+		}{{r.Src, srcOff}, {r.Dst, dstOff}} {
+			if !m.p.IsValid() {
+				continue
+			}
+			ex = append(ex,
+				&expr.Payload{DestRegister: 1, Base: expr.PayloadBaseNetworkHeader, Offset: m.off, Len: l},
+				&expr.Bitwise{SourceRegister: 1, DestRegister: 1, Len: l, Mask: net.CIDRMask(m.p.Bits(), int(l)*8), Xor: make([]byte, l)},
+				&expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: m.p.Masked().Addr().AsSlice()})
+		}
+	}
+	if r.Proto != "" {
+		p := byte(unix.IPPROTO_UDP)
+		if r.Proto == "tcp" {
+			p = unix.IPPROTO_TCP
+		}
+		ex = append(ex, &expr.Meta{Key: expr.MetaKeyL4PROTO, Register: 1}, &expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: []byte{p}})
+		if r.DPort > 0 {
+			port := make([]byte, 2)
+			binary.BigEndian.PutUint16(port, uint16(r.DPort))
+			ex = append(ex, &expr.Payload{DestRegister: 1, Base: expr.PayloadBaseTransportHeader, Offset: 2, Len: 2}, &expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: port})
+		}
+	}
+	ex = append(ex, &expr.Counter{})
+	switch r.Verdict {
+	case VerdictAccept:
+		ex = append(ex, &expr.Verdict{Kind: expr.VerdictAccept})
+	case VerdictDrop:
+		ex = append(ex, &expr.Verdict{Kind: expr.VerdictDrop})
+	case VerdictMasquerade:
+		ex = append(ex, &expr.Masq{})
+	default:
+		return nil, fmt.Errorf("vpn64: unknown verdict %q", r.Verdict)
+	}
+	return ex, nil
+}
+
+func hashRules(rules []Rule) [32]byte {
+	h := sha256.New()
+	for _, r := range rules {
+		fmt.Fprintf(h, "%s|%s|%s|%v|%s|%s|%s|%d|%v|%s\n", r.Chain, r.In, r.Out, r.OutNot, r.Src, r.Dst, r.Proto, r.DPort, r.Established, r.Verdict)
+	}
+	var out [32]byte
+	copy(out[:], h.Sum(nil))
+	return out
+}
+
+// applyRules ersetzt die Regeln der eigenen Tabelle in einer Transaktion (kein Augenblick ohne Regeln). Unveraendert
+// und noch vorhanden: nichts tun.
+func (e *kernelEngine) applyRules(rules []Rule) error {
+	c, err := nftables.New()
+	if err != nil {
+		return mapErr(err)
+	}
+	h := hashRules(rules)
+	if h == e.ruleHash && tableExists(c) {
+		return nil
+	}
+	t := c.AddTable(&nftables.Table{Family: nftables.TableFamilyINet, Name: nftTable})
+	c.FlushTable(t)
+	accept := nftables.ChainPolicyAccept
+	chains := map[string]*nftables.Chain{
+		ChainForward:     c.AddChain(&nftables.Chain{Name: ChainForward, Table: t, Type: nftables.ChainTypeFilter, Hooknum: nftables.ChainHookForward, Priority: nftables.ChainPriorityFilter, Policy: &accept}),
+		ChainInput:       c.AddChain(&nftables.Chain{Name: ChainInput, Table: t, Type: nftables.ChainTypeFilter, Hooknum: nftables.ChainHookInput, Priority: nftables.ChainPriorityFilter, Policy: &accept}),
+		ChainPostrouting: c.AddChain(&nftables.Chain{Name: ChainPostrouting, Table: t, Type: nftables.ChainTypeNAT, Hooknum: nftables.ChainHookPostrouting, Priority: nftables.ChainPriorityNATSource, Policy: &accept}),
+	}
+	for _, r := range rules {
+		ch, ok := chains[r.Chain]
+		if !ok {
+			return fmt.Errorf("vpn64: unknown chain %q", r.Chain)
+		}
+		ex, err := ruleExprs(r)
+		if err != nil {
+			return err
+		}
+		c.AddRule(&nftables.Rule{Table: t, Chain: ch, Exprs: ex})
+	}
+	if err := c.Flush(); err != nil {
+		e.ruleHash = [32]byte{}
+		return mapErr(err)
+	}
+	e.ruleHash = h
+	return nil
+}
+
+func tableExists(c *nftables.Conn) bool {
+	tables, err := c.ListTablesOfFamily(nftables.TableFamilyINet)
+	if err != nil {
+		return false
+	}
+	for _, t := range tables {
+		if t.Name == nftTable {
+			return true
+		}
+	}
+	return false
+}
+
+// ---------------------------------------------------------------- Docker
+
+// applyDocker: Docker setzt die Weiterleitung des Hosts auf "verwerfen" (FORWARD DROP). Eine eigene Tabelle hebt das
+// nicht auf, deshalb traegt VPN64 im Host-Netz eine Freigabe fuer seine Schnittstellen in Dockers Kette DOCKER-USER
+// ein (IPv4 und IPv6, soweit vorhanden). Gibt es die Kette nicht (Bridge-Netz, kein Docker): nichts zu tun.
+func (e *kernelEngine) applyDocker(ifaces []string) string {
+	c, err := nftables.New()
+	if err != nil {
+		return err.Error()
+	}
+	chains, err := c.ListChains()
+	if err != nil {
+		return err.Error()
+	}
+	want := map[string]bool{}
+	for _, n := range ifaces {
+		want["i:"+n], want["o:"+n] = true, true
+	}
+	found, changed := false, false
+	for _, ch := range chains {
+		if ch.Name != dockerCh || ch.Table == nil || ch.Table.Name != "filter" || (ch.Table.Family != nftables.TableFamilyIPv4 && ch.Table.Family != nftables.TableFamilyIPv6) {
+			continue
+		}
+		found = true
+		rules, err := c.GetRules(ch.Table, ch)
+		if err != nil {
+			return err.Error()
+		}
+		have := map[string]*nftables.Rule{}
+		for _, r := range rules {
+			if string(r.UserData) == ruleTag {
+				have[dockerKey(r)] = r
+			}
+		}
+		for k, r := range have {
+			if !want[k] {
+				if err := c.DelRule(r); err != nil {
+					return err.Error()
+				}
+				changed = true
+			}
+		}
+		for k := range want {
+			if _, ok := have[k]; ok {
+				continue
+			}
+			key := expr.MetaKeyIIFNAME
+			if strings.HasPrefix(k, "o:") {
+				key = expr.MetaKeyOIFNAME
+			}
+			c.InsertRule(&nftables.Rule{Table: ch.Table, Chain: ch, UserData: []byte(ruleTag), Exprs: []expr.Any{
+				&expr.Meta{Key: key, Register: 1}, &expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: ifname(k[2:])}, &expr.Counter{}, &expr.Verdict{Kind: expr.VerdictAccept}}})
+			changed = true
+		}
+	}
+	if !found {
+		return ""
+	}
+	if changed {
+		if err := c.Flush(); err != nil {
+			return err.Error()
+		}
+	}
+	return "set"
+}
+
+// dockerKey liest aus einer eigenen Regel in DOCKER-USER Richtung und Schnittstelle ("i:n64vpn0").
+func dockerKey(r *nftables.Rule) string {
+	dir := ""
+	for _, x := range r.Exprs {
+		switch v := x.(type) {
+		case *expr.Meta:
+			if v.Key == expr.MetaKeyIIFNAME {
+				dir = "i:"
+			} else if v.Key == expr.MetaKeyOIFNAME {
+				dir = "o:"
+			}
+		case *expr.Cmp:
+			if dir != "" {
+				return dir + strings.TrimRight(string(v.Data), "\x00")
+			}
+		}
+	}
+	return ""
+}
+
+// ---------------------------------------------------------------- Zustand und Aufraeumen
+
+func (e *kernelEngine) Stats() (map[string]map[string]PeerStat, error) {
+	wc, err := wgctrl.New()
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	defer wc.Close()
+	devs, err := wc.Devices()
+	if err != nil {
+		return nil, mapErr(err)
+	}
+	out := map[string]map[string]PeerStat{}
+	for _, d := range devs {
+		if !IsOurIface(d.Name) {
+			continue
+		}
+		m := map[string]PeerStat{}
+		for _, p := range d.Peers {
+			st := PeerStat{LastHandshake: p.LastHandshakeTime, Rx: p.ReceiveBytes, Tx: p.TransmitBytes}
+			if p.Endpoint != nil {
+				st.Endpoint = p.Endpoint.String()
+			}
+			m[p.PublicKey.String()] = st
+		}
+		out[d.Name] = m
+	}
+	return out, nil
+}
+
+func (e *kernelEngine) Remove() error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	var first error
+	keep := func(err error) {
+		if err != nil && first == nil {
+			first = err
+		}
+	}
+	if links, err := netlink.LinkList(); err == nil {
+		for _, l := range links {
+			if IsOurIface(l.Attrs().Name) {
+				keep(netlink.LinkDel(l))
+			}
+		}
+	} else {
+		keep(err)
+	}
+	if c, err := nftables.New(); err == nil {
+		if tableExists(c) {
+			c.DelTable(&nftables.Table{Family: nftables.TableFamilyINet, Name: nftTable})
+			keep(c.Flush())
+		}
+	} else {
+		keep(err)
+	}
+	e.ruleHash = [32]byte{}
+	if r := e.applyDocker(nil); r != "" && r != "set" {
+		keep(errors.New(r))
+	}
+	return first
+}
+
+// ---------------------------------------------------------------- Netze der Node
+
+// detectHostNets liest die Netze an den Schnittstellen der Node. Heimnetz ist, was an der Schnittstelle mit der
+// Standardroute liegt: das IPv4-Netz und feste IPv6-Netze (ULA); oeffentliche IPv6-Netze stehen getrennt, weil sie
+// wechseln koennen. Im Bridge-Netz ist das nur das Netz von Docker - dort muss das Heimnetz eingestellt werden.
+func detectHostNets() HostNets {
+	hn := HostNets{Detected: true}
+	def := -1
+	if routes, err := netlink.RouteList(nil, netlink.FAMILY_V4); err == nil {
+		for _, r := range routes {
+			isDefault := r.Dst == nil
+			if !isDefault {
+				ones, _ := r.Dst.Mask.Size()
+				isDefault = r.Dst.IP.IsUnspecified() && ones == 0
+			}
+			if !isDefault {
+				continue
+			}
+			def = r.LinkIndex
+			if a, ok := netip.AddrFromSlice(r.Gw); ok {
+				hn.Gateway = a.Unmap()
+			}
+			break
+		}
+	}
+	links, err := netlink.LinkList()
+	if err != nil {
+		return hn
+	}
+	for _, l := range links {
+		name := l.Attrs().Name
+		if name == "lo" || IsOurIface(name) {
+			continue
+		}
+		addrs, err := netlink.AddrList(l, netlink.FAMILY_ALL)
+		if err != nil {
+			continue
+		}
+		for _, a := range addrs {
+			p, ok := prefixOf(a.IPNet)
+			if !ok || p.Addr().IsLinkLocalUnicast() || p.Addr().IsLoopback() {
+				continue
+			}
+			p = p.Masked()
+			hn.Local = append(hn.Local, NetUse{Prefix: p, What: "iface:" + name})
+			if l.Attrs().Index != def {
+				continue
+			}
+			switch {
+			case p.Addr().Is4(), p.Addr().IsPrivate():
+				hn.Home = append(hn.Home, p)
+			default:
+				hn.Global6 = append(hn.Global6, p)
+			}
+		}
+	}
+	hn.Home, hn.Global6 = compact(hn.Home), compact(hn.Global6)
+	return hn
+}

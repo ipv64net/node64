@@ -1,0 +1,530 @@
+package vpn64
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/netip"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/ipv64net/node64/internal/module"
+)
+
+// Lokale JSON-API des Moduls. Ist das Modul aus: 404. Rolle "Nur lesen": aendernde Anfragen beantwortet der Kern mit
+// 403. Eingaben werden streng gelesen (unbekannte Felder = Fehler, hoechstens 64 KiB). Schluessel gibt die API nie
+// aus - ausser in der Konfiguration eines Geraets, und die nur an Administratoren, mit Eintrag im Audit-Log.
+
+const maxBody = 64 << 10
+
+func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
+	api := func(h http.HandlerFunc) http.Handler { return g.Enabled(g.Auth(h)) }
+	admin := func(h http.HandlerFunc) http.Handler { return g.Enabled(g.AdminAuth(h)) }
+	mux.Handle("GET /api/vpn64/status", api(m.apiStatus))
+	mux.Handle("PUT /api/vpn64/settings", api(m.apiSettings))
+	mux.Handle("GET /api/vpn64/servers", api(m.apiServers))
+	mux.Handle("POST /api/vpn64/servers", api(m.apiServerSave))
+	mux.Handle("PUT /api/vpn64/servers/{uid}", api(m.apiServerSave))
+	mux.Handle("DELETE /api/vpn64/servers/{uid}", api(m.apiServerDelete))
+	mux.Handle("POST /api/vpn64/servers/{uid}/rotate-key", api(m.apiServerRotate))
+	mux.Handle("POST /api/vpn64/servers/{uid}/devices", api(m.apiDeviceAdd))
+	mux.Handle("PUT /api/vpn64/devices/{uid}", api(m.apiDeviceSave))
+	mux.Handle("DELETE /api/vpn64/devices/{uid}", api(m.apiDeviceDelete))
+	mux.Handle("POST /api/vpn64/devices/{uid}/rotate-keys", api(m.apiDeviceRotate))
+	mux.Handle("GET /api/vpn64/devices/{uid}/config", admin(m.apiDeviceConfig))
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// errCode: Fehler, die der Aufrufer beheben kann, mit Status und Kurzcode; "" = interner Fehler.
+func errCode(err error) (int, string) {
+	var oe *OverlapError
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return http.StatusNotFound, "not_found"
+	case errors.As(err, &oe):
+		return http.StatusConflict, "network_overlap"
+	case errors.Is(err, ErrPortUsed), errors.Is(err, ErrPortBusy):
+		return http.StatusConflict, "port_in_use"
+	case errors.Is(err, ErrDupKey):
+		return http.StatusConflict, "key_in_use"
+	case errors.Is(err, ErrNetFull):
+		return http.StatusConflict, "network_full"
+	case errors.Is(err, ErrNetSmall):
+		return http.StatusConflict, "network_too_small"
+	case errors.Is(err, ErrNoEndpoint):
+		return http.StatusConflict, "no_endpoint"
+	case errors.Is(err, errBody):
+		return http.StatusBadRequest, "invalid_body"
+	}
+	for code, e := range map[string]error{"invalid_name": ErrName, "invalid_port": ErrPort, "invalid_net4": ErrNet4, "invalid_net6": ErrNet6, "invalid_mtu": ErrMTU,
+		"invalid_endpoint": ErrEndpoint, "invalid_access": ErrAccess, "invalid_dns": ErrDNS, "invalid_key": ErrKey, "invalid_host": ErrHost, "invalid_home_nets": ErrHomeNets} {
+		if errors.Is(err, e) {
+			return http.StatusBadRequest, code
+		}
+	}
+	return 0, ""
+}
+
+func (m *Module) apiFail(w http.ResponseWriter, err error) {
+	status, code := errCode(err)
+	if code == "" {
+		m.log.Error("api", "err", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error", "code": "internal"})
+		return
+	}
+	out := map[string]string{"error": err.Error(), "code": code}
+	var oe *OverlapError
+	if errors.As(err, &oe) {
+		out["network"], out["overlaps"], out["with"] = oe.Net.String(), oe.With.Prefix.String(), oe.With.What
+	}
+	writeJSON(w, status, out)
+}
+
+var errBody = errors.New("vpn64: invalid request body")
+
+// decode liest den Rumpf streng (unbekannte Felder = Fehler).
+func (m *Module) decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		m.apiFail(w, errBody)
+		return false
+	}
+	return true
+}
+
+func (m *Module) audit(r *http.Request, action, target, details string) {
+	if m.g.Audit != nil {
+		m.g.Audit(r, action, target, details)
+	}
+}
+
+type deviceOut struct {
+	UID           string `json:"uid"`
+	Server        string `json:"server"`
+	Name          string `json:"name"`
+	Address4      string `json:"address4"`
+	Address6      string `json:"address6"`
+	Access        string `json:"access"`
+	PublicKey     string `json:"public_key"`
+	HasPrivateKey bool   `json:"has_private_key"` // false = Schluessel bleibt auf dem Geraet, kein QR-Code
+	Enabled       bool   `json:"enabled"`
+	Expires       string `json:"expires,omitempty"`
+	Expired       bool   `json:"expired"`
+	Connected     bool   `json:"connected"`
+	Endpoint      string `json:"endpoint,omitempty"`
+	LastHandshake string `json:"last_handshake,omitempty"`
+	Rx            int64  `json:"rx_bytes"`
+	Tx            int64  `json:"tx_bytes"`
+}
+
+type serverOut struct {
+	UID       string      `json:"uid"`
+	Name      string      `json:"name"`
+	Interface string      `json:"interface"`
+	Port      int         `json:"port"`
+	Net4      string      `json:"net4"`
+	Net6      string      `json:"net6"`
+	Address4  string      `json:"address4"`
+	Address6  string      `json:"address6"`
+	MTU       int         `json:"mtu"`
+	NAT       bool        `json:"nat"`
+	Local     bool        `json:"local"`
+	Enabled   bool        `json:"enabled"`
+	Endpoint  string      `json:"endpoint"`
+	DNS       string      `json:"dns"`
+	Access    string      `json:"access"`
+	PublicKey string      `json:"public_key"`
+	Running   bool        `json:"running"`
+	Error     string      `json:"error,omitempty"`
+	Connected int         `json:"connected"`
+	Devices   []deviceOut `json:"devices"`
+}
+
+func rfc(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+func toDeviceOut(d DeviceStatus, hasKey bool) deviceOut {
+	return deviceOut{UID: d.Device.UID, Server: d.Device.Server, Name: d.Device.Name, Address4: d.Addr4.String(), Address6: d.Addr6.String(), Access: d.Device.Access,
+		PublicKey: d.Device.PublicKey, HasPrivateKey: hasKey, Enabled: d.Device.Enabled, Expires: rfc(d.Device.Expires), Expired: d.Expired, Connected: d.Connected,
+		Endpoint: d.Stat.Endpoint, LastHandshake: rfc(d.Stat.LastHandshake), Rx: d.Stat.Rx, Tx: d.Stat.Tx}
+}
+
+// serversOut liest den Zustand und formt ihn fuer die API (ohne Schluessel).
+func (m *Module) serversOut(r *http.Request) ([]serverOut, error) {
+	status, err := m.Status(r.Context())
+	if err != nil {
+		return nil, err
+	}
+	withKey := map[string]bool{}
+	if all, err := m.st.Devices(r.Context(), ""); err == nil {
+		for _, d := range all {
+			withKey[d.UID] = d.PrivateKey != ""
+		}
+	}
+	out := make([]serverOut, 0, len(status))
+	for _, st := range status {
+		s := st.Server
+		o := serverOut{UID: s.UID, Name: s.Name, Interface: st.IfName, Port: s.Port, Net4: s.Net4.String(), Net6: s.Net6.String(), Address4: s.Addr4().Addr().String(),
+			Address6: s.Addr6().Addr().String(), MTU: s.MTU, NAT: s.NAT, Local: s.Local, Enabled: s.Enabled, Endpoint: s.Endpoint, DNS: s.DNS, Access: s.Access,
+			PublicKey: s.PublicKey, Running: st.Running, Error: st.Error, Connected: st.Connected, Devices: []deviceOut{}}
+		for _, d := range st.Devices {
+			o.Devices = append(o.Devices, toDeviceOut(d, withKey[d.Device.UID]))
+		}
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+func (m *Module) apiStatus(w http.ResponseWriter, r *http.Request) {
+	servers, err := m.serversOut(r)
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	p := m.prereq()
+	type check struct {
+		Key   string `json:"key"`
+		State string `json:"state"`
+		Value string `json:"value,omitempty"`
+	}
+	checks := make([]check, 0, len(p.Checks))
+	for _, c := range p.Checks {
+		checks = append(checks, check{c.Key, c.State, c.Value})
+	}
+	nets := m.Nets(r.Context())
+	home := make([]string, 0, len(nets.Home))
+	for _, n := range nets.Home {
+		home = append(home, n.String())
+	}
+	m.mu.Lock()
+	docker, rulesErr := m.last.Docker, m.last.Rules
+	m.mu.Unlock()
+	out := map[string]any{"ready": p.Ready(), "supported": p.Supported, "checks": checks, "endpoint": m.Endpoint(r.Context()), "home_nets": home,
+		"home_nets_detected": nets.Detected, "docker_forward": docker, "servers": servers}
+	if rulesErr != nil {
+		out["rules_error"] = rulesErr.Error()
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (m *Module) apiServers(w http.ResponseWriter, r *http.Request) {
+	servers, err := m.serversOut(r)
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, servers)
+}
+
+func (m *Module) serverOutByUID(r *http.Request, uid string) (serverOut, bool) {
+	servers, err := m.serversOut(r)
+	if err != nil {
+		return serverOut{}, false
+	}
+	for _, s := range servers {
+		if s.UID == uid {
+			return s, true
+		}
+	}
+	return serverOut{}, false
+}
+
+// serverIn: alle Felder optional. Beim Anlegen fuellt Suggest die Luecken (naechstes freies Netz, naechster Port);
+// beim Aendern bleibt, was fehlt.
+type serverIn struct {
+	Name     *string `json:"name"`
+	Port     *int    `json:"port"`
+	Net4     *string `json:"net4"`
+	Net6     *string `json:"net6"`
+	MTU      *int    `json:"mtu"`
+	NAT      *bool   `json:"nat"`
+	Local    *bool   `json:"local"`
+	Enabled  *bool   `json:"enabled"`
+	Endpoint *string `json:"endpoint"`
+	DNS      *string `json:"dns"`
+	Access   *string `json:"access"`
+}
+
+func (in serverIn) apply(s *Server) error {
+	if in.Name != nil {
+		s.Name = *in.Name
+	}
+	if in.Port != nil {
+		s.Port = *in.Port
+	}
+	if in.Net4 != nil {
+		p, err := netip.ParsePrefix(strings.TrimSpace(*in.Net4))
+		if err != nil {
+			return ErrNet4
+		}
+		s.Net4 = p
+	}
+	if in.Net6 != nil {
+		p, err := netip.ParsePrefix(strings.TrimSpace(*in.Net6))
+		if err != nil {
+			return ErrNet6
+		}
+		s.Net6 = p
+	}
+	if in.MTU != nil {
+		s.MTU = *in.MTU
+	}
+	if in.NAT != nil {
+		s.NAT = *in.NAT
+	}
+	if in.Local != nil {
+		s.Local = *in.Local
+	}
+	if in.Enabled != nil {
+		s.Enabled = *in.Enabled
+	}
+	if in.Endpoint != nil {
+		s.Endpoint = *in.Endpoint
+	}
+	if in.DNS != nil {
+		s.DNS = *in.DNS
+	}
+	if in.Access != nil {
+		s.Access = *in.Access
+	}
+	return nil
+}
+
+func (m *Module) apiServerSave(w http.ResponseWriter, r *http.Request) {
+	var in serverIn
+	if !m.decode(w, r, &in) {
+		return
+	}
+	uid := r.PathValue("uid")
+	var s Server
+	var err error
+	if uid == "" {
+		s, err = m.Suggest(r.Context())
+	} else {
+		s, err = m.st.Server(r.Context(), uid)
+	}
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	if err := in.apply(&s); err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	saved, err := m.SaveServer(r.Context(), s)
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.server_save", saved.Name, saved.Net4.String()+" "+saved.Net6.String()+" udp/"+strconv.Itoa(saved.Port))
+	out, _ := m.serverOutByUID(r, saved.UID)
+	status := http.StatusOK
+	if uid == "" {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, out)
+}
+
+func (m *Module) apiServerDelete(w http.ResponseWriter, r *http.Request) {
+	s, err := m.st.Server(r.Context(), r.PathValue("uid"))
+	if err == nil {
+		err = m.DeleteServer(r.Context(), s.UID)
+	}
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.server_delete", s.Name, "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *Module) apiServerRotate(w http.ResponseWriter, r *http.Request) {
+	s, err := m.RotateServerKey(r.Context(), r.PathValue("uid"))
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.server_rotate", s.Name, "")
+	out, _ := m.serverOutByUID(r, s.UID)
+	writeJSON(w, http.StatusOK, out)
+}
+
+type deviceIn struct {
+	Name      *string `json:"name"`
+	Access    *string `json:"access"`
+	Enabled   *bool   `json:"enabled"`
+	Expires   *string `json:"expires"`    // RFC 3339, leer = laeuft nicht ab
+	PublicKey *string `json:"public_key"` // nur beim Anlegen: Schluessel bleibt auf dem Geraet
+}
+
+func (in deviceIn) apply(d *Device) error {
+	if in.Name != nil {
+		d.Name = *in.Name
+	}
+	if in.Access != nil {
+		d.Access = *in.Access
+	}
+	if in.Enabled != nil {
+		d.Enabled = *in.Enabled
+	}
+	if in.Expires != nil {
+		d.Expires = time.Time{}
+		if v := strings.TrimSpace(*in.Expires); v != "" {
+			t, err := time.Parse(time.RFC3339, v)
+			if err != nil {
+				return errBody
+			}
+			d.Expires = t.UTC()
+		}
+	}
+	return nil
+}
+
+func (m *Module) deviceOutByUID(r *http.Request, uid string) (deviceOut, bool) {
+	servers, err := m.serversOut(r)
+	if err != nil {
+		return deviceOut{}, false
+	}
+	for _, s := range servers {
+		for _, d := range s.Devices {
+			if d.UID == uid {
+				return d, true
+			}
+		}
+	}
+	return deviceOut{}, false
+}
+
+func (m *Module) apiDeviceAdd(w http.ResponseWriter, r *http.Request) {
+	var in deviceIn
+	if !m.decode(w, r, &in) {
+		return
+	}
+	d := Device{Server: r.PathValue("uid"), Enabled: true}
+	if err := in.apply(&d); err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	if in.PublicKey != nil {
+		d.PublicKey = strings.TrimSpace(*in.PublicKey)
+		if d.PublicKey != "" && !ValidKey(d.PublicKey) {
+			m.apiFail(w, ErrKey)
+			return
+		}
+	}
+	saved, err := m.AddDevice(r.Context(), d)
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.device_add", saved.Name, saved.Access)
+	out, _ := m.deviceOutByUID(r, saved.UID)
+	writeJSON(w, http.StatusCreated, out)
+}
+
+func (m *Module) apiDeviceSave(w http.ResponseWriter, r *http.Request) {
+	var in deviceIn
+	if !m.decode(w, r, &in) {
+		return
+	}
+	if in.PublicKey != nil {
+		m.apiFail(w, errBody)
+		return
+	}
+	d, err := m.st.Device(r.Context(), r.PathValue("uid"))
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	if err := in.apply(&d); err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	saved, err := m.UpdateDevice(r.Context(), d)
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.device_save", saved.Name, saved.Access)
+	out, _ := m.deviceOutByUID(r, saved.UID)
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (m *Module) apiDeviceDelete(w http.ResponseWriter, r *http.Request) {
+	d, err := m.st.Device(r.Context(), r.PathValue("uid"))
+	if err == nil {
+		err = m.DeleteDevice(r.Context(), d.UID)
+	}
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.device_delete", d.Name, "")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (m *Module) apiDeviceRotate(w http.ResponseWriter, r *http.Request) {
+	d, err := m.RotateDeviceKeys(r.Context(), r.PathValue("uid"))
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.device_rotate", d.Name, "")
+	out, _ := m.deviceOutByUID(r, d.UID)
+	writeJSON(w, http.StatusOK, out)
+}
+
+// apiDeviceConfig liefert die Konfiguration eines Geraets - ein vollstaendiger Zugang. Nur fuer Administratoren, jeder
+// Abruf steht im Audit-Log. Mit "Accept: text/plain" als Datei, sonst als JSON.
+func (m *Module) apiDeviceConfig(w http.ResponseWriter, r *http.Request) {
+	conf, d, err := m.DeviceConfig(r.Context(), r.PathValue("uid"))
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.device_config", d.Name, "")
+	w.Header().Set("Cache-Control", "no-store")
+	if strings.Contains(r.Header.Get("Accept"), "text/plain") {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = w.Write([]byte(conf))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"uid": d.UID, "name": d.Name, "has_private_key": d.PrivateKey != "", "config": conf})
+}
+
+type settingsIn struct {
+	Endpoint *string `json:"endpoint"`
+	HomeNets *string `json:"home_nets"` // Liste mit Komma oder Leerzeichen; leer = ermitteln
+}
+
+func (m *Module) apiSettings(w http.ResponseWriter, r *http.Request) {
+	var in settingsIn
+	if !m.decode(w, r, &in) {
+		return
+	}
+	if in.Endpoint != nil {
+		if err := m.SetEndpoint(r.Context(), *in.Endpoint); err != nil {
+			m.apiFail(w, err)
+			return
+		}
+	}
+	if in.HomeNets != nil {
+		if err := m.SetHomeNets(r.Context(), *in.HomeNets); err != nil {
+			m.apiFail(w, err)
+			return
+		}
+	}
+	m.audit(r, "vpn64.settings", "", "")
+	m.apiStatus(w, r)
+}
