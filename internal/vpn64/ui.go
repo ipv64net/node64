@@ -459,6 +459,8 @@ func (m *Module) errText(r *http.Request, err error) string {
 				with = m.g.T(r, "vpn64.err.with_server", "name", name, "net", oe.With.Prefix.String())
 			case "iface":
 				with = m.g.T(r, "vpn64.err.with_iface", "name", name, "net", oe.With.Prefix.String())
+			case "site":
+				with = m.g.T(r, "vpn64.err.with_site", "net", oe.With.Prefix.String())
 			}
 		}
 		return m.g.T(r, "vpn64.err.network_overlap", "net", oe.Net.String(), "with", with)

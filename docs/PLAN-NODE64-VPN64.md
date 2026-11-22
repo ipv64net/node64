@@ -989,6 +989,7 @@ Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Ho
 | 2026-11-22 | **V3 Teil 1 – Cloud-Verbindung.** `uplink.go` (Datenmodell `vpn64_uplinks`, Konfiguration lesen, was melden und was annehmen, Abgleich, Auftragsschritte `uplink.*`), Kernel: Schnittstelle `n64cr0` als WireGuard-Client mit Routen, Regeln für Verkehr aus der Cloud-Verbindung, API `/api/vpn64/uplink`. | `f9f7f75c` |
 | 2026-11-22 | **V3 Teil 2 – Geräte mit zwei Wegen.** `devcloud.go` (Weg je Gerät, Peer am Gateway als Auftrag, Nachziehen, Regeln je Gerät vor der allgemeinen Freigabe, Cloud-Profil bei Bedarf von ipv64). | `7faf5758` |
 | 2026-11-22 | **V3 Teil 3 – Oberfläche (VPN64 0.5.0).** Karte *Cloud-Verbindung* im Reiter Cloud Router 64, Übersicht mit vier Spalten wie in der Vorschau, Wege und zweiter QR-Code am Gerät, Kennzeichnung „diese Node64“ und „Gerät von Node64“, Doku. | siehe `git log` |
+| 2026-11-22 | **V4 Teil 1 – Standorte über das VPN Gateway (VPN64 0.6.0).** Reiter *Standorte*, Auswahl „Heimnetz und alle Standorte“, Annahme fremder Netze mit Auswahl und Bestätigung, gleiche Netze an zwei Standorten, API `/api/vpn64/sites`. Einzelheiten in 19.8. | siehe `git log` |
 
 ### 19.1 Prüfung von Teil 2 auf der Testnode (Host-Netz, echte WireGuard-Clients in Containern)
 
@@ -1076,6 +1077,11 @@ lesen“ im Browser.
 
 ### 19.6 Prüfung von V3
 
+Nachgeholt am 2026-11-22 (die Box war beim ersten Lauf wegen voller Platte ausgefallen): ganze Testreihe unter Linux
+sauber (`gofmt`, `go vet`, `go test ./...`). Der Race-Detektor fand bei wiederholten Läufen ein Rennen – in der
+Test-Uhr (`cloud_test.go`: die Abfrage im Hintergrund las die Uhr, während der Test sie vorstellte), nicht im Modul;
+behoben mit V4 Teil 1.
+
 - **Nachbau und Tests:** Rechenlogik (melden, annehmen, ablehnen), Regeln, der ganze Weg der Cloud-Verbindung
   (verbinden, nachziehen, verlorener Cloud Router, trennen), Geräte mit zwei Wegen und die Seiten über den echten
   Webserver.
@@ -1107,6 +1113,46 @@ ein Gateway mit fremden Peers anderer Standorte am Original (nur am Nachbau), We
 - **Aus V4 vorgezogen:** Die Prüfung fremder Netze („nie blind übernehmen“) ist schon drin; in V4 kommen die
   Auswahl „Heimnetz und Standorte“ für Geräte, NAT aus mit Routen-Liste und der direkte Weg zwischen zwei Node64 dazu.
 
+### 19.8 V4 Teil 1 – Standorte über das VPN Gateway (VPN64 0.6.0)
+
+Gebaut: `sites.go` (Auswahl je Standort, Bestätigung öffentlicher Netze, Standorte mit Netzen und Zustand, ungemeldete
+eigene Netze), `sitesui.go` und `sites.html` (Reiter *Standorte*), Auswahl „Heimnetz und alle Standorte“ für Geräte
+(Konfiguration, Regeln, Cloud-Profil), API `/api/vpn64/sites`, andere Standorte in der Übersicht mit ihren Netzen.
+
+Entscheidungen:
+
+- **Wer zuerst meldet, behält das Netz.** Meldet schon ein anderer Standort ein überschneidendes Netz, meldet diese
+  Node es nicht („meldet schon ein anderer Standort“). Was sie selbst schon meldet, bleibt gemeldet, auch wenn später
+  ein anderer dasselbe meldet – sonst würden beide abwechselnd zurückziehen.
+- **Gleiches Heimnetz:** Verbinden wird abgelehnt (Meldung mit Abhilfe). **Gleiches VPN-Netz:** bleibt ungemeldet;
+  Verkehr von dort geht mit der Tunnel-Adresse der Node in die Cloud-Verbindung (NAT), wie in 10.4 vorgesehen.
+- **Kein eigener NAT-Schalter je Standort:** Es gilt der Schalter der Cloud-Verbindung. Die Routen-Liste für den
+  Router steht immer da; mit NAT braucht man sie nur, damit Geräte im Heimnetz die anderen Standorte erreichen.
+- **Auswahl und Bestätigungen** liegen als Einstellungen der Node (`vpn64.sites_off`, `vpn64.sites_ok`), nicht in
+  einer eigenen Tabelle – die Standorte selbst stehen am Cloud Router. Beim Trennen der Cloud-Verbindung werden
+  beide gelöscht: eine Bestätigung gilt nur für diese Verbindung.
+- **Neue VPN-Server** weichen den Netzen aller Standorte aus, auch denen, die diese Node nicht annimmt.
+
+Geprüft:
+
+- **Nachbau** (`TestSites`, `TestSitesPages`, `TestWantUplink`): annehmen, abwählen, bestätigen, Geräte mit
+  Standorten, gleiches Heimnetz, gleiches VPN-Netz, Vorschlag für neue Server, Seiten und API. Ganze Testreihe unter
+  Linux und Race-Detektor (mehrfach wiederholt) sauber.
+- **Echt, Testnode 8094 gegen das Testkonto, im Kernel** (`/root/vpn64/v4_test.py`, 34 Prüfungen): „Standort B“ ist
+  ein WireGuard-Client im Container, als Standort-Peer am selben Gateway, mit `192.168.50.0/24` dahinter. Die Node
+  nimmt das Netz 12 s nach dem Anlegen der Route von selbst an (AllowedIPs und Route an `n64cr0`). Node → Standort B,
+  Standort B → Heimnetz und VPN-Netz der Node (Absender aus seinem Netz). Ein Gerät am VPN-Server mit „Heimnetz und
+  alle Standorte“ erreicht Standort B über Node und Cloud Router; eines mit „Heimnetz“ nicht (die Node setzt es
+  durch) – nach dem Umstellen sofort, ohne neu zu verbinden. Öffentliches Netz (`198.51.100.0/24`): erst nach
+  Bestätigung angenommen (4 s). Abwählen: Netz verschwindet aus dem Kernel, Standort B kommt mit seinem Netz nicht
+  mehr ins Heimnetz; wieder annehmen: geht wieder. VPN-Server im Netz eines Standorts wird abgelehnt.
+- **Im Browser** (Seiten der Testnode mit echten Daten): Reiter *Standorte* hell, dunkel und schmal; Übersicht mit
+  Standort B als Karte mit seinen Netzen.
+
+Nicht geprüft: zwei echte Node64 am selben Gateway (der zweite Standort war ein WireGuard-Client), Routen im Router
+zu Hause (Geräte im Heimnetz → anderer Standort), gleiches Heimnetz und gleiches VPN-Netz am Original (nur am
+Nachbau), IPv6 zwischen Standorten.
+
 **Als Nächstes:** V1 bis V3 mit Dennis ansehen (Testnode 8094; der Key des Testkontos ist dort hinterlegt), dann
 nach `main` übernehmen (Ansage von Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de
-nennen. Danach V4 (Standorte).
+nennen. Danach V4 Teil 2: der direkte Weg zwischen zwei Node64 per Einladung (10.2).

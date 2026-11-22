@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -153,9 +154,15 @@ func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudStat
 		}
 	}
 	if cs != nil {
-		if _, g := cs.Gateway(up.Gateway); g != nil {
+		if r, g := cs.Gateway(up.Gateway); g != nil {
 			gv := toGatewayView(*g, nil)
 			t.GatewayNet = gv.IPv4
+			siteNets := map[string][]string{} // Netze hinter einem Peer: ein anderer Standort
+			for _, rt := range r.Routes {
+				if !rt.System && rt.Peer != "" && !rt.Disabled && rt.State != ipv64api.CRDeleting {
+					siteNets[rt.Peer] = append(siteNets[rt.Peer], rt.Destination)
+				}
+			}
 			for _, p := range gv.Peers {
 				if own[p.ID] {
 					continue
@@ -163,6 +170,12 @@ func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudStat
 				tp := topoPeer{ID: "vpn64-c-" + p.ID, Name: p.Name, Icon: "bi-person-badge", Sub: p.IPv4, Href: cloudPeerPath(p.ID), Dot: p.Dot, State: "off"}
 				if p.S2S {
 					tp.Icon = "bi-buildings"
+				}
+				if n := siteNets[p.ID]; len(n) > 0 { // Standort: seine Netze zeigen, weiter zum Reiter "Standorte"
+					tp.Icon, tp.Href, tp.Sub = "bi-buildings", sitesPath, n[0]
+					if len(n) > 1 {
+						tp.Sub += " +" + strconv.Itoa(len(n)-1)
+					}
 				}
 				switch {
 				case p.Disabled:

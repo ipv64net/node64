@@ -40,6 +40,9 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("POST /api/vpn64/uplink", api(m.apiUplinkConnect))
 	mux.Handle("PUT /api/vpn64/uplink", api(m.apiUplinkSave))
 	mux.Handle("DELETE /api/vpn64/uplink", api(m.apiUplinkDisconnect))
+	mux.Handle("GET /api/vpn64/sites", api(m.apiSites))
+	mux.Handle("PUT /api/vpn64/sites/networks", api(m.apiSiteNet))
+	mux.Handle("PUT /api/vpn64/sites/{peer}", api(m.apiSiteSave))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -650,9 +653,12 @@ func (m *Module) apiUplink(w http.ResponseWriter, r *http.Request) {
 // cloudFail beantwortet Fehler der Cloud-Verwaltung (Grenze der Kontoklasse, kein Key, unbekanntes Gateway ...).
 func (m *Module) cloudFail(w http.ResponseWriter, err error) {
 	var le *LimitError
+	var ce *ClashError
 	switch {
 	case errors.As(err, &le):
 		writeJSON(w, http.StatusForbidden, map[string]any{"error": err.Error(), "code": "limit_reached", "limit": le.What})
+	case errors.As(err, &ce):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "home_network_clash", "network": ce.Net.String()})
 	case errors.Is(err, ErrNoKey):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "no_api_key"})
 	case errors.Is(err, ErrUplinkExists):
@@ -713,6 +719,70 @@ func (m *Module) apiUplinkDisconnect(w http.ResponseWriter, r *http.Request) {
 	}
 	m.audit(r, "vpn64.uplink_disconnect", UplinkName, "")
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID, "kind": j.Kind, "steps": j.Total()})
+}
+
+// apiSites liefert die anderen Standorte am Cloud Router der Cloud-Verbindung mit ihren Netzen.
+func (m *Module) apiSites(w http.ResponseWriter, r *http.Request) {
+	if _, ok, err := m.st.Uplink(r.Context()); err != nil {
+		m.apiFail(w, err)
+		return
+	} else if !ok {
+		m.cloudFail(w, ErrNoUplink)
+		return
+	}
+	sites, known, err := m.Sites(r.Context())
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(sites))
+	for _, s := range sites {
+		nets := make([]map[string]string, 0, len(s.Nets))
+		for _, n := range s.Nets {
+			e := map[string]string{"network": n.Prefix.String(), "state": n.State}
+			if n.Why != "" {
+				e["reason"] = n.Why
+			}
+			nets = append(nets, e)
+		}
+		out = append(out, map[string]any{"peer": s.Peer, "name": s.Name, "address": s.Addr4, "enabled": s.Enabled, "connected": s.Connected, "networks": nets})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"known": known, "sites": out})
+}
+
+// apiSiteSave nimmt die Netze eines Standorts an oder waehlt ihn ab: {"enabled": false}.
+func (m *Module) apiSiteSave(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	if in.Enabled != nil {
+		if err := m.SetSite(r.Context(), r.PathValue("peer"), *in.Enabled); err != nil {
+			m.cloudFail(w, err)
+			return
+		}
+		m.audit(r, "vpn64.cloud_change", r.PathValue("peer"), "site="+onOff(*in.Enabled))
+	}
+	m.apiSites(w, r)
+}
+
+// apiSiteNet bestaetigt ein oeffentliches Netz eines anderen Standorts: {"network": "203.0.113.0/24", "confirmed": true}.
+func (m *Module) apiSiteNet(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Network   string `json:"network"`
+		Confirmed bool   `json:"confirmed"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	if err := m.ConfirmNet(r.Context(), in.Network, in.Confirmed); err != nil {
+		m.cloudFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.cloud_change", in.Network, "site_net="+onOff(in.Confirmed))
+	m.apiSites(w, r)
 }
 
 // wayFail beantwortet Fehler rund um den Weg eines Geraets ueber den Cloud Router; alles andere wie apiFail.

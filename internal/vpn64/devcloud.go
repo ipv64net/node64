@@ -51,11 +51,14 @@ type CloudDev struct {
 // CloudAllowed: AllowedIPs fuer das Cloud-Profil eines Geraets - was es ueber den Cloud Router in den Tunnel schickt.
 // Internet ueber Zuhause gibt es auf diesem Weg nicht (der Cloud Router ist kein Ausgang ins Internet): "alles" heisst
 // hier wie "Heimnetz". Das wechselnde IPv6-Praefix steht nie in einer Geraete-Konfiguration.
-func CloudAllowed(s Server, d Device, gateway []netip.Prefix, home []netip.Prefix) []netip.Prefix {
+func CloudAllowed(s Server, d Device, gateway []netip.Prefix, home []netip.Prefix, sites ...netip.Prefix) []netip.Prefix {
 	out := append([]netip.Prefix{}, gateway...)
 	out = append(out, s.Net4, s.Net6)
 	if d.Access != AccessVPN {
 		out = append(out, home...)
+	}
+	if d.Access == AccessSites || d.Access == AccessAll { // die anderen Standorte liegen fuer dieses Profil gleich hinter dem Gateway
+		out = append(out, sites...)
 	}
 	var list []netip.Prefix
 	seen := map[netip.Prefix]bool{}
@@ -201,7 +204,7 @@ func (m *Module) cloudBusy(ctx context.Context, uid string) bool {
 
 // cloudAllowedFor: die AllowedIPs des Cloud-Profils als Liste fuer die API.
 func (m *Module) cloudAllowedFor(ctx context.Context, row UplinkRow, s Server, d Device) string {
-	return joinPrefixes(CloudAllowed(s, d, gatewayNets(row), m.Nets(ctx).Home))
+	return joinPrefixes(CloudAllowed(s, d, gatewayNets(row), m.Nets(ctx).Home, m.siteNets(ctx)...))
 }
 
 // cloudAttach reiht den Auftrag ein, der einem Geraet seinen Peer am Cloud Router gibt: anlegen, einstellen

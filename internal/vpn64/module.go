@@ -34,7 +34,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.5.0"
+const version = "0.6.0"
 
 // Module ist VPN64.
 type Module struct {
@@ -106,6 +106,7 @@ func (m *Module) Routes(mux *http.ServeMux, g module.Guards) {
 	m.uiRoutes(mux, g)
 	m.cloudRoutes(mux, g)
 	m.hybridRoutes(mux, g)
+	m.sitesRoutes(mux, g)
 	m.apiRoutes(mux, g)
 }
 

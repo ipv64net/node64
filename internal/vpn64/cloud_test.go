@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,6 +33,7 @@ type cloudTest struct {
 	m     *Module
 	srv   *crfake.Server
 	key   *fakeKey
+	mu    sync.Mutex // die Uhr lesen auch Abfragen im Hintergrund
 	clock time.Time
 }
 
@@ -44,13 +46,19 @@ func cloudModule(t *testing.T) *cloudTest {
 	c.key = &fakeKey{key: crfake.Key, c: ipv64api.NewClient(srv.URL, "test")}
 	m.SetKey(c.key)
 	m.poll = time.Millisecond
-	m.now = func() time.Time { return c.clock }
+	m.now = func() time.Time {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		return c.clock
+	}
 	m.st.now = m.now // auch die Zeiten in der Datenbank kommen von der Testuhr
 	return c
 }
 
 func (c *cloudTest) tick(d time.Duration) {
+	c.mu.Lock()
 	c.clock = c.clock.Add(d)
+	c.mu.Unlock()
 	c.srv.Advance(d)
 }
 

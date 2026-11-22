@@ -365,6 +365,10 @@ func (m *Module) cloudErrText(r *http.Request, err error) string {
 	if errors.As(err, &le) {
 		return m.g.T(r, "vpn64.cloud.err.limit", "what", m.g.T(r, "vpn64.cloud.meter."+le.What), "limit", le.Limit)
 	}
+	var ce *ClashError
+	if errors.As(err, &ce) {
+		return m.g.T(r, "vpn64.cloud.err.clash", "net", ce.Net.String())
+	}
 	for key, e := range map[string]error{"uplink_exists": ErrUplinkExists, "no_uplink": ErrNoUplink, "way": ErrWay, "way_no_uplink": ErrWayNoUplink, "way_access": ErrWayAccess,
 		"way_busy": ErrWayBusy, "no_key": ErrNoKey, "unknown": ErrCloudUnknown, "action": ErrCloudAction, "peer_addr": ErrPeerAddr, "keepalive": ErrKeepalive,
 		"gateway_net": ErrGatewayNet, "route_dest": ErrRouteDest, "route_gateway": ErrRouteGateway, "route_dup": ErrRouteDup, "route_overlap": ErrRouteOverlap,

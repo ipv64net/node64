@@ -16,14 +16,15 @@ import (
 
 // Was ein Geraet erreichen darf.
 const (
-	AccessHome = "home" // VPN-Netz und Heimnetze (Vorgabe)
-	AccessAll  = "all"  // alles ueber Zuhause, auch Internet
-	AccessInet = "inet" // nur Internet (Gast): private und lokale Ziele gesperrt
-	AccessVPN  = "vpn"  // nur andere Geraete desselben VPN-Servers
+	AccessHome  = "home"  // VPN-Netz und Heimnetze (Vorgabe)
+	AccessSites = "sites" // wie Heimnetz, dazu die Netze der anderen Standorte (ueber die Cloud-Verbindung)
+	AccessAll   = "all"   // alles ueber Zuhause, auch Internet
+	AccessInet  = "inet"  // nur Internet (Gast): private und lokale Ziele gesperrt
+	AccessVPN   = "vpn"   // nur andere Geraete desselben VPN-Servers
 )
 
 // Accesses in der Reihenfolge der Auswahl.
-var Accesses = []string{AccessHome, AccessAll, AccessInet, AccessVPN}
+var Accesses = []string{AccessHome, AccessSites, AccessAll, AccessInet, AccessVPN}
 
 // Vorgaben und Grenzen.
 const (
@@ -335,8 +336,10 @@ func NextIface(used []int) int {
 
 // ClientAllowed: was das Geraet in den Tunnel schickt (AllowedIPs in seiner Konfiguration). home sind die Heimnetze
 // der Node (IPv4 und feste IPv6-Netze). IPv4 und IPv6 immer zusammen, damit nichts am Tunnel vorbeilaeuft.
-func ClientAllowed(access string, s Server, home []netip.Prefix) []netip.Prefix {
+func ClientAllowed(access string, s Server, home []netip.Prefix, sites ...netip.Prefix) []netip.Prefix {
 	switch access {
+	case AccessSites: // sites: Netz des Gateways und die angenommenen Netze der anderen Standorte
+		return compact(append(append([]netip.Prefix{s.Net4, s.Net6}, home...), sites...))
 	case AccessAll, AccessInet:
 		return []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")}
 	case AccessVPN:
@@ -398,6 +401,7 @@ type ConfigInput struct {
 	Endpoint string         // Name bzw. Adresse der Node von aussen (ohne Port); gilt, wenn der Server keinen eigenen hat
 	Home     []netip.Prefix // Heimnetze
 	DNS      []netip.Addr   // automatische DNS-Adressen
+	Sites    []netip.Prefix // Netze der anderen Standorte (fuer den Zugriff "Heimnetz und Standorte")
 }
 
 // ErrNoEndpoint: weder der Server noch die Node hat einen Namen fuer die Geraete.
@@ -436,7 +440,7 @@ func RenderConfig(s Server, d Device, in ConfigInput) (string, error) {
 	b.WriteString("PublicKey = " + s.PublicKey + "\n")
 	b.WriteString("PresharedKey = " + d.PSK + "\n")
 	b.WriteString("Endpoint = " + ep + ":" + strconv.Itoa(s.Port) + "\n")
-	b.WriteString("AllowedIPs = " + joinPrefixes(ClientAllowed(d.Access, s, in.Home)) + "\n")
+	b.WriteString("AllowedIPs = " + joinPrefixes(ClientAllowed(d.Access, s, in.Home, in.Sites...)) + "\n")
 	b.WriteString("PersistentKeepalive = " + strconv.Itoa(Keepalive) + "\n")
 	return b.String(), nil
 }

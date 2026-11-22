@@ -48,6 +48,7 @@ solange es sich mit keinem Netz der Node und keinem anderen VPN-Server überschn
 | Auswahl | Erreicht | Im Tunnel (AllowedIPs des Geräts) |
 |---|---|---|
 | **Heimnetz** | Heimnetz, diese Node, andere Geräte des VPN-Servers | VPN-Netz und Heimnetze |
+| **Heimnetz und alle Standorte** | wie Heimnetz, dazu die Netze der anderen Standorte und des Gateways am Cloud Router (siehe *Standorte verbinden*) | VPN-Netz, Heimnetze, Netze hinter der Cloud-Verbindung |
 | **Alles über Zuhause** | wie Heimnetz, dazu das ganze Internet über den Anschluss zu Hause | `0.0.0.0/0, ::/0` |
 | **Nur Internet (Gäste)** | Internet über Zuhause; Heimnetz, andere VPN-Geräte und die Node sind gesperrt (nur DNS) | `0.0.0.0/0, ::/0` |
 | **Nur das VPN-Netz** | diese Node und die anderen Geräte des VPN-Servers | VPN-Netz |
@@ -119,7 +120,8 @@ Node und die Cloud-Profile der Geräte; der Cloud Router bleibt.
 - Aus der Cloud-Verbindung kommt nur durch, was von *angenommenen Netzen* stammt (Netz des Gateways, Netze anderer
   Standorte) – und nur zu Heimnetzen und VPN-Netzen.
 - Netze anderer Standorte nimmt Node64 nur an, wenn sie privat sind und sich mit nichts Eigenem überschneiden.
-  Öffentliche Adressen, eine Standardroute oder ein Netz dieser Node werden abgelehnt und so angezeigt.
+  Öffentliche Adressen brauchen eine Bestätigung (Reiter *Standorte*); eine Standardroute oder ein Netz dieser Node
+  werden immer abgelehnt und so angezeigt.
 - Verkehr aus dem Internet über ein Portmapping des Cloud Routers wird verworfen.
 - *NAT ins Heimnetz* (Vorgabe an): Verkehr aus der Cloud-Verbindung tritt im Heimnetz mit der Adresse der Node auf.
 
@@ -141,6 +143,45 @@ Sobald die Cloud-Verbindung steht, hat jedes Gerät die Auswahl **Wege nach Haus
 - Je Gerät mit Cloud-Profil zählt ein Peer gegen die Grenze der Account-Klasse; Verkehr zählt gegen Traffic und
   Bandbreite.
 - Die Übersicht zeigt links, was direkt verbunden ist, und rechts, was über den Cloud Router kommt.
+
+## Standorte verbinden
+
+Hängen mehrere Node64 am selben Cloud Router, erreichen sich ihre Netze gegenseitig – ohne Portweiterleitung, auch wenn
+alle Standorte hinter DS-Lite oder CGNAT sitzen:
+
+1. An jedem Standort *Mit Cloud Router 64 verbinden* und **dasselbe Gateway** wählen (derselbe ipv64-Account).
+2. Jede Node meldet ihre Netze als Routen und nimmt die der anderen an. Kommt ein Standort dazu oder ändert sich ein
+   Netz, ziehen alle innerhalb einer Minute nach – niemand tippt Routen.
+
+Der Reiter **Standorte** zeigt die anderen Standorte mit ihren Netzen:
+
+| Anzeige | Bedeutung |
+|---|---|
+| grün | angenommen: Verkehr dorthin geht über die Cloud-Verbindung, von dort kommt er ins Heimnetz und in die VPN-Netze |
+| gelb, *Trotzdem annehmen* | öffentliche Adressen – nimmt Node64 nur nach Bestätigung an |
+| rot | abgelehnt: Standardroute oder ein Netz, das dieser Node gehört |
+| grau | Standort abgewählt (*Abwählen* / *Annehmen* je Standort) oder Route am Cloud Router ausgeschaltet |
+
+Als Standort gilt jeder Peer am Cloud Router, hinter dem Netze liegen – auch ein Router ohne Node64, den du im Reiter
+*Cloud Router 64* als Peer mit Route anlegst.
+
+**Wer erreicht die anderen Standorte?**
+
+- Geräte an den VPN-Servern mit der Auswahl **Heimnetz und alle Standorte** (oder *Alles über Zuhause*). Kommt ein
+  Standort dazu, braucht das Gerät die Konfiguration neu (QR-Code).
+- Geräte im Heimnetz (PC, NAS), sobald der Router zu Hause je fremdem Netz eine statische Route zur Node hat. Die
+  Liste steht im Reiter unter *Routen im Router zu Hause* (FRITZ!Box: *Heimnetz › Netzwerk › Netzwerkeinstellungen ›
+  Statische Routingtabelle*). Dafür muss Node64 im Host-Netz laufen. Mit *NAT ins Heimnetz* (Vorgabe an) reicht das
+  für Verbindungen **von** zu Hause; ohne NAT brauchen beide Seiten die Routen.
+
+**Gleiche Netze an zwei Standorten:**
+
+- *Gleiches Heimnetz* (zwei Router mit `192.168.178.0/24`): Node64 verbindet nicht und sagt es – an einem Standort
+  muss das Heimnetz umgestellt werden.
+- *Gleiches VPN-Netz* (zwei frische VPN64 mit `10.8.0.0/24`): Der hinzukommende Standort meldet sein VPN-Netz nicht.
+  Seine VPN-Geräte erreichen die anderen Standorte trotzdem (mit der Adresse ihrer Node), sind von dort aber nicht
+  erreichbar. Abhilfe: dem VPN-Server ein anderes Netz geben. Wer schon verbunden ist, bekommt für neue VPN-Server
+  gleich ein Netz vorgeschlagen, das kein anderer Standort nutzt.
 
 ## Sicherheit
 
@@ -165,5 +206,6 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `POST /api/vpn64/devices/{uid}/rotate-keys` | Schlüssel des Geräts erneuern |
 | `GET /api/vpn64/devices/{uid}/config` | Konfiguration (nur Administratoren; `Accept: text/plain` liefert die Datei) |
 | `GET` / `POST` / `PUT` / `DELETE /api/vpn64/uplink` | Cloud-Verbindung: Zustand; verbinden (`{"new_router": "Name"}` oder `{"gateway": "Kennung"}`); `{"nat": false}`; trennen |
+| `GET /api/vpn64/sites`, `PUT /api/vpn64/sites/{peer}`, `PUT /api/vpn64/sites/networks` | Standorte am Cloud Router mit ihren Netzen; `{"enabled": false}` wählt einen Standort ab; `{"network": "203.0.113.0/24", "confirmed": true}` bestätigt ein öffentliches Netz |
 | Geräte: Feld `way` | `direct`, `both` oder `cloud`; `GET /api/vpn64/devices/{uid}/config?way=cloud` liefert das Cloud-Profil |
 | `GET /api/vpn64/cloud` | Cloud Router 64: Konto, Cloud Router mit Gateways, Peers, Routen, Portmapping und die Aufträge (nur lesen; `?fresh=1` liest neu bei ipv64). Ändern geht über die Oberfläche oder die API von ipv64. |

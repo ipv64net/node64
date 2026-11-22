@@ -54,7 +54,9 @@ func TestWantUplink(t *testing.T) {
 			{ID: 9, Destination: "172.17.5.0/24", Peer: "other", State: "ready"}, {ID: 10, Destination: "192.168.60.0/24", Peer: "other", Disabled: true, State: "ready"},
 			{ID: 11, Destination: "192.168.61.0/24", Peer: "other", State: "deleting"}, {ID: 12, Destination: "10.7.1.64/26", Peer: "other", State: "ready"}}}
 	w := WantUplink(nets, servers, r, "g1", "self")
-	if got := joinPrefixes(w.Routes); got != "10.8.0.0/24, 192.168.178.0/24, 2001:db8:1234:5600::/64, fd00:0:0:178::/64, fd64:a1b2:c3d4::/64" {
+	// 10.8.0.0/24 meldet schon ein anderer Standort (als Teil von 10.8.0.0/16): nicht doppelt melden. Das Heimnetz meldet
+	// diese Node schon selbst - es bleibt, auch wenn ein anderer spaeter einen Teil davon meldet.
+	if got := joinPrefixes(w.Routes); got != "192.168.178.0/24, 2001:db8:1234:5600::/64, fd00:0:0:178::/64, fd64:a1b2:c3d4::/64" {
 		t.Fatalf("melden: %s", got)
 	}
 	if got := joinPrefixes(w.Allowed); got != "10.7.0.0/24, 192.168.50.0/24, fd00:0:0:50::/64, fd64::/64" {
@@ -67,8 +69,21 @@ func TestWantUplink(t *testing.T) {
 	if len(why) != 5 || why["8.8.8.0/24"] != "public" || why["0.0.0.0/0"] != "default" || why["192.168.178.128/25"] != "own" || why["10.8.0.0/16"] != "own" || why["172.17.5.0/24"] != "own" {
 		t.Fatalf("abgelehnt: %v", why)
 	}
-	if len(w.Unsent) != 0 {
+	if len(w.Unsent) != 1 || w.Unsent[0].Prefix.String() != "10.8.0.0/24" || w.Unsent[0].Why != "taken" {
 		t.Fatalf("nicht gemeldet: %+v", w.Unsent)
+	}
+	// vor dem Verbinden (noch kein eigener Peer) zaehlt auch das Heimnetz als vergeben
+	if w = WantUplink(nets, servers, r, "g1", ""); len(w.Unsent) != 2 || w.Unsent[0].Prefix.String() != "192.168.178.0/24" || w.Unsent[0].Why != "taken" {
+		t.Fatalf("vor dem Verbinden: %+v", w.Unsent)
+	}
+	// abgewaehlter Standort: nichts von ihm annehmen; bestaetigtes oeffentliches Netz: annehmen
+	w = WantUplink(nets, servers, r, "g1", "self", SiteSel{Off: map[string]bool{"other": true}})
+	if joinPrefixes(w.Allowed) != "10.7.0.0/24, fd64::/64" || len(w.Rejected) != 0 {
+		t.Fatalf("abgewaehlt: %+v", w)
+	}
+	w = WantUplink(nets, servers, r, "g1", "self", SiteSel{OK: map[netip.Prefix]bool{pfx("8.8.8.0/24"): true, pfx("0.0.0.0/0"): true, pfx("10.8.0.0/16"): true}})
+	if joinPrefixes(w.Allowed) != "8.8.8.0/24, 10.7.0.0/24, 192.168.50.0/24, fd00:0:0:50::/64, fd64::/64" || len(w.Rejected) != 4 {
+		t.Fatalf("bestaetigt: %+v", w)
 	}
 	// ein eigenes Netz, das sich mit dem Netz eines Gateways ueberschneidet, wird nicht gemeldet
 	nets.Home = pfxs("10.7.0.0/16")

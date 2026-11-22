@@ -1,0 +1,89 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "vpn64-head" (dict "V" . "Tab" "sites")}}
+<div data-vpn64-live="/vpn64/sites" data-vpn64-shape="{{len $d.Sites}}">
+{{if not $d.Uplink}}
+<div class="card mb-3" id="vpn64-sites-none">
+	<div class="card-body">
+		<h2 class="h5"><i class="bi bi-buildings text-primary"></i> {{.T "vpn64.sites.title"}}</h2>
+		<p class="text-body-secondary small">{{.T "vpn64.sites.intro"}}</p>
+		<ol class="small ps-3 mb-3">
+			<li>{{.T "vpn64.sites.how1"}}</li>
+			<li>{{.T "vpn64.sites.how2"}}</li>
+			<li>{{.T "vpn64.sites.how3"}}</li>
+		</ol>
+		<a class="btn btn-primary" href="/vpn64/cloud#vpn64-uplink"><i class="bi bi-cloud-plus"></i> {{.T "vpn64.uplink.connect"}}</a>
+	</div>
+</div>
+{{else}}
+<div class="card mb-3" id="vpn64-sites">
+	<div class="card-header d-flex flex-wrap align-items-center gap-2">
+		<span class="me-auto"><i class="bi bi-buildings text-primary"></i> {{.T "vpn64.sites.others"}}</span>
+		<span class="small text-body-secondary">{{.T "vpn64.sites.others_hint"}}</span>
+	</div>
+	<ul class="list-group list-group-flush small" id="vpn64-sites-list" data-live>
+		{{range $d.Sites}}
+		<li class="list-group-item" data-site="{{.Peer}}">
+			<div class="d-flex flex-wrap align-items-center gap-2">
+				<span class="vpn-dot {{.Dot}}"></span>
+				<a class="fw-semibold text-reset text-decoration-none" href="/vpn64/cloud/peers/{{.Peer}}"><i class="bi bi-buildings text-body-secondary"></i> {{.Name}}</a>
+				<span class="font-monospace text-body-secondary me-auto">{{.Addr4}}</span>
+				<span class="text-body-secondary">{{if .Connected}}{{$.T "vpn64.state.on"}}{{else if .Last}}{{$.T "vpn64.cloud.handshake_ago" "age" .Last}}{{else}}{{$.T "vpn64.topo.peer_off"}}{{end}}</span>
+				{{if not $d.ReadOnly}}
+				<form method="post" action="/vpn64/sites/{{.Peer}}/toggle" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="on" value="{{if .Enabled}}0{{else}}1{{end}}">
+					<button class="btn btn-sm btn-outline-secondary py-0" type="submit">{{if .Enabled}}{{$.T "vpn64.sites.deselect"}}{{else}}{{$.T "vpn64.sites.select"}}{{end}}</button></form>
+				{{end}}
+			</div>
+			<div class="d-flex flex-wrap align-items-center gap-1 mt-1">
+				{{range .Nets}}
+				{{if eq .State "on"}}<span class="badge text-bg-success font-monospace">{{.Net}}</span>
+				{{else if eq .State "off"}}<span class="badge text-bg-light border font-monospace">{{.Net}}</span>
+				{{else if eq .State "paused"}}<span class="badge text-bg-light border font-monospace" title="{{$.T "vpn64.sites.net_paused"}}">{{.Net}} · {{$.T "vpn64.cloud.state.stopped"}}</span>
+				{{else if eq .State "confirm"}}<span class="badge text-bg-warning font-monospace">{{.Net}}</span>
+					{{if not $d.ReadOnly}}<form method="post" action="/vpn64/sites/nets" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><input type="hidden" name="on" value="1">
+						<button class="btn btn-sm btn-outline-secondary py-0" type="submit" data-confirm="{{$.T "vpn64.sites.confirm_ask" "net" .Net}}">{{$.T "vpn64.sites.confirm"}}</button></form>{{end}}
+					<span class="text-body-secondary">{{$.T "vpn64.sites.net_public"}}</span>
+				{{else}}<span class="badge text-bg-danger font-monospace">{{.Net}}</span> <span class="text-body-secondary">{{$.T (print "vpn64.uplink.why." .Why)}}</span>
+				{{end}}
+				{{else}}<span class="text-body-secondary">{{$.T "vpn64.sites.no_nets"}}</span>{{end}}
+			</div>
+		</li>
+		{{else}}
+		<li class="list-group-item text-body-secondary">{{if $d.Known}}{{.T "vpn64.sites.none"}}{{else}}{{.T "vpn64.sites.loading"}}{{end}}</li>
+		{{end}}
+	</ul>
+	<div class="card-footer small text-body-secondary">{{.T "vpn64.sites.footer"}}</div>
+</div>
+
+<div class="row g-3">
+	<div class="col-lg-6">
+		<div class="card mb-3" id="vpn64-sites-own">
+			<div class="card-header"><i class="bi bi-megaphone text-primary"></i> {{.T "vpn64.sites.own"}}</div>
+			<div class="card-body small" id="vpn64-sites-own-list" data-live>
+				<div class="text-body-secondary mb-1">{{.T "vpn64.sites.own_hint"}}</div>
+				{{range $d.Uplink.Routes}}<div class="font-monospace">{{.Net}}{{if .Missing}} <span class="badge text-bg-warning vpn-sans">{{$.T "vpn64.cloud.state.applying"}}</span>{{end}}</div>{{else}}<div class="text-body-secondary">–</div>{{end}}
+				{{range $d.Uplink.Unsent}}<div class="font-monospace text-body-secondary">{{.Net}} <span class="vpn-sans">– {{$.T (print "vpn64.uplink.why." .Why)}}</span></div>{{end}}
+				{{range $d.Uplink.Unsent}}{{if eq .Why "taken"}}<div class="form-text">{{$.T "vpn64.sites.taken_hint"}}</div>{{break}}{{end}}{{end}}
+			</div>
+		</div>
+	</div>
+	<div class="col-lg-6">
+		<div class="card mb-3" id="vpn64-sites-router">
+			<div class="card-header"><i class="bi bi-router text-primary"></i> {{.T "vpn64.sites.router"}}</div>
+			<div class="card-body small">
+				<p class="text-body-secondary">{{.T "vpn64.sites.router_hint"}}{{if not $d.NAT}} {{.T "vpn64.sites.router_nonat"}}{{end}}</p>
+				{{if $d.Routes}}
+				<table class="table table-sm mb-2"><thead><tr><th>{{.T "vpn64.cloud.route_dst"}}</th><th>Gateway</th></tr></thead><tbody id="vpn64-sites-routes" data-live>
+					{{range $d.Routes}}<tr><td class="font-monospace">{{.Net}}</td><td>{{if .Via}}<span class="font-monospace">{{.Via}}</span>{{else if .V6}}{{$.T "vpn64.sites.router_node6"}}{{else}}{{$.T "vpn64.sites.router_node"}}{{end}}</td></tr>{{end}}
+				</tbody></table>
+				{{end}}
+				<div class="form-text">{{.T "vpn64.sites.router_where"}}{{if $d.Bridge}} {{.T "vpn64.sites.router_bridge"}}{{end}}</div>
+			</div>
+		</div>
+	</div>
+</div>
+<p class="small text-body-secondary">{{.T "vpn64.sites.access_hint"}}</p>
+{{end}}
+</div>
+{{end}}
+{{define "scripts"}}<script src="/static/js/vpn64.js?v={{.Version}}"></script>{{end}}

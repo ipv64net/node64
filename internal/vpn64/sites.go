@@ -1,0 +1,254 @@
+package vpn64
+
+import (
+	"context"
+	"fmt"
+	"net/netip"
+	"sort"
+	"strings"
+
+	"github.com/ipv64net/node64/internal/ipv64api"
+)
+
+// Standorte ueber das VPN Gateway (Teil C): Haengen mehrere Standorte am selben Cloud Router, meldet jeder seine Netze
+// als Routen ueber seine Tunnel-Adresse - und jeder lernt die Netze der anderen aus der API und traegt sie in die
+// AllowedIPs seiner Cloud-Verbindung ein. Niemand tippt etwas: kommt ein Standort dazu oder aendert sich ein Netz,
+// ziehen alle beim naechsten Abgleich nach. Welche Standorte diese Node annimmt, ist waehlbar (Vorgabe: alle).
+
+// Einstellungen der Auswahl.
+const (
+	setSitesOff = "vpn64.sites_off" // abgewaehlte Standorte (Kennungen der Peers, durch Komma getrennt)
+	setSitesOK  = "vpn64.sites_ok"  // ausdruecklich bestaetigte Netze (durch Komma getrennt)
+)
+
+// ClashError: ein Heimnetz dieser Node meldet schon ein anderer Standort am selben Cloud Router.
+type ClashError struct {
+	Net netip.Prefix
+}
+
+func (e *ClashError) Error() string {
+	return fmt.Sprintf("vpn64: home network %s is already announced by another site", e.Net)
+}
+
+func listSetting(v string) []string {
+	return strings.FieldsFunc(v, func(r rune) bool { return r == ',' || r == ' ' })
+}
+
+// siteSel liest die Auswahl der Standorte.
+func (m *Module) siteSel(ctx context.Context) SiteSel {
+	sel := SiteSel{Off: map[string]bool{}, OK: map[netip.Prefix]bool{}}
+	for _, id := range listSetting(m.core.SettingOr(ctx, setSitesOff, "")) {
+		sel.Off[id] = true
+	}
+	for _, n := range listSetting(m.core.SettingOr(ctx, setSitesOK, "")) {
+		if p, err := netip.ParsePrefix(n); err == nil {
+			sel.OK[p.Masked()] = true
+		}
+	}
+	return sel
+}
+
+func (m *Module) saveList(ctx context.Context, key string, list []string) error {
+	sort.Strings(list)
+	if len(list) == 0 {
+		return m.core.DeleteSetting(ctx, key)
+	}
+	return m.core.SetSetting(ctx, key, strings.Join(list, ","))
+}
+
+// SetSite nimmt die Netze eines Standorts an bzw. waehlt ihn ab und zieht die Cloud-Verbindung nach.
+func (m *Module) SetSite(ctx context.Context, peer string, on bool) error {
+	if peer == "" || len(peer) > 64 || strings.ContainsAny(peer, ", ") {
+		return ErrCloudUnknown
+	}
+	sel := m.siteSel(ctx)
+	if on {
+		delete(sel.Off, peer)
+	} else {
+		sel.Off[peer] = true
+	}
+	var list []string
+	for id := range sel.Off {
+		list = append(list, id)
+	}
+	if err := m.saveList(ctx, setSitesOff, list); err != nil {
+		return err
+	}
+	m.uplinkDrift(ctx)
+	return nil
+}
+
+// ConfirmNet bestaetigt ein fremdes Netz, das Node64 nicht von sich aus annimmt (oeffentliche Adressen), bzw. nimmt
+// die Bestaetigung zurueck. Eine Standardroute und Netze, die dieser Node gehoeren, lassen sich nie bestaetigen.
+func (m *Module) ConfirmNet(ctx context.Context, network string, on bool) error {
+	p, err := netip.ParsePrefix(strings.TrimSpace(network))
+	if err != nil || p.Bits() == 0 {
+		return ErrRouteDest
+	}
+	sel := m.siteSel(ctx)
+	if on {
+		sel.OK[p.Masked()] = true
+	} else {
+		delete(sel.OK, p.Masked())
+	}
+	var list []string
+	for n := range sel.OK {
+		list = append(list, n.String())
+	}
+	if err := m.saveList(ctx, setSitesOK, list); err != nil {
+		return err
+	}
+	m.uplinkDrift(ctx)
+	return nil
+}
+
+// siteNets: was ueber die Cloud-Verbindung erreichbar ist (Netz des Gateways und angenommene Netze anderer Standorte),
+// so wie es in der Konfiguration vom Cloud Router steht. Leer ohne Cloud-Verbindung.
+func (m *Module) siteNets(ctx context.Context) []netip.Prefix {
+	row, ok, err := m.st.Uplink(ctx)
+	if err != nil || !ok {
+		return nil
+	}
+	c, err := ParseWGConf(row.Config)
+	if err != nil {
+		return nil
+	}
+	return c.Allowed
+}
+
+// siteUses: die Netze hinter der Cloud-Verbindung als belegte Netze - damit ein neuer VPN-Server gleich ein Netz
+// bekommt, das kein anderer Standort nutzt.
+func (m *Module) siteUses(ctx context.Context) []NetUse {
+	var out []NetUse
+	for _, p := range m.siteNets(ctx) {
+		out = append(out, NetUse{p, "site:"})
+	}
+	if cs := m.cloudCached(); cs != nil { // auch was andere melden, diese Node aber (noch) nicht annimmt
+		if row, ok, err := m.st.Uplink(ctx); err == nil && ok {
+			if r := cs.Router(row.Router); r != nil {
+				for _, rt := range r.Routes {
+					if p, err := netip.ParsePrefix(rt.Destination); err == nil && !rt.System && rt.Peer != row.Peer && p.Bits() > 0 {
+						out = append(out, NetUse{p.Masked(), "site:"})
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
+// hiddenNets: eigene Netze, die diese Node am Cloud Router nicht meldet, weil ein anderer Standort sie schon meldet
+// oder sie sich mit dem Netz des Gateways ueberschneiden. Verkehr von dort geht mit der Tunnel-Adresse der Node in die
+// Cloud-Verbindung (NAT): die Geraete erreichen die anderen Standorte, sind von dort aber nicht erreichbar.
+func (m *Module) hiddenNets(ctx context.Context, row UplinkRow, servers []Server) []netip.Prefix {
+	cs := m.cloudCached()
+	if cs == nil {
+		return nil
+	}
+	r := cs.Router(row.Router)
+	if r == nil {
+		return nil
+	}
+	var out []netip.Prefix
+	for _, u := range WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, m.siteSel(ctx)).Unsent {
+		out = append(out, u.Prefix)
+	}
+	return out
+}
+
+// cloudCached liefert den zuletzt gelesenen Stand des Cloud Routers, ohne etwas anzustossen.
+func (m *Module) cloudCached() *CloudState {
+	m.cmu.Lock()
+	defer m.cmu.Unlock()
+	return m.cstate
+}
+
+// SiteNet ist ein Netz, das ein anderer Standort meldet, mit dem, was diese Node daraus macht.
+type SiteNet struct {
+	Prefix netip.Prefix
+	State  string // on (angenommen), off (Standort abgewaehlt), confirm (braucht eine Bestaetigung), rejected, paused (Route am Cloud Router aus)
+	Why    string // bei rejected: default, own; bei confirm: public
+}
+
+// Site ist ein anderer Standort am selben Cloud Router: ein Peer, hinter dem Netze liegen.
+type Site struct {
+	Peer      string
+	Name      string
+	Addr4     string
+	Enabled   bool // diese Node nimmt seine Netze an
+	Connected bool
+	Last      string
+	Nets      []SiteNet
+}
+
+// Sites liefert die anderen Standorte am Cloud Router der Cloud-Verbindung, wie zuletzt gelesen. ok = es gibt eine
+// Cloud-Verbindung und einen gelesenen Stand.
+func (m *Module) Sites(ctx context.Context) ([]Site, bool, error) {
+	row, has, err := m.st.Uplink(ctx)
+	if err != nil || !has {
+		return nil, false, err
+	}
+	cs := m.CloudPeek(ctx)
+	if cs == nil {
+		return nil, false, nil
+	}
+	r := cs.Router(row.Router)
+	if r == nil {
+		return nil, true, nil
+	}
+	servers, err := m.st.Servers(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	devices, err := m.st.Devices(ctx, "")
+	if err != nil {
+		return nil, false, err
+	}
+	mineDev := map[string]bool{}
+	for _, d := range devices {
+		if d.CloudPeer != "" {
+			mineDev[d.CloudPeer] = true
+		}
+	}
+	sel := m.siteSel(ctx)
+	own := ownNets(m.Nets(ctx), servers)
+	gwNets, _ := routerNets(r, row.Gateway)
+	routes := map[string][]ipv64api.CRRoute{}
+	for _, rt := range r.Routes {
+		if !rt.System && rt.Peer != "" && rt.State != ipv64api.CRDeleting {
+			routes[rt.Peer] = append(routes[rt.Peer], rt)
+		}
+	}
+	var out []Site
+	for _, g := range r.Gateways {
+		up := g.State == ipv64api.CRReady && !g.Disabled
+		for _, p := range g.Peers {
+			if p.ID == row.Peer || mineDev[p.ID] || (!p.SiteToSite && len(routes[p.ID]) == 0) {
+				continue // diese Node, eigene Geraete und einfache Geraete ohne Netz dahinter
+			}
+			pv := toPeerView(p, up)
+			site := Site{Peer: p.ID, Name: p.Name, Addr4: pv.IPv4, Enabled: !sel.Off[p.ID], Connected: pv.Connected, Last: pv.Last}
+			for _, rt := range routes[p.ID] {
+				pfx, err := netip.ParsePrefix(rt.Destination)
+				if err != nil {
+					continue
+				}
+				n := SiteNet{Prefix: pfx.Masked(), State: "on"}
+				switch why := classifyNet(n.Prefix, own, gwNets, sel); {
+				case rt.Disabled:
+					n.State = "paused"
+				case !site.Enabled:
+					n.State = "off"
+				case why == "public":
+					n.State, n.Why = "confirm", why
+				case why == "gateway":
+				case why != "":
+					n.State, n.Why = "rejected", why
+				}
+				site.Nets = append(site.Nets, n)
+			}
+			out = append(out, site)
+		}
+	}
+	return out, true, nil
+}

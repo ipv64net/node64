@@ -50,6 +50,7 @@ type HostNets struct {
 	Gateway  netip.Addr     // Standard-Gateway (IPv4), ungueltig = unbekannt
 	Addr4    netip.Addr     // IPv4-Adresse der Node an der Schnittstelle mit der Standardroute (Ziel der Portweiterleitung)
 	Detected bool           // Home wurde ermittelt, nicht eingestellt
+	Sites    []netip.Prefix // ueber die Cloud-Verbindung erreichbar: Netz des Gateways und angenommene Netze anderer Standorte
 }
 
 // private4 und private6: Ziele, die ein Geraet mit "nur Internet" nie erreicht.
@@ -133,8 +134,16 @@ func BuildRules(states []ServerState, nets HostNets, up *UplinkRules) []Rule {
 						Rule{Chain: ChainInput, In: ifn, Src: fam.src, Verdict: VerdictDrop})
 				case AccessVPN:
 					rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: fam.src, Dst: fam.vpn, Verdict: VerdictAccept})
-				default: // Heimnetz
-					for _, dst := range compact(append([]netip.Prefix{fam.vpn}, fam.home...)) {
+				default: // Heimnetz; mit "Heimnetz und Standorte" dazu die Netze hinter der Cloud-Verbindung
+					targets := append([]netip.Prefix{fam.vpn}, fam.home...)
+					if d.Access == AccessSites {
+						for _, p := range nets.Sites {
+							if p.IsValid() && p.Addr().Is4() == fam.src.Addr().Is4() {
+								targets = append(targets, p)
+							}
+						}
+					}
+					for _, dst := range compact(targets) {
 						rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: fam.src, Dst: dst, Verdict: VerdictAccept})
 					}
 				}
@@ -181,6 +190,11 @@ func uplinkRules(states []ServerState, home4, home6 []netip.Prefix, up *UplinkRu
 		rules = append(rules, Rule{Chain: ChainInput, In: ifn, Src: s, Verdict: VerdictAccept})
 		if up.NAT {
 			rules = append(rules, Rule{Chain: ChainPostrouting, Src: s, Out: ifn, OutNot: true, Verdict: VerdictMasquerade})
+		}
+	}
+	for _, p := range up.Hidden {
+		if p.IsValid() {
+			rules = append(rules, Rule{Chain: ChainPostrouting, Src: p, Out: ifn, Verdict: VerdictMasquerade})
 		}
 	}
 	return append(rules, Rule{Chain: ChainForward, In: ifn, Verdict: VerdictDrop}, Rule{Chain: ChainInput, In: ifn, Verdict: VerdictDrop})

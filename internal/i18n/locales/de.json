@@ -5463,7 +5463,8 @@
       "overview": "Übersicht",
       "servers": "VPN-Server",
       "settings": "Einstellungen",
-      "cloud": "Cloud Router 64"
+      "cloud": "Cloud Router 64",
+      "sites": "Standorte"
     },
     "state": {
       "on": "verbunden",
@@ -5605,13 +5606,15 @@
       "home": "Heimnetz",
       "all": "Alles über Zuhause",
       "inet": "Nur Internet (Gäste)",
-      "vpn": "Nur das VPN-Netz"
+      "vpn": "Nur das VPN-Netz",
+      "sites": "Heimnetz und alle Standorte"
     },
     "access_hint": {
       "home": "Erreicht das Heimnetz und diese Node. Alles andere geht weiter direkt ins Internet.",
       "all": "Heimnetz und der gesamte Internetverkehr laufen über Zuhause – wie zu Hause, auch im fremden WLAN.",
       "inet": "Internet über Zuhause, aber kein Zugriff auf das Heimnetz, andere VPN-Geräte oder diese Node.",
-      "vpn": "Erreicht nur diese Node und die anderen Geräte dieses VPN-Servers."
+      "vpn": "Erreicht nur diese Node und die anderen Geräte dieses VPN-Servers.",
+      "sites": "Wie „Heimnetz“, dazu die Netze der anderen Standorte und des Gateways am Cloud Router. Kommt ein Standort dazu, braucht das Gerät die Konfiguration neu."
     },
     "device": {
       "name_ph": "z. B. Handy Dennis",
@@ -5675,6 +5678,7 @@
       "network_overlap": "Das Netz {net} überschneidet sich mit {with}.",
       "with_server": "dem VPN-Server „{name}“ ({net})",
       "with_iface": "einem Netz dieser Node ({net} an {name})",
+      "with_site": "einem Netz am Cloud Router ({net}: Gateway oder anderer Standort)",
       "invalid_expires": "Das Datum ist ungültig.",
       "internal": "Das hat nicht geklappt. Einzelheiten stehen im Log.",
       "not_found": "Nicht gefunden – vielleicht schon gelöscht.",
@@ -5842,6 +5846,7 @@
         "job_state": "Das geht mit diesem Auftrag gerade nicht.",
         "nets": "Netze bitte in der Form 192.168.178.0/24 angeben, durch Komma getrennt.",
         "api": "ipv64 meldet: {detail}",
+        "clash": "Das Heimnetz {net} meldet schon ein anderer Standort an diesem Cloud Router. Zwei Standorte mit demselben Heimnetz lassen sich nicht verbinden – stelle es an einem der beiden im Router um (z. B. auf 192.168.179.0/24).",
         "uplink_exists": "Diese Node ist schon mit einem Cloud Router verbunden.",
         "no_uplink": "Es gibt keine Cloud-Verbindung.",
         "way": "Unbekannte Auswahl bei „Wege nach Hause“.",
@@ -5945,7 +5950,8 @@
         "gateway": "überschneidet sich mit dem Netz des Gateways",
         "own": "abgelehnt: gehört dieser Node",
         "public": "abgelehnt: öffentliche Adressen",
-        "default": "abgelehnt: Standardroute"
+        "default": "abgelehnt: Standardroute",
+        "taken": "meldet schon ein anderer Standort"
       },
       "disconnect": "Trennen",
       "disconnect_confirm": "Cloud-Verbindung trennen? Die gemeldeten Routen, der Peer dieser Node und die Cloud-Profile der Geräte werden am Cloud Router entfernt. Der Cloud Router selbst bleibt.",
@@ -5960,6 +5966,39 @@
       "will_announce": "Routen am Cloud Router für deine Netze:",
       "will_reach": "Alle Peers dieses Cloud Routers erreichen danach dein Heimnetz und deine VPN-Netze. Die Firewall des Cloud Routers steht ab Werk auf „alles erlaubt“.",
       "will_terms": "Es gelten AGB und Datenschutzerklärung von ipv64.net; der Cloud Router führt keine „No-Log-Policy“. Verkehr zählt gegen Traffic und Bandbreite deiner Account-Klasse."
+    },
+    "sites": {
+      "title": "Standorte verbinden",
+      "intro": "Hängen mehrere Node64 am selben Cloud Router, erreichen sich ihre Netze gegenseitig – ohne Portweiterleitung, auch wenn alle hinter DS-Lite oder CGNAT sitzen. Jede Node meldet ihre Netze und nimmt die der anderen an; niemand tippt Routen.",
+      "how1": "Verbinde diese Node64 mit einem VPN Gateway des Cloud Routers.",
+      "how2": "Verbinde die Node64 am anderen Standort mit demselben Gateway (derselbe ipv64-Account).",
+      "how3": "Fertig: Beide melden ihre Netze und nehmen die der anderen an. Die Heimnetze müssen sich unterscheiden.",
+      "others": "Andere Standorte",
+      "others_hint": "am selben Cloud Router",
+      "select": "Annehmen",
+      "deselect": "Abwählen",
+      "net_paused": "Die Route ist am Cloud Router ausgeschaltet.",
+      "net_public": "öffentliche Adressen – nur mit Bestätigung",
+      "confirm": "Trotzdem annehmen",
+      "confirm_ask": "{net} sind öffentliche Adressen. Wirklich annehmen? Verkehr dorthin läuft dann über die Cloud-Verbindung, und von dort kommt Verkehr ins Heimnetz.",
+      "no_nets": "meldet noch keine Netze",
+      "none": "Noch kein anderer Standort an diesem Cloud Router. Verbinde eine weitere Node64 mit demselben Gateway – oder lege im Reiter „Cloud Router 64“ einen Peer als Standort an und gib ihm eine Route.",
+      "loading": "Der Stand des Cloud Routers wird gelesen …",
+      "footer": "Grün = angenommen: Dorthin geht Verkehr über die Cloud-Verbindung, und von dort kommt er ins Heimnetz und in die VPN-Netze. Neue Standorte und Netze kommen innerhalb einer Minute von selbst dazu.",
+      "own": "Diese Node meldet",
+      "own_hint": "Über diese Netze erreichen die anderen Standorte diese Node.",
+      "taken_hint": "Ein Netz, das schon ein anderer Standort meldet, lässt sich nicht doppelt melden. Geräte von dort erreichen die anderen Standorte trotzdem (mit der Adresse dieser Node), sind von dort aber nicht erreichbar. Abhilfe: dem VPN-Server ein anderes Netz geben.",
+      "router": "Routen im Router zu Hause",
+      "router_hint": "Geräte an den VPN-Servern dieser Node erreichen die anderen Standorte ohne weiteres Zutun (Auswahl „Heimnetz und alle Standorte“). Damit auch Geräte im Heimnetz sie erreichen, braucht der Router zu Hause je Netz eine statische Route zu dieser Node:",
+      "router_nonat": "NAT ins Heimnetz ist aus: Ohne diese Routen kommen auch Antworten aus dem Heimnetz nicht zurück.",
+      "router_node": "Adresse dieser Node64",
+      "router_node6": "IPv6-Adresse dieser Node64",
+      "router_where": "FRITZ!Box: Heimnetz › Netzwerk › Netzwerkeinstellungen › Statische Routingtabelle. UniFi: Settings › Routing › Static Routes.",
+      "router_bridge": "Node64 läuft im Bridge-Netz von Docker: Geräte im Heimnetz erreichen die Standorte so nicht – dafür das Host-Netz verwenden.",
+      "access_hint": "Was ein Gerät von den Standorten erreicht, legst du am Gerät fest: „Heimnetz und alle Standorte“ oder „Alles über Zuhause“.",
+      "flash_on": "Die Netze von „{name}“ werden angenommen.",
+      "flash_off": "„{name}“ ist abgewählt – seine Netze werden nicht mehr angenommen.",
+      "flash_net": "Gespeichert: {net}."
     },
     "way": {
       "label": "Wege nach Hause",

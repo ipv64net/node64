@@ -1,5 +1,13 @@
 # VPN64 – Changelog
 
+## 0.6.0 – unreleased
+
+- New tab *Sites*: when several Node64 are connected to the same cloud router, their networks reach each other – without port forwarding, even behind DS-Lite or CGNAT. Each node announces its networks and accepts those of the others; new sites and networks are picked up within a minute.
+- Per site you choose whether its networks are accepted. Node64 accepts public addresses only after confirmation, and never a default route or a network of its own.
+- New choice *Home network and all sites* for devices: additionally reaches the networks of the other sites and of the gateway.
+- Same home network at two sites: Node64 detects it before connecting and does not set it up. Same VPN network: it stays unannounced, the devices there reach the other sites with the address of their node. New VPN servers get a network suggested that no other site uses.
+- List *Routes in the router at home* so that devices in the home network reach the other sites too. The overview shows other sites with their networks. Local API `/api/vpn64/sites`.
+
 ## 0.5.0 – unreleased
 
 - Hybrid – cloud connection: Node64 connects as a peer to a VPN gateway of the Cloud Router 64 (new cloud router or existing gateway). The tunnel is established from inside and needs no port forwarding – even behind DS-Lite or CGNAT.

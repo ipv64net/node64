@@ -5463,7 +5463,8 @@
       "overview": "Overview",
       "servers": "VPN servers",
       "settings": "Settings",
-      "cloud": "Cloud Router 64"
+      "cloud": "Cloud Router 64",
+      "sites": "Sites"
     },
     "state": {
       "on": "connected",
@@ -5605,13 +5606,15 @@
       "home": "Home network",
       "all": "Everything via home",
       "inet": "Internet only (guests)",
-      "vpn": "VPN network only"
+      "vpn": "VPN network only",
+      "sites": "Home network and all sites"
     },
     "access_hint": {
       "home": "Reaches the home network and this node. Everything else keeps going directly to the internet.",
       "all": "Home network and all internet traffic go via home – like being at home, even on foreign Wi-Fi.",
       "inet": "Internet via home, but no access to the home network, other VPN devices or this node.",
-      "vpn": "Reaches only this node and the other devices of this VPN server."
+      "vpn": "Reaches only this node and the other devices of this VPN server.",
+      "sites": "Like “Home network”, plus the networks of the other sites and of the gateway on the cloud router. When a site is added, the device needs its configuration again."
     },
     "device": {
       "name_ph": "e.g. Dennis' phone",
@@ -5675,6 +5678,7 @@
       "network_overlap": "The network {net} overlaps with {with}.",
       "with_server": "the VPN server “{name}” ({net})",
       "with_iface": "a network of this node ({net} on {name})",
+      "with_site": "a network on the cloud router ({net}: gateway or another site)",
       "invalid_expires": "The date is invalid.",
       "internal": "That did not work. Details are in the log.",
       "not_found": "Not found – maybe already deleted.",
@@ -5842,6 +5846,7 @@
         "job_state": "This is not possible with this job right now.",
         "nets": "Please enter networks like 192.168.178.0/24, separated by commas.",
         "api": "ipv64 reports: {detail}",
+        "clash": "The home network {net} is already announced by another site on this cloud router. Two sites with the same home network cannot be connected – change it in the router at one of them (e.g. to 192.168.179.0/24).",
         "uplink_exists": "This node is already connected to a cloud router.",
         "no_uplink": "There is no cloud connection.",
         "way": "Unknown choice for “Ways home”.",
@@ -5945,7 +5950,8 @@
         "gateway": "overlaps the network of the gateway",
         "own": "rejected: belongs to this node",
         "public": "rejected: public addresses",
-        "default": "rejected: default route"
+        "default": "rejected: default route",
+        "taken": "already announced by another site"
       },
       "disconnect": "Disconnect",
       "disconnect_confirm": "Disconnect the cloud connection? The announced routes, the peer of this node and the cloud profiles of the devices are removed from the cloud router. The cloud router itself stays.",
@@ -5960,6 +5966,39 @@
       "will_announce": "Routes on the cloud router for your networks:",
       "will_reach": "All peers of this cloud router reach your home network and your VPN networks afterwards. The firewall of the cloud router allows everything by default.",
       "will_terms": "The terms and the privacy policy of ipv64.net apply; the cloud router has no “no-log policy”. Traffic counts against traffic and bandwidth of your account class."
+    },
+    "sites": {
+      "title": "Connect sites",
+      "intro": "When several Node64 are connected to the same cloud router, their networks reach each other – without port forwarding, even if all of them sit behind DS-Lite or CGNAT. Each node announces its networks and accepts those of the others; nobody types routes.",
+      "how1": "Connect this Node64 to a VPN gateway of the cloud router.",
+      "how2": "Connect the Node64 at the other site to the same gateway (same ipv64 account).",
+      "how3": "Done: both announce their networks and accept those of the other. The home networks must differ.",
+      "others": "Other sites",
+      "others_hint": "on the same cloud router",
+      "select": "Accept",
+      "deselect": "Deselect",
+      "net_paused": "The route is switched off on the cloud router.",
+      "net_public": "public addresses – only with confirmation",
+      "confirm": "Accept anyway",
+      "confirm_ask": "{net} are public addresses. Really accept? Traffic to them then goes through the cloud connection, and traffic from there reaches the home network.",
+      "no_nets": "does not announce any networks yet",
+      "none": "No other site on this cloud router yet. Connect another Node64 to the same gateway – or create a peer as a site on the “Cloud Router 64” tab and give it a route.",
+      "loading": "Reading the state of the cloud router …",
+      "footer": "Green = accepted: traffic to these networks goes through the cloud connection, and traffic from there reaches the home network and the VPN networks. New sites and networks are picked up within a minute.",
+      "own": "This node announces",
+      "own_hint": "The other sites reach this node through these networks.",
+      "taken_hint": "A network that another site already announces cannot be announced twice. Devices from it still reach the other sites (with the address of this node) but cannot be reached from there. Remedy: give the VPN server another network.",
+      "router": "Routes in the router at home",
+      "router_hint": "Devices on the VPN servers of this node reach the other sites without further ado (choice “Home network and all sites”). For devices in the home network to reach them as well, the router at home needs a static route to this node for each network:",
+      "router_nonat": "NAT into the home network is off: without these routes, replies from the home network do not get back either.",
+      "router_node": "address of this Node64",
+      "router_node6": "IPv6 address of this Node64",
+      "router_where": "FRITZ!Box: Home Network › Network › Network Settings › Static Routing Table. UniFi: Settings › Routing › Static Routes.",
+      "router_bridge": "Node64 runs in Docker's bridge network: devices in the home network cannot reach the sites this way – use the host network for that.",
+      "access_hint": "What a device reaches at the sites is set on the device: “Home network and all sites” or “Everything via home”.",
+      "flash_on": "The networks of “{name}” are accepted.",
+      "flash_off": "“{name}” is deselected – its networks are no longer accepted.",
+      "flash_net": "Saved: {net}."
     },
     "way": {
       "label": "Ways home",

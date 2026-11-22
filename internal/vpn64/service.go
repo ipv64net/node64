@@ -108,6 +108,7 @@ func (m *Module) known(ctx context.Context, except string) ([]NetUse, []Server, 
 		return nil, nil, err
 	}
 	out := append([]NetUse{}, m.Nets(ctx).Local...)
+	out = append(out, m.siteUses(ctx)...) // Netze des Gateways und der anderen Standorte
 	for _, s := range servers {
 		if s.UID == except {
 			continue
@@ -344,7 +345,7 @@ func (m *Module) DeviceConfig(ctx context.Context, uid string) (string, Device, 
 	if err != nil {
 		return "", d, err
 	}
-	conf, err := RenderConfig(s, d, ConfigInput{Endpoint: m.Endpoint(ctx), Home: m.Nets(ctx).Home, DNS: m.autoDNS(s)})
+	conf, err := RenderConfig(s, d, ConfigInput{Endpoint: m.Endpoint(ctx), Home: m.Nets(ctx).Home, DNS: m.autoDNS(s), Sites: m.siteNets(ctx)})
 	return conf, d, err
 }
 
@@ -378,9 +379,14 @@ func (m *Module) Sync(ctx context.Context) {
 		if upRules != nil {
 			now := m.now()
 			upRules.Devices = cloudDevs(servers, devices, func(d Device) bool { return d.Active(now) })
+			upRules.Hidden = m.hiddenNets(ctx, row, servers)
 		}
 	}
-	res := m.eng.Apply(states, up, BuildRules(states, m.Nets(ctx), upRules))
+	nets := m.Nets(ctx)
+	if up != nil {
+		nets.Sites = up.Allowed
+	}
+	res := m.eng.Apply(states, up, BuildRules(states, nets, upRules))
 	if upErr != nil {
 		res.Uplink, res.UplinkUp = upErr, false
 	}

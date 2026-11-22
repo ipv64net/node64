@@ -134,6 +134,7 @@ type UplinkRules struct {
 	Senders  []netip.Prefix // erlaubte Absender: Netz des Gateways und die angenommenen Netze anderer Standorte
 	NAT      bool           // ins Heimnetz mit der Adresse der Node
 	Devices  []CloudDev     // eigene Geraete mit einem Peer am Gateway: fuer sie gilt ihre Auswahl
+	Hidden   []netip.Prefix // eigene Netze, die am Cloud Router nicht gemeldet sind: von dort mit der Tunnel-Adresse hinaus (NAT)
 }
 
 // UplinkRow ist die gespeicherte Cloud-Verbindung.
@@ -250,20 +251,79 @@ func overlapsAny(p netip.Prefix, list []netip.Prefix) bool {
 	return false
 }
 
-// WantUplink rechnet aus, was diese Node am Cloud Router melden soll und welche fremden Netze sie annimmt. Gemeldete
-// Netze anderer werden nie blind uebernommen: automatisch gilt nur ein privates Netz (RFC 1918, ULA), das sich mit
-// nichts Eigenem ueberschneidet - sonst koennte eine Gegenstelle Verkehr an sich ziehen (z. B. den zu einem DNS-Server).
-func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self string) UplinkWant {
-	var w UplinkWant
-	var gwNets, own []netip.Prefix
+// SiteSel: welche fremden Netze diese Node annimmt. Vorgabe ist "alle Standorte"; einzelne lassen sich abwaehlen, und
+// Netze, die Node64 nicht von sich aus annimmt (oeffentliche Adressen), lassen sich ausdruecklich bestaetigen.
+type SiteSel struct {
+	Off map[string]bool       // abgewaehlte Standorte (Kennung des Peers)
+	OK  map[netip.Prefix]bool // ausdruecklich bestaetigte Netze
+}
+
+// classifyNet ordnet ein fremdes Netz ein: "" = wird angenommen, sonst der Grund der Ablehnung. own sind alle Netze,
+// die dieser Node gehoeren; gwNets die Netze der Gateways (liegen ohnehin im Tunnel).
+func classifyNet(p netip.Prefix, own, gwNets []netip.Prefix, sel SiteSel) string {
+	switch {
+	case p.Bits() == 0:
+		return "default"
+	case overlapsAny(p, own):
+		return "own"
+	case overlapsAny(p, gwNets):
+		return "gateway"
+	case !p.Addr().IsPrivate() && !sel.OK[p]:
+		return "public"
+	}
+	return ""
+}
+
+// ownNets: alle Netze, die dieser Node gehoeren (Heimnetze, Praefix, VPN-Netze aller Server, alles an ihren Schnittstellen).
+func ownNets(nets HostNets, servers []Server) []netip.Prefix {
+	own := append(append([]netip.Prefix{}, nets.Home...), nets.Global6...)
+	for _, s := range servers {
+		own = append(own, s.Net4, s.Net6)
+	}
+	for _, u := range nets.Local {
+		own = append(own, u.Prefix)
+	}
+	return own
+}
+
+// routerNets: die Netze aller Gateways eines Cloud Routers; mine sind die des Gateways, an dem diese Node haengt.
+func routerNets(r *CloudRouter, gateway string) (all, mine []netip.Prefix) {
 	for _, g := range r.Gateways {
 		for _, n := range []string{g.IPv4, g.IPv6} {
 			if p, err := netip.ParsePrefix(n); err == nil {
-				gwNets = append(gwNets, p.Masked())
+				all = append(all, p.Masked())
 				if g.ID == gateway {
-					w.Allowed = append(w.Allowed, p.Masked())
+					mine = append(mine, p.Masked())
 				}
 			}
+		}
+	}
+	return all, mine
+}
+
+// WantUplink rechnet aus, was diese Node am Cloud Router melden soll und welche fremden Netze sie annimmt. Gemeldete
+// Netze anderer werden nie blind uebernommen: automatisch gilt nur ein privates Netz (RFC 1918, ULA), das sich mit
+// nichts Eigenem ueberschneidet - sonst koennte eine Gegenstelle Verkehr an sich ziehen (z. B. den zu einem DNS-Server).
+// Ein eigenes Netz, das ein anderer Standort schon meldet (zwei Mal 192.168.178.0/24), meldet diese Node nicht.
+func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self string, sel ...SiteSel) UplinkWant {
+	var w UplinkWant
+	var pick SiteSel
+	if len(sel) > 0 {
+		pick = sel[0]
+	}
+	gwNets, mine := routerNets(r, gateway)
+	w.Allowed = append(w.Allowed, mine...)
+	var others []netip.Prefix            // was andere Peers schon melden
+	announced := map[netip.Prefix]bool{} // was diese Node schon meldet: bleibt, auch wenn spaeter ein anderer dasselbe meldet
+	for _, rt := range r.Routes {
+		p, err := netip.ParsePrefix(rt.Destination)
+		if err != nil || rt.System || rt.Peer == "" || rt.State == ipv64api.CRDeleting || p.Bits() == 0 {
+			continue
+		}
+		if self != "" && rt.Peer == self {
+			announced[p.Masked()] = true
+		} else {
+			others = append(others, p.Masked())
 		}
 	}
 	seen := map[netip.Prefix]bool{}
@@ -273,12 +333,14 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 		}
 		p = p.Masked()
 		seen[p] = true
-		own = append(own, p)
-		if overlapsAny(p, gwNets) {
+		switch {
+		case overlapsAny(p, gwNets):
 			w.Unsent = append(w.Unsent, SkippedNet{p, "gateway"})
-			return
+		case !announced[p] && overlapsAny(p, others):
+			w.Unsent = append(w.Unsent, SkippedNet{p, "taken"})
+		default:
+			w.Routes = append(w.Routes, p)
 		}
-		w.Routes = append(w.Routes, p)
 	}
 	for _, p := range nets.Home {
 		add(p)
@@ -292,12 +354,10 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 			add(s.Net6)
 		}
 	}
-	for _, u := range nets.Local {
-		own = append(own, u.Prefix)
-	}
+	own := ownNets(nets, servers)
 	taken := map[netip.Prefix]bool{}
 	for _, rt := range r.Routes {
-		if rt.System || rt.Disabled || rt.Peer == self || rt.Peer == "" || rt.State == ipv64api.CRDeleting {
+		if rt.System || rt.Disabled || rt.Peer == self || rt.Peer == "" || rt.State == ipv64api.CRDeleting || pick.Off[rt.Peer] {
 			continue
 		}
 		p, err := netip.ParsePrefix(rt.Destination)
@@ -306,17 +366,12 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 		}
 		p = p.Masked()
 		taken[p] = true
-		switch {
-		case p.Bits() == 0:
-			w.Rejected = append(w.Rejected, SkippedNet{p, "default"})
-		case !p.Addr().IsPrivate():
-			w.Rejected = append(w.Rejected, SkippedNet{p, "public"})
-		case overlapsAny(p, own):
-			w.Rejected = append(w.Rejected, SkippedNet{p, "own"})
-		case overlapsAny(p, gwNets):
-			// liegt schon im Netz eines Gateways
-		default:
+		switch why := classifyNet(p, own, gwNets, pick); why {
+		case "":
 			w.Allowed = append(w.Allowed, p)
+		case "gateway": // liegt schon im Netz eines Gateways
+		default:
+			w.Rejected = append(w.Rejected, SkippedNet{p, why})
 		}
 	}
 	sortPrefixes(w.Routes)
@@ -374,7 +429,7 @@ func (m *Module) Uplink(ctx context.Context) (UplinkStatus, bool, error) {
 			st.Lost = true
 		} else {
 			servers, _ := m.st.Servers(ctx)
-			w := WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer)
+			w := WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, m.siteSel(ctx))
 			st.Routes, st.Unsent, st.Rejected = w.Routes, w.Unsent, w.Rejected
 			st.Missing = missingRoutes(r, row.Peer, w.Routes)
 		}
@@ -463,7 +518,17 @@ func (m *Module) uplinkCheck(ctx context.Context, in UplinkInput) (*CloudState, 
 		return nil, pv, &LimitError{"peers", s.Account.Peers.Limit}
 	}
 	pv.NewPeer, pv.Peers = true, g.Peers
-	pv.Want = WantUplink(m.Nets(ctx), servers, r, g.ID, "")
+	pv.Want = WantUplink(m.Nets(ctx), servers, r, g.ID, "", m.siteSel(ctx))
+	// gleiches Heimnetz an zwei Standorten: nicht einrichten - an einem Standort muss das Heimnetz umgestellt werden
+	home := map[netip.Prefix]bool{}
+	for _, p := range m.Nets(ctx).Home {
+		home[p.Masked()] = true
+	}
+	for _, u := range pv.Want.Unsent {
+		if u.Why == "taken" && home[u.Prefix] {
+			return nil, pv, &ClashError{Net: u.Prefix}
+		}
+	}
 	return s, pv, nil
 }
 
@@ -574,7 +639,7 @@ func (m *Module) uplinkDrift(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	w := WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer)
+	w := WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, m.siteSel(ctx))
 	var have []netip.Prefix
 	for _, n := range p.AllowedIPs {
 		if x, err := netip.ParsePrefix(n.Network); err == nil {
@@ -623,7 +688,7 @@ func (m *Module) uplinkSend(ctx context.Context, c *ipv64api.Client, key string,
 		if err != nil {
 			return err
 		}
-		w := WantUplink(m.Nets(ctx), servers, r, a["gateway"], a["peer"])
+		w := WantUplink(m.Nets(ctx), servers, r, a["gateway"], a["peer"], m.siteSel(ctx))
 		if err := m.setAllowed(ctx, c, key, a["peer"], joinPrefixes(w.Allowed)); err != nil {
 			return err
 		}
@@ -689,6 +754,12 @@ func (m *Module) uplinkSend(ctx context.Context, c *ipv64api.Client, key string,
 	case "uplink.forget": // lokal trennen
 		if err := m.st.DeleteUplink(ctx); err != nil {
 			return err
+		}
+		// Auswahl der Standorte und bestaetigte Netze gelten nur fuer diese Verbindung
+		for _, key := range []string{setSitesOff, setSitesOK} {
+			if err := m.core.DeleteSetting(ctx, key); err != nil {
+				m.log.Warn("site selection not cleared", "err", err)
+			}
 		}
 		m.Sync(ctx)
 	default:
