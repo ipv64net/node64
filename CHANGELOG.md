@@ -11,6 +11,11 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 - VPN64: Standorte direkt verbinden, ohne Cloud Router – Einladung an der erreichbaren Node64 erstellen, an der anderen einfügen; die Netze gleichen beide danach selbst ab. Auch Router ohne Node64 (FRITZ!Box, OPNsense, UniFi) lassen sich als Standort anlegen.
 - VPN64: Routen im Router prüfen – Node64 nennt die Routen, die der Router zu Hause braucht, und prüft auf Knopfdruck, ob sie sitzen. Direkt verbundene Standorte stehen als Karten in der Übersicht.
 
+## 1.7.12 – 2026-11-23
+
+- Monitor64: keine „Unbekannt“-Meldung mit Entwarnung mehr nach dem Einschalten eines Hosts (Anlaufzeit, #275, #274); fehlende Daten heißen „keine Daten“; nach dem Löschen eines Hosts keine Meldung mehr (#263); UniFi-Bestätigungen überstehen einen kurz offline gemeldeten Switch (#272); SNMP-Geräte ohne GETBULK (z. B. Brother, HP) werden wieder vollständig abgefragt (#269).
+- Healthchecks: „Jetzt prüfen“ im Cluster ohne ipv64-Konto (#271); Sortierung bleibt beim Aktualisieren (#261); pausierte Checks ohne Erinnerungen; Node-Namen statt IDs bei „teilweise gestört“ (#273).
+
 ## 1.7.11 – 2026-11-22
 
 - PROXY64: Let’s-Encrypt-Prüfungen (HTTP-01) scheitern nicht mehr an Blocklisten, Honeypot-Sperre oder Ländersperre – auch hinter Proxy-Hosts mit „HTTPS erzwingen“ (z. B. Mailcow).
