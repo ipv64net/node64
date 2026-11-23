@@ -43,6 +43,8 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("GET /api/vpn64/sites", api(m.apiSites))
 	mux.Handle("PUT /api/vpn64/sites/networks", api(m.apiSiteNet))
 	mux.Handle("PUT /api/vpn64/sites/{peer}", api(m.apiSiteSave))
+	mux.Handle("GET /api/vpn64/sites/routes", api(m.apiHomeRoutes))
+	mux.Handle("POST /api/vpn64/sites/routes/check", api(m.apiHomeRoutesCheck))
 	mux.Handle("GET /api/vpn64/sites/direct", api(m.apiDirect))
 	mux.Handle("POST /api/vpn64/sites/direct/invite", admin(m.apiDirectInvite)) // liefert ein Geheimnis: nur Administratoren
 	mux.Handle("POST /api/vpn64/sites/direct/join", api(m.apiDirectJoin))
@@ -856,6 +858,47 @@ func (m *Module) siteFail(w http.ResponseWriter, err error) {
 		return
 	}
 	m.apiFail(w, err)
+}
+
+// apiHomeRoutes liefert die Routen, die der Router im Heimnetz braucht (Netze anderer Standorte, VPN-Netze ohne NAT),
+// mit dem Ergebnis der letzten Pruefung.
+func (m *Module) apiHomeRoutes(w http.ResponseWriter, r *http.Request) {
+	routes, chk := m.RouterRoutes(r.Context())
+	node := m.Nets(r.Context()).Addr4
+	out := make([]map[string]any, 0, len(routes))
+	for _, rt := range routes {
+		e := map[string]any{"network": rt.Net.String()}
+		if rt.Net.Addr().Is4() && node.IsValid() {
+			e["gateway"] = node.String()
+		}
+		if rt.Server != "" {
+			e["server"] = rt.Server
+		}
+		if rt.State != "" {
+			e["state"] = rt.State
+		}
+		if rt.Why != "" {
+			e["reason"] = rt.Why
+		}
+		out = append(out, e)
+	}
+	res := map[string]any{"routes": out}
+	if chk != nil {
+		res["checked"] = chk.At.UTC().Format(time.RFC3339)
+		if chk.Gateway.IsValid() {
+			res["router"] = chk.Gateway.String()
+		}
+		if chk.Port > 0 {
+			res["port"] = chk.Port
+		}
+	}
+	writeJSON(w, http.StatusOK, res)
+}
+
+// apiHomeRoutesCheck prueft, ob die Routen im Router sitzen, und liefert die Liste mit dem Ergebnis.
+func (m *Module) apiHomeRoutesCheck(w http.ResponseWriter, r *http.Request) {
+	m.CheckRoutes(r.Context())
+	m.apiHomeRoutes(w, r)
 }
 
 // apiDirect liefert die direkt verbundenen Standorte.

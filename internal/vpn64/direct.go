@@ -328,10 +328,15 @@ func offerNets(nets HostNets, servers []Server) []netip.Prefix {
 // directNets ordnet ein, was die direkt verbundenen Standorte melden: je Standort (UID des Eintrags bzw. der
 // Verbindung) seine Netze mit Zustand. taken sind die Netze, die schon vergeben sind (eigene, Cloud Router). Wer zuerst
 // da war, behaelt ein Netz: Standorte an VPN-Servern in ihrer Reihenfolge, dann die Verbindungen.
-func directNets(taken []netip.Prefix, devices []Device, links []Link, sel SiteSel, now time.Time) map[string][]SiteNet {
+//
+// peers nennt je Standort die Adresse, unter der seine Gegenstelle fuer diese Node erreichbar ist (WireGuard-Endpoint).
+// Ein Netz, in dem diese Adresse liegt, wird nie angenommen: Mit der Route dorthin liefen auch die WireGuard-Pakete an
+// die Gegenstelle in den Tunnel - er riss ab (zwei Standorte im selben gerouteten Netz, ohne NAT dazwischen).
+func directNets(taken []netip.Prefix, devices []Device, links []Link, sel SiteSel, now time.Time, peers map[string]netip.Addr) map[string][]SiteNet {
 	taken = append([]netip.Prefix{}, taken...)
 	out := map[string][]SiteNet{}
 	rate := func(uid string, nets []netip.Prefix, on bool) {
+		peer := peers[uid]
 		seen := map[netip.Prefix]bool{}
 		for _, p := range nets {
 			if !p.IsValid() || seen[p.Masked()] {
@@ -345,6 +350,8 @@ func directNets(taken []netip.Prefix, devices []Device, links []Link, sel SiteSe
 				n.State = "off"
 			case p.Bits() == 0:
 				n.State, n.Why = "rejected", "default"
+			case peer.IsValid() && p.Contains(peer):
+				n.State, n.Why = "rejected", "endpoint"
 			case overlapsAny(p, taken):
 				n.State, n.Why = "rejected", "own"
 			case !p.Addr().IsPrivate() && !sel.OK[p]:
@@ -400,7 +407,48 @@ func (m *Module) rateDirect(ctx context.Context, servers []Server, devices []Dev
 	for _, u := range m.cloudUses(ctx) {
 		taken = append(taken, u.Prefix)
 	}
-	return directNets(taken, devices, links, m.siteSel(ctx), m.now())
+	return directNets(taken, devices, links, m.siteSel(ctx), m.now(), m.sitePeers(servers, devices, links))
+}
+
+// sitePeers: je direkt verbundenem Standort die Adresse seiner Gegenstelle, so wie der Kernel sie kennt; fuer eine
+// Verbindung, die noch nicht steht, die Adresse aus der Einladung (wenn es eine Adresse ist, kein Name). Kennt der
+// Kernel gerade keine (neuer Schluessel der Gegenstelle, noch kein Handshake), gilt die zuletzt bekannte weiter.
+func (m *Module) sitePeers(servers []Server, devices []Device, links []Link) map[string]netip.Addr {
+	stats, _ := m.eng.Stats()
+	out := map[string]netip.Addr{}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.peerAddrs == nil {
+		m.peerAddrs = map[string]netip.Addr{}
+	}
+	set := func(uid, endpoint string) bool {
+		ap, err := netip.ParseAddrPort(endpoint)
+		if err == nil {
+			out[uid] = ap.Addr().Unmap()
+			m.peerAddrs[uid] = out[uid]
+		}
+		return err == nil
+	}
+	last := func(uid string) {
+		if a, ok := m.peerAddrs[uid]; ok {
+			out[uid] = a
+		}
+	}
+	iface := map[string]string{}
+	for _, s := range servers {
+		iface[s.UID] = s.IfName()
+	}
+	for _, d := range devices {
+		if d.IsSite() && !set(d.UID, stats[iface[d.Server]][d.PublicKey].Endpoint) {
+			last(d.UID)
+		}
+	}
+	for _, l := range links {
+		if !set(l.UID, stats[l.IfName()][l.PeerKey].Endpoint) && !set(l.UID, l.Endpoint) {
+			last(l.UID)
+		}
+	}
+	return out
 }
 
 // directAccepted: alle Netze, die diese Node von direkt verbundenen Standorten annimmt, samt den Tunnel-Adressen der

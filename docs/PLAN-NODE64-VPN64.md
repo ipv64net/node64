@@ -991,6 +991,7 @@ Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Ho
 | 2026-11-22 | **V3 Teil 3 – Oberfläche (VPN64 0.5.0).** Karte *Cloud-Verbindung* im Reiter Cloud Router 64, Übersicht mit vier Spalten wie in der Vorschau, Wege und zweiter QR-Code am Gerät, Kennzeichnung „diese Node64“ und „Gerät von Node64“, Doku. | siehe `git log` |
 | 2026-11-22 | **V4 Teil 1 – Standorte über das VPN Gateway (VPN64 0.6.0).** Reiter *Standorte*, Auswahl „Heimnetz und alle Standorte“, Annahme fremder Netze mit Auswahl und Bestätigung, gleiche Netze an zwei Standorten, API `/api/vpn64/sites`. Einzelheiten in 19.8. | siehe `git log` |
 | 2026-11-22 | **V4 Teil 2 – Standorte direkt, per Einladung (VPN64 0.7.0).** Einladung erstellen und einfügen, eigene Schnittstelle `n64s2s<n>`, Abgleich der Netze durch den Tunnel, Router ohne Node64, Bereich *Direkt verbunden*, API `/api/vpn64/sites/direct`. Einzelheiten in 19.9. | siehe `git log` |
+| 2026-11-23 | **Reste aus V4 (VPN64 0.8.0).** Routen im Router prüfen (`routecheck.go`: Liste, Proben mit Marke und `snat`, Ergebnis je Route, Knopf im Reiter *Standorte*, API `/api/vpn64/sites/routes`), Karten für selbst aufgebaute Verbindungen in der Übersicht. Beim Prüfen gefunden und behoben: Abgleiche laufen nacheinander; ein Netz mit der Adresse der Gegenstelle wird nicht angenommen. Einzelheiten in 19.10. | siehe `git log` |
 
 ### 19.1 Prüfung von Teil 2 auf der Testnode (Host-Netz, echte WireGuard-Clients in Containern)
 
@@ -1199,9 +1200,76 @@ Geprüft:
 Nicht geprüft: IPv6 zwischen direkt verbundenen Standorten (die Test-Netze hatten kein IPv6), ein echter Router ohne
 Node64 als Gegenstelle (nur Konfiguration und Kernel-Seite), Einladung über das Internet statt im selben Host.
 
-Offen aus V4: der Test „sitzt die Route im Router?“ (6.6) und die Karte für selbst aufgebaute Verbindungen in der
-Übersicht.
+Die Reste aus V4 – der Test „sitzt die Route im Router?“ (6.6) und die Karte für selbst aufgebaute Verbindungen in
+der Übersicht – stehen in 19.10.
 
-**Als Nächstes:** V1 bis V3 mit Dennis ansehen (Testnode 8094; der Key des Testkontos ist dort hinterlegt), dann
+### 19.10 Reste aus V4 – Routen prüfen, Karten in der Übersicht (VPN64 0.8.0)
+
+Gebaut: `routecheck.go` (Liste der Routen für den Router, Proben, Prüfung), `routedial_linux.go` (Verbindungsversuch
+mit Marke), Regeln mit Marke und `snat` in der Kette `postrouting`, Knopf *Routen prüfen* im Reiter *Standorte*, API
+`/api/vpn64/sites/routes`, Karten *Standort* und *Standort-Verbindung* in der Übersicht (`directTopo`).
+
+Entscheidungen:
+
+- **Was geprüft wird:** die Liste *Routen im Router zu Hause* – die Netze der anderen Standorte und, neu, die
+  VPN-Netze der VPN-Server ohne NAT (am VPN-Server führt ein Verweis dorthin). Nur IPv4; IPv6 steht als „wird nicht
+  geprüft“ in der Liste.
+- **Wie:** Node64 fragt den Router (das Standard-Gateway) je Netz so, wie es ein Gerät aus diesem Netz täte: ein
+  TCP-Verbindungsversuch an einen Port, auf dem der Router antwortet (53, 80, 443 oder 22 – vorher mit der eigenen
+  Adresse ermittelt), der Absender per `snat` auf eine Adresse aus dem Netz gesetzt. Die Regel trifft nur Pakete
+  mit der Marke der Probe (`SO_MARK`, `0x6e36…`) an den Router und steht vor allen anderen NAT-Regeln. Antwort
+  (verbunden oder abgelehnt) = Route sitzt; keine Antwort in 2,5 s = fehlt. Die Antwort übersetzt conntrack zurück,
+  sie landet am eigenen Socket; kein Paket geht in einen Tunnel.
+- **Der Absender ist nie eine eigene Adresse der Node** (gemessen): Mit der Adresse des VPN-Servers (`10.8.0.1`)
+  als Absender antwortete der Router im Testnetz (UniFi) auch ohne Route – die Node beantwortet für ihre eigenen
+  Adressen ARP-Anfragen im Heimnetz. Mit einer fremden Adresse aus demselben Netz kam keine Antwort. Die Probe
+  nimmt deshalb die letzte Adresse des Netzes, die keine eigene ist.
+- **Nicht prüfbar, mit Grund:** Bridge-Netz (das Gateway ist der Docker-Host), kein Standard-Gateway, der Router
+  antwortet auf keinem der Ports, `NET_ADMIN` fehlt, die Regel der Probe steht noch nicht.
+- **Auf Knopfdruck**, nicht laufend; das Ergebnis steht bis zum Neustart in der Liste.
+- **Übersicht:** Ein Standort, zu dem diese Node die Verbindung selbst aufbaut, steht links (mit seinen Netzen),
+  die Verbindung in der Spalte der Node, von dort die Linie ins Heimnetz. Ohne eigenen VPN-Server stehen die Karten
+  über dem Assistenten für den ersten Server. Standorte an einem VPN-Server stehen wie bisher bei dessen Geräten.
+
+Beim Prüfen gefunden und behoben:
+
+- **Abgleiche nacheinander:** Liefen zwei Abgleiche mit dem Kernel im selben Augenblick (Schleife und eine
+  Änderung), konnte der mit dem älteren Stand zuletzt schreiben – ein eben angelegter VPN-Server galt bis zum
+  nächsten Takt als nicht laufend. `Sync` läuft jetzt unter einer eigenen Sperre.
+- **Netz mit der Adresse der Gegenstelle:** Sehen sich zwei direkt verbundene Node64 unter Adressen, die in einem
+  gemeldeten Netz liegen (beide im selben gerouteten Netz, ohne NAT dazwischen – so auch zwei Test-Nodes auf der
+  agentbox), legte die annehmende Seite die Route zu diesem Netz in den Tunnel; damit liefen auch ihre
+  WireGuard-Pakete an die Gegenstelle in den Tunnel, und die Verbindung riss beim ersten Abgleich ab. Ein solches
+  Netz wird jetzt abgelehnt (Grund `endpoint`, in der Oberfläche „darin liegt die Adresse der Gegenstelle“); die
+  Adresse kommt aus dem Kernel, vor dem ersten Handshake aus der Einladung, nach einem Schlüsselwechsel gilt die
+  zuletzt bekannte weiter. Über das Internet tritt das nicht auf.
+
+Geprüft:
+
+- **Nachbau** (`TestProbes`, `TestCheckRoutes`, `TestRoutesPage`, `TestOverviewLinks`, `TestDirectEndpointNet`):
+  Liste, Proben und Regeln, Ergebnisse je Zustand, Seite, API, Karten und Linien, Ablehnung samt Grund.
+- **Echt, Routenprüfung im Kernel** (`/root/vpn64/v4r_test.py`, 22 Prüfungen): Node64 und ein Linux-„Router“ als
+  Container an einem macvlan-Netz. Ohne Route „keine Antwort“, mit Route „Route sitzt“ – für das eigene VPN-Netz
+  und für das Netz eines Standorts –, nach dem Entfernen wieder „keine Antwort“; mit NAT am VPN-Server verdeckt
+  dessen NAT nichts; Router aus = nicht prüfbar. Eine Prüfung dauert 2,5 bis 4 s. Am VPN-Server ging dabei kein
+  Paket hinaus.
+- **Echt, am Router des Testnetzes** (UniFi, keine Routen eingetragen): beide Netze „keine Antwort“ – richtig.
+- **Echt, Testnode 8094 mit einer zweiten Node64 auf derselben Box** (`routesui.py`): Verbindung per Einladung
+  steht nach 4 s und bleibt stehen; das Heimnetz der Testnode lehnt die zweite Node mit dem Grund `endpoint` ab.
+- **Wiederholt:** `v4d_test.py` (zwei Node64 direkt) und `v4_test.py` (Standorte über das Testkonto) laufen mit
+  dem neuen Stand durch; ganze Testreihe und Race-Detektor (dreimal) unter Linux sauber.
+- **Sichtprüfung** (hell, dunkel, schmal): Übersicht mit den neuen Karten, Reiter *Standorte* vor und nach der
+  Prüfung, Verweis am VPN-Server.
+
+Nicht geprüft: „Route sitzt“ an einem echten Router mit eingetragener Route (FRITZ!Box, UniFi) – nur am
+Linux-Router im Container; ein Router, der Absendern aus fremden Netzen grundsätzlich nicht antwortet (dann bleibt
+es bei „keine Antwort“, der Hinweis in der Oberfläche nennt das); IPv6.
+
+Offen (nicht gebaut): Nach einem Neustart einer Node64 **im Container** kennt sie die Adresse der Gegenstelle erst
+nach deren nächstem Handshake; liegt diese Adresse in einem gemeldeten Netz, kann die Verbindung bis zum nächsten
+Takt (höchstens eine Minute) stocken. Wer das ganz ausschließen will, braucht eigene Routing-Regeln für die
+WireGuard-Pakete (Marke und eigene Tabelle wie bei `wg-quick`) – bisher nicht nötig.
+
+**Als Nächstes:** V1 bis V4 mit Dennis ansehen (Testnode 8094; der Key des Testkontos ist dort hinterlegt), dann
 nach `main` übernehmen (Ansage von Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de
-nennen. V4 ist bis auf die oben genannten Reste gebaut; V5 nur bei Bedarf.
+nennen. V4 ist gebaut; V5 nur bei Bedarf.

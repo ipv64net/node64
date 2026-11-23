@@ -145,6 +145,25 @@
 </div>
 {{end}}
 
+{{/* Zustand eines direkt verbundenen Standorts als Text. D = directView. */}}
+{{define "vpn64-directstate"}}{{if eq .D.State "on"}}{{.V.T "vpn64.state.on"}}{{else if eq .D.State "off"}}{{.V.T "vpn64.state.disabled"}}{{else if eq .D.State "wait"}}{{.V.T "vpn64.direct.state_wait" "date" (.V.Date .D.Expires)}}{{else if eq .D.State "expired"}}{{.V.T "vpn64.direct.state_expired"}}{{else if eq .D.State "fresh"}}{{.V.T "vpn64.direct.state_fresh"}}{{else if .D.Last.IsZero}}{{.V.T "vpn64.topo.peer_off"}}{{else}}{{.V.T "vpn64.state.last" "ago" (.V.Ago .D.Last)}}{{end}}{{end}}
+
+{{/* Uebersicht: ein Standort, zu dem diese Node die Verbindung selbst aufbaut - links der Standort, in der Mitte die Verbindung. D = directView. */}}
+{{define "vpn64-sitecard"}}
+<a class="vpn-card" id="vpn64-s-{{.D.UID}}" href="/vpn64/sites#vpn64-direct">
+	<span class="vpn-ct"><i class="bi bi-buildings text-body-secondary"></i><span class="vpn-cn">{{.D.Name}}</span><span class="vpn-dot {{.D.Dot}}"></span></span>
+	<span class="vpn-cs font-monospace">{{.D.Sub}}</span>
+	<span class="vpn-cs">{{template "vpn64-directstate" (dict "V" .V "D" .D)}}</span>
+</a>
+{{end}}
+{{define "vpn64-linkcard"}}
+<a class="vpn-card node" id="vpn64-l-{{.D.UID}}" href="/vpn64/sites#vpn64-direct">
+	<span class="vpn-ct"><i class="bi bi-arrow-left-right text-body-secondary"></i><span class="vpn-cn">{{.V.T "vpn64.topo.link_title"}}</span><span class="vpn-dot {{.D.Dot}}"></span></span>
+	<span class="vpn-cs font-monospace">{{.D.Endpoint}}</span>
+	<span class="vpn-cs">{{if .D.Error}}{{.V.T "vpn64.state.error"}}{{else if .D.Connected}}{{.V.T "vpn64.topo.link_on" "name" .D.Name}}{{else}}{{.V.T "vpn64.topo.link_to" "name" .D.Name}}{{end}}</span>
+</a>
+{{end}}
+
 {{/* Netze eines anderen Standorts als Marken, mit Bestaetigung fuer oeffentliche Netze. Nets = []siteNetView. */}}
 {{define "vpn64-sitenets"}}
 <div class="d-flex flex-wrap align-items-center gap-1 mt-1">

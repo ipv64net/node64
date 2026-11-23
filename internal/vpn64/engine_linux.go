@@ -454,6 +454,9 @@ func ruleExprs(r Rule) ([]expr.Any, error) {
 			&expr.Bitwise{SourceRegister: 1, DestRegister: 1, Len: 4, Mask: binaryutil.NativeEndian.PutUint32(expr.CtStateBitESTABLISHED | expr.CtStateBitRELATED), Xor: []byte{0, 0, 0, 0}},
 			&expr.Cmp{Op: expr.CmpOpNeq, Register: 1, Data: []byte{0, 0, 0, 0}})
 	}
+	if r.Mark != 0 {
+		ex = append(ex, &expr.Meta{Key: expr.MetaKeyMARK, Register: 1}, &expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: binaryutil.NativeEndian.PutUint32(r.Mark)})
+	}
 	if r.In != "" {
 		ex = append(ex, &expr.Meta{Key: expr.MetaKeyIIFNAME, Register: 1}, &expr.Cmp{Op: expr.CmpOpEq, Register: 1, Data: ifname(r.In)})
 	}
@@ -507,6 +510,11 @@ func ruleExprs(r Rule) ([]expr.Any, error) {
 		ex = append(ex, &expr.Verdict{Kind: expr.VerdictDrop})
 	case VerdictMasquerade:
 		ex = append(ex, &expr.Masq{})
+	case VerdictSNAT: // nur IPv4 und nur mit einem Ziel (das legt die Familie fest)
+		if !r.To.Is4() || !r.Dst.IsValid() || !r.Dst.Addr().Is4() {
+			return nil, fmt.Errorf("vpn64: snat needs an ipv4 address and an ipv4 destination: %s", r.To)
+		}
+		ex = append(ex, &expr.Immediate{Register: 1, Data: r.To.AsSlice()}, &expr.NAT{Type: expr.NATTypeSourceNAT, Family: unix.NFPROTO_IPV4, RegAddrMin: 1, RegAddrMax: 1})
 	default:
 		return nil, fmt.Errorf("vpn64: unknown verdict %q", r.Verdict)
 	}
@@ -516,7 +524,7 @@ func ruleExprs(r Rule) ([]expr.Any, error) {
 func hashRules(rules []Rule) [32]byte {
 	h := sha256.New()
 	for _, r := range rules {
-		fmt.Fprintf(h, "%s|%s|%s|%v|%s|%s|%s|%d|%v|%s\n", r.Chain, r.In, r.Out, r.OutNot, r.Src, r.Dst, r.Proto, r.DPort, r.Established, r.Verdict)
+		fmt.Fprintf(h, "%s|%s|%s|%v|%s|%s|%s|%d|%v|%d|%s|%s\n", r.Chain, r.In, r.Out, r.OutNot, r.Src, r.Dst, r.Proto, r.DPort, r.Established, r.Mark, r.To, r.Verdict)
 	}
 	var out [32]byte
 	copy(out[:], h.Sum(nil))

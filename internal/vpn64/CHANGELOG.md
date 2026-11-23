@@ -1,5 +1,13 @@
 # VPN64 – Änderungen
 
+## 0.8.0 – unveröffentlicht
+
+- Routen im Router prüfen: Im Reiter *Standorte* zeigt *Routen prüfen* je Netz, ob der Router zu Hause die Route zu dieser Node hat – „Route sitzt“ oder „keine Antwort“. Die Prüfung fragt nur den Router, ändert nichts und schickt nichts in einen Tunnel. Nicht prüfbar sind IPv6 und Node64 im Bridge-Netz von Docker.
+- Die Liste *Routen im Router zu Hause* nennt jetzt auch die VPN-Netze der VPN-Server ohne *NAT ins Heimnetz*; am VPN-Server führt ein Verweis dorthin.
+- Übersicht: Standorte, zu denen diese Node die Verbindung selbst aufbaut, stehen als Karten in der Übersicht (Standort mit seinen Netzen, Verbindung, Linie ins Heimnetz) – auch ohne eigenen VPN-Server.
+- Direkt verbundene Standorte im selben gerouteten Netz (ohne NAT dazwischen): Ein gemeldetes Netz, in dem die Adresse der Gegenstelle selbst liegt, wird nicht mehr angenommen – mit der Route dorthin riss die Verbindung ab. Der Reiter *Standorte* nennt den Grund.
+- Lokale API `GET /api/vpn64/sites/routes` und `POST /api/vpn64/sites/routes/check`.
+
 ## 0.7.0 – unveröffentlicht
 
 - Standorte direkt verbinden, ohne Cloud Router: An der Node64, die aus dem Internet erreichbar ist, eine Einladung erstellen und an der anderen einfügen – fertig. Die andere Seite braucht keine Portweiterleitung und keinen VPN-Server; der Verkehr läuft direkt zwischen den Standorten.

@@ -301,8 +301,8 @@ func TestSitesPages(t *testing.T) {
 	body := w.page("/vpn64/sites", `data-site="`+other.ID+`"`, "Node64 Eltern", `<span class="badge text-bg-success font-monospace">192.168.50.0/24</span>`,
 		`<span class="badge text-bg-warning font-monospace">8.8.8.0/24</span>`, "Trotzdem annehmen", "öffentliche Adressen",
 		`<span class="badge text-bg-danger font-monospace">10.8.0.0/16</span>`, "gehört dieser Node", "Abwählen",
-		`<td class="font-monospace">192.168.50.0/24</td>`)
-	if strings.Contains(body, `<td class="font-monospace">8.8.8.0/24</td>`) {
+		`data-route="192.168.50.0/24"`)
+	if strings.Contains(body, `data-route="8.8.8.0/24"`) {
 		t.Fatal("unbestaetigtes Netz in der Liste fuer den Router")
 	}
 	// Uebersicht: der andere Standort als Karte mit seinen Netzen, weiter zum Reiter "Standorte"
@@ -314,14 +314,14 @@ func TestSitesPages(t *testing.T) {
 	}
 	wait()
 	m.Cloud(ctx, true)
-	w.page("/vpn64/sites", `<span class="badge text-bg-success font-monospace">8.8.8.0/24</span>`, `<td class="font-monospace">8.8.8.0/24</td>`)
+	w.page("/vpn64/sites", `<span class="badge text-bg-success font-monospace">8.8.8.0/24</span>`, `data-route="8.8.8.0/24"`)
 	w.post("/vpn64/sites/nets", url.Values{"network": {"kaputt"}, "on": {"1"}})
 	w.page("/vpn64/sites", "alert-danger", "Das Ziel muss ein Netz sein")
 	w.post("/vpn64/sites/"+other.ID+"/toggle", url.Values{"name": {"Node64 Eltern"}, "on": {"0"}})
 	wait()
 	m.Cloud(ctx, true)
 	body = w.page("/vpn64/sites", "ist abgewählt", `<span class="badge text-bg-light border font-monospace">192.168.50.0/24</span>`, ">Annehmen</button>")
-	if strings.Contains(body, `<td class="font-monospace">192.168.50.0/24</td>`) {
+	if strings.Contains(body, `data-route="192.168.50.0/24"`) {
 		t.Fatal("abgewaehlter Standort in der Liste fuer den Router")
 	}
 

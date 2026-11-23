@@ -75,7 +75,7 @@
 				{{else}}<span class="fw-semibold"><i class="bi bi-buildings text-body-secondary"></i> {{.Name}}</span>{{end}}
 				<span class="font-monospace text-body-secondary">{{.Addr}}</span>
 				<span class="text-body-secondary me-auto">{{if .Manual}}{{$.T "vpn64.direct.role_manual" "server" .Server}}{{else if .Host}}{{$.T "vpn64.direct.role_host" "server" .Server}}{{else}}{{$.T "vpn64.direct.role_client" "endpoint" .Endpoint}}{{end}}</span>
-				<span class="text-body-secondary">{{if eq .State "on"}}{{$.T "vpn64.state.on"}}{{else if eq .State "off"}}{{$.T "vpn64.state.disabled"}}{{else if eq .State "wait"}}{{$.T "vpn64.direct.state_wait" "date" ($.Date .Expires)}}{{else if eq .State "expired"}}{{$.T "vpn64.direct.state_expired"}}{{else if eq .State "fresh"}}{{$.T "vpn64.direct.state_fresh"}}{{else if .Last.IsZero}}{{$.T "vpn64.topo.peer_off"}}{{else}}{{$.T "vpn64.state.last" "ago" ($.Ago .Last)}}{{end}}</span>
+				<span class="text-body-secondary">{{template "vpn64-directstate" (dict "V" $ "D" .)}}</span>
 				{{if not $d.ReadOnly}}
 				{{if not .Host}}
 				<form method="post" action="/vpn64/sites/direct/{{.UID}}/nat" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">
@@ -165,10 +165,18 @@
 		<div class="card mb-3" id="vpn64-sites-router">
 			<div class="card-header"><i class="bi bi-router text-primary"></i> {{.T "vpn64.sites.router"}}</div>
 			<div class="card-body small">
-				<p class="text-body-secondary">{{.T "vpn64.sites.router_hint"}}{{if not $d.NAT}} {{.T "vpn64.sites.router_nonat"}}{{end}}</p>
-				<table class="table table-sm mb-2"><thead><tr><th>{{.T "vpn64.cloud.route_dst"}}</th><th>Gateway</th></tr></thead><tbody id="vpn64-sites-routes" data-live>
-					{{range $d.Routes}}<tr><td class="font-monospace">{{.Net}}</td><td>{{if .Via}}<span class="font-monospace">{{.Via}}</span>{{else if .V6}}{{$.T "vpn64.sites.router_node6"}}{{else}}{{$.T "vpn64.sites.router_node"}}{{end}}</td></tr>{{end}}
-				</tbody></table>
+				{{if $d.SiteRoutes}}<p class="text-body-secondary">{{.T "vpn64.sites.router_hint"}}{{if not $d.NAT}} {{.T "vpn64.sites.router_nonat"}}{{end}}</p>{{end}}
+				{{if $d.OwnRoutes}}<p class="text-body-secondary">{{.T "vpn64.sites.router_own"}}</p>{{end}}
+				<div class="table-responsive"><table class="table table-sm mb-2"><thead><tr><th>{{.T "vpn64.cloud.route_dst"}}</th><th>Gateway</th><th>{{.T "vpn64.routes.state"}}</th></tr></thead><tbody id="vpn64-sites-routes" data-live>
+					{{range $d.Routes}}<tr data-route="{{.Net}}" data-route-state="{{.State}}"><td><span class="font-monospace text-break">{{.Net}}</span>{{if .Server}}<div class="text-body-secondary">{{$.T "vpn64.routes.own" "name" .Server}}</div>{{end}}</td>
+						<td>{{if .Via}}<span class="font-monospace">{{.Via}}</span>{{else if .V6}}{{$.T "vpn64.sites.router_node6"}}{{else}}{{$.T "vpn64.sites.router_node"}}{{end}}</td>
+						<td>{{if eq .State "ok"}}<span class="text-success"><i class="bi bi-check-circle-fill"></i> {{$.T "vpn64.routes.ok"}}</span>{{else if eq .State "missing"}}<span class="text-danger"><i class="bi bi-x-circle-fill"></i> {{$.T "vpn64.routes.missing"}}</span>{{else if eq .State "unknown"}}<span class="text-body-secondary">{{$.T (print "vpn64.routes.why." .Why)}}</span>{{else}}<span class="text-body-secondary">–</span>{{end}}</td></tr>{{end}}
+				</tbody></table></div>
+				<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+					{{if not $d.ReadOnly}}<form method="post" action="/vpn64/sites/routes/check"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn btn-sm btn-outline-primary" type="submit" id="vpn64-routes-check"><i class="bi bi-signpost-2"></i> {{.T "vpn64.routes.check"}}</button></form>{{end}}
+					<span class="text-body-secondary" id="vpn64-routes-checked" data-live>{{if $d.Checked.IsZero}}{{.T "vpn64.routes.check_hint"}}{{else if $d.CheckPort}}{{.T "vpn64.routes.checked" "ago" (.Ago $d.Checked) "router" $d.CheckGW "port" $d.CheckPort}}{{else}}{{.T "vpn64.routes.checked_none" "ago" (.Ago $d.Checked)}}{{end}}</span>
+				</div>
+				{{if $d.Missing}}<div class="alert alert-warning small py-2" id="vpn64-routes-missing"><i class="bi bi-exclamation-triangle"></i> {{.T "vpn64.routes.missing_hint"}}</div>{{end}}
 				<div class="form-text">{{.T "vpn64.sites.router_where"}}{{if $d.Bridge}} {{.T "vpn64.sites.router_bridge"}}{{end}}</div>
 			</div>
 		</div>

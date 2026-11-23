@@ -135,6 +135,7 @@ type topology struct {
 	Home    string       // Zustand der Karte Heimnetz ("" = keine Linie dorthin)
 	Inet    string       // Zustand der Karte Internet
 	Links   string       // JSON fuer vpn64.js
+	Direct  []directView // Standorte, zu denen diese Node die Verbindung selbst aufbaut (n64s2s<n>)
 	// mit Cloud-Verbindung (hybridui.go): vier Spalten
 	Hybrid     bool
 	Uplink     *uplinkView
@@ -361,6 +362,37 @@ func buildTopo(servers []serverView) topology {
 	return t
 }
 
+// directTopo ergaenzt die Uebersicht um die Verbindungen, die diese Node selbst zu anderen Standorten aufbaut: links
+// der Standort, in der Mitte die Verbindung, von dort (ohne Cloud-Verbindung) die Linie ins Heimnetz - was vom
+// anderen Standort kommt, erreicht das Heimnetz. Standorte an einem VPN-Server stehen schon bei dessen Geraeten.
+func directTopo(t *topology, sites []DirectSite) {
+	var links []topoLink
+	_ = json.Unmarshal([]byte(t.Links), &links)
+	for _, s := range sites {
+		if s.Host {
+			continue
+		}
+		v := toDirectView(s)
+		t.Direct = append(t.Direct, v)
+		links = append(links, topoLink{"vpn64-s-" + v.UID, "vpn64-l-" + v.UID, v.Line})
+		if !t.Hybrid && v.Enabled {
+			st := dotIdle
+			if v.Connected {
+				st = dotOn
+			}
+			links = append(links, topoLink{"vpn64-l-" + v.UID, "vpn64-t-home", st})
+			if t.Home != dotOn {
+				t.Home = st
+			}
+		}
+	}
+	if links == nil {
+		links = []topoLink{}
+	}
+	b, _ := json.Marshal(links)
+	t.Links = string(b)
+}
+
 // load sammelt, was die drei Reiter brauchen.
 func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 	ctx := r.Context()
@@ -416,6 +448,9 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 	if d.Uplink = m.uplinkView(ctx); d.Uplink != nil {
 		d.Ways = Ways
 		hybridTopo(&d.Topo, servers, d.Uplink, m.CloudPeek(ctx))
+	}
+	if direct, err := m.DirectSites(ctx); err == nil {
+		directTopo(&d.Topo, direct)
 	}
 	if cs := m.CloudPeek(ctx); cs != nil {
 		for _, cr := range cs.Routers {

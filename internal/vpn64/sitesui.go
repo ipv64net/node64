@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,6 +20,7 @@ func (m *Module) sitesRoutes(mux *http.ServeMux, g module.Guards) {
 	admin := func(h http.HandlerFunc) http.Handler { return g.Enabled(g.AdminAuth(h)) }
 	mux.Handle("GET /vpn64/sites", page(m.pageSites))
 	mux.Handle("POST /vpn64/sites/nets", page(m.postSiteNet))
+	mux.Handle("POST /vpn64/sites/routes/check", page(m.postRoutesCheck))
 	mux.Handle("POST /vpn64/sites/{peer}/toggle", page(m.postSiteToggle))
 	mux.Handle("POST /vpn64/sites/direct/invite", admin(m.postDirectInvite)) // zeigt ein Geheimnis: nur Administratoren
 	mux.Handle("POST /vpn64/sites/direct/join", page(m.postDirectJoin))
@@ -31,6 +33,7 @@ func (m *Module) sitesRoutes(mux *http.ServeMux, g module.Guards) {
 const (
 	sitesPath  = "/vpn64/sites"
 	directPath = sitesPath + "#vpn64-direct"
+	routesPath = sitesPath + "#vpn64-sites-router"
 )
 
 type siteNetView struct {
@@ -57,7 +60,10 @@ type directView struct {
 	Host      bool
 	Manual    bool
 	Server    string
+	IfName    string
 	Addr      string
+	Sub       string // fuer die Karte der Uebersicht: erstes angenommenes Netz, sonst die Adresse
+	Line      string // Zustand der Linie in der Uebersicht
 	Endpoint  string
 	Dot       string
 	State     string // on, off, wait (Einladung offen), expired, fresh (verbindet sich), idle
@@ -77,9 +83,12 @@ type serverOpt struct {
 
 // routerRoute ist eine Zeile der Liste "Routen im Router zu Hause".
 type routerRoute struct {
-	Net string
-	Via string // Adresse der Node im Heimnetz; leer = unbekannt bzw. IPv6 (dort zaehlt die IPv6-Adresse der Node)
-	V6  bool
+	Net    string
+	Via    string // Adresse der Node im Heimnetz; leer = unbekannt bzw. IPv6 (dort zaehlt die IPv6-Adresse der Node)
+	V6     bool
+	Server string // VPN-Server ohne NAT, dessen Netz das ist; leer = Netz eines anderen Standorts
+	State  string // Ergebnis der letzten Pruefung: ok, missing, unknown; leer = nicht geprueft
+	Why    string
 }
 
 type sitesData struct {
@@ -92,7 +101,13 @@ type sitesData struct {
 	Servers    []serverOpt   // VPN-Server, an denen sich ein Standort einladen laesst
 	Invite     string        // gerade erstellte Einladung (nur dieses eine Mal)
 	InviteName string        // fuer wen
-	Routes     []routerRoute // Netze anderer Standorte, mit der Adresse der Node als Gateway
+	Routes     []routerRoute // was der Router braucht: Netze anderer Standorte und VPN-Netze ohne NAT, Gateway ist die Node
+	SiteRoutes bool          // darunter Netze anderer Standorte
+	OwnRoutes  bool          // ... und VPN-Netze dieser Node
+	Checked    time.Time     // letzte Pruefung der Routen (Null = noch nie)
+	CheckGW    string        // der gefragte Router
+	CheckPort  int
+	Missing    bool // mindestens eine Route blieb ohne Antwort
 	Bridge     bool
 	NAT        bool
 	ReadOnly   bool
@@ -102,8 +117,8 @@ type sitesData struct {
 func (d sitesData) Crumb() string { return d.CrumbText }
 
 func toDirectView(s DirectSite) directView {
-	v := directView{UID: s.UID, Name: s.Name, Host: s.Host, Manual: s.Manual, Server: s.Server, Addr: s.Addr, Endpoint: s.Endpoint, Enabled: s.Enabled, NAT: s.NAT,
-		Expires: s.Expires, Last: s.Last, Error: s.Error, Connected: s.Connected, Dot: dotOff, State: "idle"}
+	v := directView{UID: s.UID, Name: s.Name, Host: s.Host, Manual: s.Manual, Server: s.Server, IfName: s.IfName, Addr: s.Addr, Sub: s.Addr, Endpoint: s.Endpoint, Enabled: s.Enabled,
+		NAT: s.NAT, Expires: s.Expires, Last: s.Last, Error: s.Error, Connected: s.Connected, Dot: dotOff, State: "idle", Line: dotIdle}
 	switch {
 	case !s.Enabled:
 		v.State = "off"
@@ -116,8 +131,25 @@ func toDirectView(s DirectSite) directView {
 	case s.Pending:
 		v.State, v.Dot = "fresh", dotWait
 	}
+	on := 0
 	for _, n := range s.Nets {
 		v.Nets = append(v.Nets, siteNetView{n.Prefix.String(), n.State, n.Why})
+		if n.State == "on" {
+			if on++; on == 1 {
+				v.Sub = n.Prefix.String()
+			}
+		}
+	}
+	if on > 1 {
+		v.Sub += " +" + strconv.Itoa(on-1)
+	}
+	switch {
+	case !s.Enabled:
+		v.Line = dotOff
+	case s.Connected:
+		v.Line = dotOn
+	case s.Error != "":
+		v.Dot, v.Line = dotErr, dotErr
 	}
 	return v
 }
@@ -155,12 +187,21 @@ func (m *Module) sitesData(r *http.Request) sitesData {
 		}
 	}
 	node := m.Nets(ctx).Addr4
-	for _, p := range m.siteNets(ctx) {
-		rt := routerRoute{Net: p.String(), V6: p.Addr().Is6()}
+	routes, chk := m.RouterRoutes(ctx)
+	for _, p := range routes {
+		rt := routerRoute{Net: p.Net.String(), V6: p.Net.Addr().Is6(), Server: p.Server, State: p.State, Why: p.Why}
 		if !rt.V6 && node.IsValid() {
 			rt.Via = node.String()
 		}
+		d.SiteRoutes, d.OwnRoutes = d.SiteRoutes || p.Server == "", d.OwnRoutes || p.Server != ""
+		d.Missing = d.Missing || p.State == RouteMissing
 		d.Routes = append(d.Routes, rt)
+	}
+	if chk != nil {
+		d.Checked, d.CheckPort = chk.At, chk.Port
+		if chk.Gateway.IsValid() {
+			d.CheckGW = chk.Gateway.String()
+		}
 	}
 	return d
 }
@@ -189,6 +230,12 @@ func (m *Module) postSiteNet(w http.ResponseWriter, r *http.Request) {
 		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.sites.flash_net", "net", r.PostFormValue("network")))
 	}
 	http.Redirect(w, r, sitesPath, http.StatusSeeOther)
+}
+
+// postRoutesCheck prueft, ob die Routen im Router sitzen (aendert nichts; das Ergebnis steht danach in der Liste).
+func (m *Module) postRoutesCheck(w http.ResponseWriter, r *http.Request) {
+	m.CheckRoutes(r.Context())
+	http.Redirect(w, r, routesPath, http.StatusSeeOther)
 }
 
 // ---------------------------------------------------------------- direkt verbundene Standorte

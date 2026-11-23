@@ -502,7 +502,7 @@ func TestDirectPages(t *testing.T) {
 		return !l.Fresh && !d.Pending && !l.Synced.IsZero()
 	})
 	wb.page("/vpn64/sites", `data-direct="`+uid+`"`, "diese Node verbindet sich mit a.example.org:51820", `<span class="badge text-bg-success font-monospace">192.168.178.0/24</span>`,
-		`<span class="badge text-bg-success font-monospace">10.8.0.0/24</span>`, "NAT an", `<td class="font-monospace">192.168.178.0/24</td>`, "Routen im Router zu Hause")
+		`<span class="badge text-bg-success font-monospace">10.8.0.0/24</span>`, "NAT an", `data-route="192.168.178.0/24"`, "Routen im Router zu Hause")
 	body = wa.page("/vpn64/sites", `<span class="badge text-bg-success font-monospace">192.168.50.0/24</span>`)
 	if strings.Contains(body, "wartet auf die andere Node64") {
 		t.Fatal("A zeigt die Einladung noch als offen")
@@ -555,5 +555,88 @@ func TestDirectPages(t *testing.T) {
 	wa.post("/vpn64/sites/direct/"+site.UID+"/delete", url.Values{})
 	if _, err := a.st.Device(ctx, site.UID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("Standort B nicht getrennt: %v", err)
+	}
+}
+
+// TestDirectEndpointNet: ein Netz, in dem die Adresse der Gegenstelle selbst liegt, wird nicht angenommen - mit der
+// Route dorthin liefen auch die WireGuard-Pakete an die Gegenstelle in den Tunnel.
+func TestDirectEndpointNet(t *testing.T) {
+	now := time.Now()
+	site := Device{UID: "d1", Kind: KindSite, Enabled: true, Nets: pfxs("192.168.10.0/24", "10.8.10.0/24")}
+	link := Link{UID: "l1", Enabled: true, Nets: pfxs("192.168.20.0/24", "10.8.20.0/24")}
+	peers := map[string]netip.Addr{"d1": netip.MustParseAddr("192.168.10.30"), "l1": netip.MustParseAddr("192.168.20.5")}
+	rated := directNets(nil, []Device{site}, []Link{link}, SiteSel{}, now, peers)
+	for uid, want := range map[string]string{"d1": "192.168.10.0/24 rejected endpoint|10.8.10.0/24 on ", "l1": "192.168.20.0/24 rejected endpoint|10.8.20.0/24 on "} {
+		var got []string
+		for _, n := range rated[uid] {
+			got = append(got, n.Prefix.String()+" "+n.State+" "+n.Why)
+		}
+		if strings.Join(got, "|") != want {
+			t.Fatalf("%s: %v", uid, got)
+		}
+	}
+	if n := directNets(nil, []Device{site}, nil, SiteSel{}, now, nil)["d1"]; n[0].State != "on" {
+		t.Fatalf("ohne bekannte Adresse: %+v", n)
+	}
+
+	// zwei Nodes: A sieht B unter einer Adresse aus dem Heimnetz von B, B sieht A unter einer aus dem Heimnetz von A
+	p := newSitePair(t)
+	ctx := context.Background()
+	a, b := p.a, p.b
+	if err := a.SetEndpoint(ctx, "192.168.178.9"); err != nil {
+		t.Fatal(err)
+	}
+	sa := p.server(a, "Familie", "")
+	text, dev, err := a.SiteInvite(ctx, "Standort B", sa.UID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := b.SiteJoin(ctx, text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// B: die Adresse aus der Einladung zaehlt schon, bevor die Verbindung steht
+	p.eb.mu.Lock()
+	links := p.eb.links
+	p.eb.mu.Unlock()
+	if len(links) != 1 || strings.Contains(joinPrefixes(links[0].Allowed), "192.168.178.0/24") || !strings.Contains(joinPrefixes(links[0].Allowed), "10.8.0.0/24") {
+		t.Fatalf("B nimmt das Netz mit der Adresse von A an: %+v", links)
+	}
+	if !b.linkSyncAll(ctx) {
+		t.Fatal("Abgleich schlaegt fehl")
+	}
+	p.runLater()
+	l, _ = b.st.Link(ctx, l.UID)
+	dev, _ = a.st.Device(ctx, dev.UID)
+	p.ea.mu.Lock()
+	p.ea.stats = map[string]map[string]PeerStat{sa.IfName(): {dev.PublicKey: {Endpoint: "192.168.50.7:40000", LastHandshake: time.Now()}}}
+	p.ea.mu.Unlock()
+	a.Sync(ctx)
+	if got := peerAllowed(p.ea, dev.PublicKey); strings.Contains(got, "192.168.50.0/24") {
+		t.Fatalf("A nimmt das Netz mit der Adresse von B an: %s", got)
+	}
+	sites, _ := a.DirectSites(ctx)
+	found := false
+	for _, n := range sites[0].Nets {
+		found = found || n.Prefix == pfx("192.168.50.0/24") && n.State == "rejected" && n.Why == "endpoint"
+	}
+	if !found {
+		t.Fatalf("A zeigt den Grund nicht: %+v", sites[0].Nets)
+	}
+	// neuer Schluessel der Gegenstelle, der Kernel kennt noch keine Adresse dazu: die zuletzt bekannte gilt weiter
+	p.ea.mu.Lock()
+	p.ea.stats = nil
+	p.ea.mu.Unlock()
+	a.Sync(ctx)
+	if got := peerAllowed(p.ea, dev.PublicKey); strings.Contains(got, "192.168.50.0/24") {
+		t.Fatalf("A nimmt das Netz ohne bekannte Adresse wieder an: %s", got)
+	}
+	// die Gegenstelle ist jetzt von woanders erreichbar: das Netz wird wieder angenommen
+	p.ea.mu.Lock()
+	p.ea.stats = map[string]map[string]PeerStat{sa.IfName(): {dev.PublicKey: {Endpoint: "203.0.113.9:40000", LastHandshake: time.Now()}}}
+	p.ea.mu.Unlock()
+	a.Sync(ctx)
+	if got := peerAllowed(p.ea, dev.PublicKey); !strings.Contains(got, "192.168.50.0/24") {
+		t.Fatalf("A nimmt das Netz von B nicht wieder an: %s", got)
 	}
 }

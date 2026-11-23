@@ -20,6 +20,7 @@ const (
 	VerdictAccept     = "accept"
 	VerdictDrop       = "drop"
 	VerdictMasquerade = "masquerade"
+	VerdictSNAT       = "snat" // Absender auf To setzen (nur fuer die Proben der Routenpruefung)
 )
 
 // Rule ist eine Regel. Leere Felder treffen immer zu.
@@ -33,6 +34,8 @@ type Rule struct {
 	Proto       string       // "udp" oder "tcp"
 	DPort       int          // Ziel-Port
 	Established bool         // gehoert zu einer bestehenden Verbindung
+	Mark        uint32       // Marke am Paket (SO_MARK), 0 = egal
+	To          netip.Addr   // neue Absender-Adresse bei VerdictSNAT
 	Verdict     string
 }
 

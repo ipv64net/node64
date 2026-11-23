@@ -63,7 +63,9 @@ verbinden*. Ein ausgeschaltetes Gerät ist sofort getrennt, die anderen merken n
 
 - **Netz IPv4 / IPv6, Port, MTU** (Vorgabe 1420; bei DS-Lite oder PPPoE mit Problemen 1380 oder kleiner).
 - **NAT ins Heimnetz** (Vorgabe an): Geräte treten im Heimnetz mit der Adresse der Node auf, im Router ist nichts
-  einzutragen. Ohne NAT braucht der Router eine Route für das VPN-Netz zur Node.
+  einzutragen. Ohne NAT braucht der Router eine Route für das VPN-Netz zur Node; sie steht dann im Reiter *Standorte*
+  unter *Routen im Router zu Hause*, und *Routen prüfen* zeigt, ob sie sitzt (siehe
+  [Routen im Router prüfen](#routen-im-router-prüfen)).
 - **DNS für die Geräte:** leer = automatisch. Läuft DNS64, nutzen die Geräte die Node als DNS – Filter und lokale
   Namen gelten dann auch unterwegs.
 - **Eigene Adresse:** falls dieser Server unter einem anderen Namen erreichbar ist als die Node sonst.
@@ -189,7 +191,9 @@ Als Standort gilt jeder Peer am Cloud Router, hinter dem Netze liegen – auch e
 Der Abgleich ist ein kleiner Dienst, den es nur im Tunnel gibt (TCP 51819 auf der Adresse des VPN-Servers, z. B.
 `10.8.0.1`); er antwortet nur der Tunnel-Adresse des Standorts mit dem Geheimnis aus der Einladung. Netze der
 Gegenstelle werden wie beim Cloud Router nie blind übernommen (grün, gelb, rot wie oben). Auf der erreichbaren Seite
-steht der Standort beim VPN-Server zwischen den Geräten; getrennt wird auf jeder Seite für sich.
+steht der Standort beim VPN-Server zwischen den Geräten; getrennt wird auf jeder Seite für sich. Die Seite, die sich
+verbindet, zeigt den Standort in der Übersicht: links der Standort mit seinen Netzen, daneben die Verbindung – auch
+ohne eigenen VPN-Server.
 
 **Router ohne Node64** (FRITZ!Box, OPNsense, UniFi …): *Standorte › Router ohne Node64 verbinden* – Name und die Netze
 hinter dem Router eintragen. Node64 legt den Standort an und zeigt die WireGuard-Konfiguration für den Router (unter
@@ -205,6 +209,23 @@ hinter dem Router eintragen. Node64 legt den Standort an und zeigt die WireGuard
   Statische Routingtabelle*). Dafür muss Node64 im Host-Netz laufen. Mit *NAT ins Heimnetz* (Vorgabe an) reicht das
   für Verbindungen **von** zu Hause; ohne NAT brauchen beide Seiten die Routen.
 
+### Routen im Router prüfen
+
+Unter *Routen im Router zu Hause* steht, welche Routen der Router braucht: die Netze der anderen Standorte und die
+VPN-Netze der VPN-Server ohne *NAT ins Heimnetz* – Gateway ist jeweils die Node. **Routen prüfen** fragt den Router
+(das Standard-Gateway der Node) je Netz einmal so, wie es ein Gerät aus diesem Netz täte: ein TCP-Verbindungsversuch
+mit einer Absender-Adresse aus dem Netz. Die Antwort findet nur zurück, wenn der Router das Netz zur Node schickt.
+
+- **Route sitzt** – die Antwort kam an.
+- **keine Antwort** – die Route fehlt. Manche Firewalls antworten Absendern aus fremden Netzen grundsätzlich nicht;
+  dann bleibt die Prüfung auch mit Route ohne Antwort.
+- **nicht prüfbar**, jeweils mit Grund: IPv6 (wird nicht geprüft), Bridge-Netz von Docker (das Gateway ist dort der
+  Docker-Host, nicht der Router), kein Router gefunden, oder der Router antwortet auf keinem der TCP-Ports 53, 80,
+  443 und 22.
+
+Die Prüfung ändert nichts und schickt nichts in einen Tunnel; sie dauert wenige Sekunden. Das Ergebnis bleibt in der
+Liste stehen, bis neu geprüft wird oder Node64 neu startet.
+
 ### Gleiche Netze an zwei Standorten
 
 - *Gleiches Heimnetz* (zwei Router mit `192.168.178.0/24`): Node64 verbindet nicht und sagt es – an einem Standort
@@ -216,6 +237,10 @@ hinter dem Router eintragen. Node64 legt den Standort an und zeigt die WireGuard
 - *Direkt:* Die Verbindung braucht Adressen aus dem VPN-Netz der einladenden Node. Hat die andere Node dasselbe
   VPN-Netz (zwei frische VPN64), lehnt sie die Einladung mit Hinweis ab – dort zuerst dem VPN-Server ein anderes Netz
   geben, dann dieselbe Einladung noch einmal einfügen.
+- *Direkt, beide Standorte im selben gerouteten Netz* (ohne NAT dazwischen, z. B. zwei VLANs): Erreichen sich die
+  beiden Node64 unter Adressen, die in einem gemeldeten Netz liegen, nimmt Node64 dieses Netz nicht an (rot: „darin
+  liegt die Adresse der Gegenstelle“) – mit der Route dorthin liefe der Tunnel durch sich selbst. Die übrigen Netze
+  laufen weiter. Über das Internet tritt das nicht auf: dort sehen sich die Node64 unter ihren öffentlichen Adressen.
 
 ## Sicherheit
 
@@ -242,5 +267,6 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `GET` / `POST` / `PUT` / `DELETE /api/vpn64/uplink` | Cloud-Verbindung: Zustand; verbinden (`{"new_router": "Name"}` oder `{"gateway": "Kennung"}`); `{"nat": false}`; trennen |
 | `GET /api/vpn64/sites`, `PUT /api/vpn64/sites/{peer}`, `PUT /api/vpn64/sites/networks` | Standorte am Cloud Router mit ihren Netzen; `{"enabled": false}` wählt einen Standort ab; `{"network": "203.0.113.0/24", "confirmed": true}` bestätigt ein öffentliches Netz |
 | `GET /api/vpn64/sites/direct`, `POST …/direct/invite`, `POST …/direct/join`, `POST …/direct/manual`, `PUT` / `DELETE …/direct/{uid}` | direkt verbundene Standorte: Liste mit Zustand; Einladung erstellen (`{"name", "server"}`, nur Administratoren, liefert `invitation` einmal); einlösen (`{"invitation"}`); Router ohne Node64 (`{"name", "server", "networks"}`); `{"enabled"}` / `{"nat"}`; trennen |
+| `GET /api/vpn64/sites/routes`, `POST /api/vpn64/sites/routes/check` | Routen, die der Router im Heimnetz braucht (`network`, `gateway`, bei VPN-Netzen `server`), mit dem Ergebnis der letzten Prüfung (`state`: `ok`, `missing` oder `unknown` mit `reason`; dazu `checked`, `router`, `port`); `check` prüft neu und liefert dieselbe Liste |
 | Geräte: Feld `way` | `direct`, `both` oder `cloud`; `GET /api/vpn64/devices/{uid}/config?way=cloud` liefert das Cloud-Profil |
 | `GET /api/vpn64/cloud` | Cloud Router 64: Konto, Cloud Router mit Gateways, Peers, Routen, Portmapping und die Aufträge (nur lesen; `?fresh=1` liest neu bei ipv64). Ändern geht über die Oberfläche oder die API von ipv64. |

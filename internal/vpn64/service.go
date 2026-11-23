@@ -373,6 +373,10 @@ func (m *Module) Sync(ctx context.Context) {
 	if !running {
 		return
 	}
+	// Abgleiche nacheinander: sonst kann einer, der den Stand frueher gelesen hat, sein veraltetes Ergebnis nach einem
+	// neueren in den Kernel schreiben (Schleife und Aenderung im selben Augenblick).
+	m.smu.Lock()
+	defer m.smu.Unlock()
 	servers, err := m.st.Servers(ctx)
 	if err != nil {
 		m.log.Error("servers not readable", "err", err)
@@ -431,7 +435,17 @@ func (m *Module) Sync(ctx context.Context) {
 			}
 		}
 	}
-	res := m.eng.Apply(states, ups, BuildRules(states, nets, upRules, linkRules...))
+	var own []netip.Addr // eigene Adressen in den Tunneln: nie Absender einer Probe
+	for _, st := range states {
+		own = append(own, st.Server.Addr4().Addr())
+	}
+	for _, u := range ups {
+		for _, a := range u.Addrs {
+			own = append(own, a.Addr())
+		}
+	}
+	probes := buildProbes(homeRoutes(nets.Sites, servers), own) // Routenpruefung: je Route im Router eine Probe
+	res := m.eng.Apply(states, ups, append(probeRules(probes, nets.Gateway), BuildRules(states, nets, upRules, linkRules...)...))
 	m.s2sListen(s2sAddrs(states, res))
 	if upErr != nil {
 		res.Uplink, res.UplinkUp = upErr, false
@@ -439,6 +453,9 @@ func (m *Module) Sync(ctx context.Context) {
 	m.mu.Lock()
 	prev := m.last
 	m.last, m.lastAt = res, m.now()
+	if m.probes, m.probeGW = nil, nets.Gateway; res.Rules == nil {
+		m.probes = probes
+	}
 	m.mu.Unlock()
 	for _, st := range states {
 		e, was := res.Servers[st.Server.UID], prev.Servers[st.Server.UID]

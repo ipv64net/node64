@@ -5574,7 +5574,10 @@
       "peer_on": "connected",
       "peer_off": "not connected",
       "peer_wait": "being set up",
-      "peer_disabled": "disabled"
+      "peer_disabled": "disabled",
+      "link_title": "Site connection",
+      "link_to": "connects to {name}",
+      "link_on": "connected to {name}"
     },
     "servers": {
       "none": "No VPN server yet.",
@@ -5961,7 +5964,8 @@
         "own": "rejected: belongs to this node",
         "public": "rejected: public addresses",
         "default": "rejected: default route",
-        "taken": "already announced by another site"
+        "taken": "already announced by another site",
+        "endpoint": "rejected: it contains the address of the other side – the tunnel would run through itself"
       },
       "disconnect": "Disconnect",
       "disconnect_confirm": "Disconnect the cloud connection? The announced routes, the peer of this node and the cloud profiles of the devices are removed from the cloud router. The cloud router itself stays.",
@@ -6004,12 +6008,33 @@
       "router_nonat": "NAT into the home network is off: without these routes, replies from the home network do not get back either.",
       "router_node": "address of this Node64",
       "router_node6": "IPv6 address of this Node64",
+      "router_own": "With VPN servers without “NAT into the home network”, devices appear in the home network with their own address. For answers to find their way back, the router needs the route for the VPN network to this node:",
       "router_where": "FRITZ!Box: Home Network › Network › Network Settings › Static Routing Table. UniFi: Settings › Routing › Static Routes.",
       "router_bridge": "Node64 runs in Docker's bridge network: devices in the home network cannot reach the sites this way – use the host network for that.",
       "access_hint": "What a device reaches at the sites is set on the device: “Home network and all sites” or “Everything via home”.",
       "flash_on": "The networks of “{name}” are accepted.",
       "flash_off": "“{name}” is deselected – its networks are no longer accepted.",
       "flash_net": "Saved: {net}."
+    },
+    "routes": {
+      "state": "Check",
+      "own": "VPN server “{name}” (NAT off)",
+      "ok": "route in place",
+      "missing": "no answer",
+      "check": "Check routes",
+      "check_hint": "Asks the router with an address from each network. The answer only finds its way back if the route is in place. Changes nothing.",
+      "checked": "Checked {ago} at router {router} (TCP port {port}).",
+      "checked_none": "Checked {ago} – without a result.",
+      "missing_hint": "No answer means: the router has no route to this network – or it never answers senders from foreign networks (some firewalls without a matching rule). Add the route and check again.",
+      "link": "View and check the route in the router",
+      "why": {
+        "v6": "IPv6 is not checked",
+        "bridge": "cannot be checked in the bridge network",
+        "gateway": "no router (default gateway) found",
+        "silent": "the router answers none of the probes (TCP 53, 80, 443, 22)",
+        "pending": "not ready yet – check again in a moment",
+        "unsupported": "not possible here"
+      }
     },
     "direct": {
       "title": "Connected directly",

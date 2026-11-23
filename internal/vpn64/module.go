@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -35,7 +36,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.7.0"
+const version = "0.8.0"
 
 // Module ist VPN64.
 type Module struct {
@@ -46,13 +47,18 @@ type Module struct {
 	eng  Engine
 
 	write sync.Mutex // Aenderungen nacheinander (pruefen, speichern, abgleichen)
+	smu   sync.Mutex // Abgleiche mit dem Kernel nacheinander (Sync)
 
-	mu      sync.Mutex
-	running bool
-	cancel  context.CancelFunc
-	done    chan struct{}
-	last    ApplyResult // Ergebnis des letzten Abgleichs
-	lastAt  time.Time
+	mu        sync.Mutex
+	running   bool
+	cancel    context.CancelFunc
+	done      chan struct{}
+	last      ApplyResult // Ergebnis des letzten Abgleichs
+	lastAt    time.Time
+	probes    []Probe               // Proben der Routenpruefung, deren Regeln im Kernel stehen (routecheck.go)
+	probeGW   netip.Addr            // ... und der Router, fuer den sie gelten
+	checked   *RouteCheck           // letzte Pruefung der Routen im Router
+	peerAddrs map[string]netip.Addr // zuletzt bekannte Adresse der Gegenstelle je direkt verbundenem Standort (direct.go)
 
 	ports      *ports.Registry
 	dnsRunning func() bool
@@ -78,14 +84,15 @@ type Module struct {
 	s2sClient *http.Client
 
 	// austauschbar fuer Tests
-	listen   func(network, addr string) (net.Listener, error)       // nil = der Abgleich lauscht nicht
-	s2sDo    func(context.Context, Link, syncReq) (syncResp, error) // Anfrage an die Gegenstelle
-	after    func(time.Duration, func())                            // spaeter ausfuehren
-	pause    func(time.Duration)                                    // warten
-	prereq   func() Prereq                                          // Umgebung pruefen
-	hostNets func() HostNets                                        // Netze der Node lesen
-	probe    func(port int) error
-	now      func() time.Time
+	listen    func(network, addr string) (net.Listener, error)       // nil = der Abgleich lauscht nicht
+	s2sDo     func(context.Context, Link, syncReq) (syncResp, error) // Anfrage an die Gegenstelle
+	after     func(time.Duration, func())                            // spaeter ausfuehren
+	pause     func(time.Duration)                                    // warten
+	prereq    func() Prereq                                          // Umgebung pruefen
+	hostNets  func() HostNets                                        // Netze der Node lesen
+	probe     func(port int) error
+	routeDial func(ctx context.Context, mark uint32, dst netip.AddrPort) error // Probe der Routenpruefung
+	now       func() time.Time
 }
 
 // New legt das Modul an (laeuft erst nach Start). box verschluesselt die Schluessel in der Datenbank.
@@ -97,7 +104,7 @@ func New(core *store.Store, log *slog.Logger, box *secrets.Box) *Module {
 		linkWake: make(chan struct{}, 1), listen: net.Listen, pause: time.Sleep, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
 		// der Abgleich geht immer direkt durch den Tunnel, nie ueber einen Proxy aus der Umgebung
 		s2sClient: &http.Client{Timeout: syncTimeout, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}}
-	m.s2sDo = m.s2sCall
+	m.s2sDo, m.routeDial = m.s2sCall, routeDial
 	return m
 }
 

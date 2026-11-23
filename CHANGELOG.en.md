@@ -9,6 +9,7 @@ Short summary of what changes per version. Details per module are in the node un
 - VPN64: hybrid – Node64 connects to the Cloud Router 64 from inside (no port forwarding, works behind DS-Lite and CGNAT) and announces home network and VPN networks. Devices can get two ways home: direct and via the cloud router, with a QR code each.
 - VPN64: connect sites – several Node64 on the same cloud router reach each other's networks, without port forwarding and without manual routes. Networks can be accepted or deselected per site; devices with the new choice *Home network and all sites* reach them as well.
 - VPN64: connect sites directly, without the cloud router – create an invitation on the reachable Node64, paste it into the other one; both keep their networks in sync afterwards. Routers without Node64 (FRITZ!Box, OPNsense, UniFi) can be added as a site too.
+- VPN64: check the routes in the router – Node64 lists the routes the home router needs and checks at the push of a button whether they are in place. Directly connected sites appear as cards in the overview.
 
 ## 1.7.11 – 2026-11-22
 
