@@ -30,6 +30,8 @@ func (m *Module) cloudRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("POST /vpn64/cloud/gateways/{id}", page(m.postCloudGateway))
 	mux.Handle("POST /vpn64/cloud/gateways/{id}/peers", page(m.postCloudPeerAdd))
 	mux.Handle("POST /vpn64/cloud/local", page(m.postCloudLocal))
+	mux.Handle("POST /vpn64/cloud/local/add", page(m.postCloudLocalAdd))
+	mux.Handle("POST /vpn64/cloud/local/delete", page(m.postCloudLocalDelete))
 	mux.Handle("POST /vpn64/cloud/gateways/{id}/do/{action}", page(m.postCloudGatewayAction))
 	mux.Handle("GET /vpn64/cloud/peers/{id}", page(m.pageCloudPeer))
 	mux.Handle("GET /vpn64/cloud/peers/{id}/config", admin(m.downloadCloudConfig))
@@ -114,7 +116,8 @@ type cloudRouterView struct {
 	ID        string
 	Name      string
 	Throttled bool
-	Local     bool // an diesem CloudRouter haengt die Cloud-Verbindung dieser Node
+	Local     bool          // an diesem CloudRouter haengt die Cloud-Verbindung dieser Node
+	Manual    []ManualRoute // von Hand gesetzte lokale Routen (nur am CloudRouter der Cloud-Verbindung)
 	Gateways  []cloudGatewayView
 	Routes    []cloudRouteView
 	PublicIPs []ipv64api.CRPublicIP
@@ -329,7 +332,7 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 			if d.Routers[i].ID != id {
 				continue
 			}
-			d.Routers[i].Local = true
+			d.Routers[i].Local, d.Routers[i].Manual = true, m.ManualRoutes(r.Context())
 			for k := range d.Routers[i].Routes {
 				rt := &d.Routers[i].Routes[k]
 				rt.Local, rt.LocalWhy = local[rt.ID].State, local[rt.ID].Why
@@ -337,6 +340,9 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 		}
 	}
 	for i := range d.Routers {
+		for k := range d.Routers[i].Peers { // Auswahl fuer Routen: der eigene Peer der Node steht dort nicht zur Wahl
+			d.Routers[i].Peers[k].Own = own[d.Routers[i].Peers[k].ID]
+		}
 		for j := range d.Routers[i].Gateways {
 			g := &d.Routers[i].Gateways[j]
 			for k := range g.Peers {
@@ -388,7 +394,7 @@ func (m *Module) cloudErrText(r *http.Request, err error) string {
 	for key, e := range map[string]error{"uplink_exists": ErrUplinkExists, "no_uplink": ErrNoUplink, "way": ErrWay, "way_no_uplink": ErrWayNoUplink, "way_access": ErrWayAccess,
 		"way_busy": ErrWayBusy, "no_key": ErrNoKey, "unknown": ErrCloudUnknown, "action": ErrCloudAction, "peer_addr": ErrPeerAddr, "keepalive": ErrKeepalive,
 		"gateway_net": ErrGatewayNet, "route_dest": ErrRouteDest, "route_gateway": ErrRouteGateway, "route_dup": ErrRouteDup, "route_overlap": ErrRouteOverlap,
-		"route_system": ErrRouteSystem, "forward": ErrForward, "ospf": ErrOSPF, "job_state": ErrJobState, "nets": ErrHomeNets} {
+		"route_system": ErrRouteSystem, "route_self": ErrRouteSelf, "local_own": ErrLocalOwn, "forward": ErrForward, "ospf": ErrOSPF, "job_state": ErrJobState, "nets": ErrHomeNets} {
 		if errors.Is(err, e) {
 			return m.g.T(r, "vpn64.cloud.err."+key)
 		}
@@ -560,6 +566,11 @@ func (m *Module) postCloudRoute(w http.ResponseWriter, r *http.Request) {
 	in := RouteInput{Destination: r.PostFormValue("destination"), Peer: r.PostFormValue("peer"), Distance: formInt(r, "distance", 1)}
 	var j Job
 	var err error
+	// Routen zum eigenen Peer setzt Node64 selbst (Heimnetze, VPN-Netze); eine von Hand wuerde beim naechsten Abgleich entfernt
+	if up, ok, _ := m.st.Uplink(r.Context()); ok && up.Peer != "" && in.Peer == up.Peer {
+		m.queued(w, r, j, ErrRouteSelf, cloudPath+"#rt-"+id)
+		return
+	}
 	if old, _ := strconv.ParseInt(r.PostFormValue("replace"), 10, 64); old > 0 {
 		j, err = m.CloudChangeRoute(r.Context(), m.actor(r), id, old, in)
 	} else {
@@ -607,6 +618,36 @@ func (m *Module) postCloudLocal(w http.ResponseWriter, r *http.Request) {
 	} else {
 		m.audit(r, "vpn64.cloud_change", net, what)
 		m.g.Flash(w, r, "success", m.g.T(r, map[bool]string{true: "vpn64.cloud.flash.local_on", false: "vpn64.cloud.flash.local_off"}[on], "net", net))
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+// postCloudLocalAdd setzt eine lokale Route von Hand, postCloudLocalDelete entfernt sie.
+func (m *Module) postCloudLocalAdd(w http.ResponseWriter, r *http.Request) {
+	back := cloudPath
+	if id := r.PostFormValue("router"); id != "" {
+		back += "#rt-" + id
+	}
+	p, err := m.AddLocalRoute(r.Context(), r.PostFormValue("network"))
+	if err != nil {
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+	} else {
+		m.audit(r, "vpn64.cloud_change", p.String(), "local_route_add")
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash.local_on", "net", p.String()))
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
+}
+
+func (m *Module) postCloudLocalDelete(w http.ResponseWriter, r *http.Request) {
+	back, net := cloudPath, strings.TrimSpace(r.PostFormValue("network"))
+	if id := r.PostFormValue("router"); id != "" {
+		back += "#rt-" + id
+	}
+	if err := m.RemoveLocalRoute(r.Context(), net); err != nil {
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+	} else {
+		m.audit(r, "vpn64.cloud_change", net, "local_route_delete")
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash.local_off", "net", net))
 	}
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }

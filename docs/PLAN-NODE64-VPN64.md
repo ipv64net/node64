@@ -1298,6 +1298,15 @@ Dennis hat VPN64 am 2026-11-25 auf der Testnode 8094 angesehen. Seine Punkte und
 - **„Der Hover-Effekt der Karten in der Übersicht ist komisch.“** Ursache: Das neue Design unterstreicht Links beim
   Überfahren – damit den ganzen Text der Karte. Jetzt: farbiger Rahmen mit weichem Ring, kein Unterstrich.
 
+**Nachfrage von Dennis am selben Tag: „Ich muss in beide Richtungen Routen setzen können.“** (VPN64 0.10.0) Bis dahin
+ließ sich die lokale Seite nur je vorhandener Route an- und abschalten. Jetzt gibt es *Lokale Route hinzufügen*:
+ein frei eingetragenes Netz (`vpn64.routes_local`), das Node64 in die AllowedIPs der Cloud-Verbindung aufnimmt –
+auch öffentliche Netze (ausdrücklich gewollt) und Netze, zu denen der CloudRouter keine Route zu einem Peer hat
+(dann mit Hinweis). Nie: Standardroute und eigene Netze. Trifft das Netz genau eine vorhandene Route, wird nur deren
+lokale Seite angeschaltet. Für die dritte Richtung (CloudRouter → diese Node) bleibt es beim Melden von selbst;
+eine Route zum eigenen Peer von Hand lehnt Node64 jetzt ab, weil der Abgleich sie als „nicht gemeldet“ wieder
+entfernt hätte – weitere Netze hinter der Node gehören in die Einstellung *Heimnetze*.
+
 Dazu von mir entschieden: Die Liste *Routen im Router zu Hause* mit *Routen prüfen* (19.10) ist mit dem Reiter
 *Standorte* nicht verschwunden, sondern steht unter *Einstellungen*; sie nennt die Netze hinter der Cloud-Verbindung
 und die VPN-Netze ohne NAT. Die Auswahl am Gerät heißt *Heimnetz und Netze am CloudRouter* (Wert weiter `sites`).

@@ -17,9 +17,10 @@ import (
 
 // Einstellungen der Auswahl.
 const (
-	setSitesOff  = "vpn64.sites_off"  // abgewaehlte Standorte (Kennungen der Peers, durch Komma getrennt)
-	setSitesOK   = "vpn64.sites_ok"   // ausdruecklich bestaetigte Netze (durch Komma getrennt)
-	setRoutesOff = "vpn64.routes_off" // einzeln abgewaehlte Netze: dorthin schickt diese Node nichts in die Cloud-Verbindung
+	setSitesOff    = "vpn64.sites_off"    // abgewaehlte Standorte (Kennungen der Peers, durch Komma getrennt)
+	setSitesOK     = "vpn64.sites_ok"     // ausdruecklich bestaetigte Netze (durch Komma getrennt)
+	setRoutesOff   = "vpn64.routes_off"   // einzeln abgewaehlte Netze: dorthin schickt diese Node nichts in die Cloud-Verbindung
+	setRoutesLocal = "vpn64.routes_local" // von Hand gesetzte lokale Routen (Netze, durch Komma getrennt)
 )
 
 // ClashError: ein Heimnetz dieser Node meldet schon ein anderer Standort am selben Cloud Router.
@@ -39,6 +40,12 @@ func listSetting(v string) []string {
 // siteSel liest die Auswahl der Standorte.
 func (m *Module) siteSel(ctx context.Context) SiteSel {
 	sel := SiteSel{Off: map[string]bool{}, OffNet: map[netip.Prefix]bool{}, OK: map[netip.Prefix]bool{}}
+	for _, n := range listSetting(m.core.SettingOr(ctx, setRoutesLocal, "")) {
+		if p, err := netip.ParsePrefix(n); err == nil {
+			sel.Manual = append(sel.Manual, p.Masked())
+		}
+	}
+	sortPrefixes(sel.Manual)
 	for _, n := range listSetting(m.core.SettingOr(ctx, setRoutesOff, "")) {
 		if p, err := netip.ParsePrefix(n); err == nil {
 			sel.OffNet[p.Masked()] = true
@@ -207,6 +214,157 @@ func (m *Module) SetLocalRoute(ctx context.Context, network string, on bool) err
 		return err
 	}
 	m.uplinkDrift(ctx)
+	return nil
+}
+
+// ManualRoute ist eine von Hand gesetzte lokale Route.
+type ManualRoute struct {
+	Net    netip.Prefix
+	State  string // LocalOn oder LocalRejected (mit Why)
+	Why    string
+	Routed bool // der CloudRouter kennt den Weg: Route zu einem Peer oder Netz eines Gateways
+}
+
+// ManualRoutes liefert die von Hand gesetzten lokalen Routen mit Zustand.
+func (m *Module) ManualRoutes(ctx context.Context) []ManualRoute {
+	sel := m.siteSel(ctx)
+	if len(sel.Manual) == 0 {
+		return nil
+	}
+	row, has, err := m.st.Uplink(ctx)
+	if err != nil || !has {
+		return nil
+	}
+	servers, _ := m.st.Servers(ctx)
+	own := ownNets(m.Nets(ctx), servers)
+	var known []netip.Prefix // was der CloudRouter zustellen kann
+	if cs := m.CloudPeek(ctx); cs != nil {
+		if r := cs.Router(row.Router); r != nil {
+			known, _ = routerNets(r, row.Gateway)
+			for _, rt := range r.Routes {
+				if p, err := netip.ParsePrefix(rt.Destination); err == nil && !rt.System && !rt.Disabled && rt.Peer != "" && rt.Peer != row.Peer && rt.State != ipv64api.CRDeleting {
+					known = append(known, p.Masked())
+				}
+			}
+		}
+	}
+	out := make([]ManualRoute, 0, len(sel.Manual))
+	for _, p := range sel.Manual {
+		n := ManualRoute{Net: p, State: LocalOn, Routed: withinAny(p, known)}
+		switch {
+		case p.Bits() == 0:
+			n.State, n.Why = LocalRejected, "default"
+		case overlapsAny(p, own):
+			n.State, n.Why = LocalRejected, "own"
+		}
+		out = append(out, n)
+	}
+	return out
+}
+
+// AddLocalRoute setzt eine lokale Route: Verkehr zu diesem Netz schickt die Node in die Cloud-Verbindung, Verkehr von
+// dort laesst sie ins Heimnetz und in die VPN-Netze. Gibt es am CloudRouter schon eine Route zu genau diesem Netz, wird
+// nur deren lokale Seite angeschaltet (und ein oeffentliches Netz damit bestaetigt).
+func (m *Module) AddLocalRoute(ctx context.Context, network string) (netip.Prefix, error) {
+	p, err := netip.ParsePrefix(strings.TrimSpace(network))
+	if err != nil || p.Bits() == 0 {
+		return p, ErrRouteDest
+	}
+	p = p.Masked()
+	row, has, err := m.st.Uplink(ctx)
+	if err != nil {
+		return p, err
+	} else if !has {
+		return p, ErrNoUplink
+	}
+	servers, err := m.st.Servers(ctx)
+	if err != nil {
+		return p, err
+	}
+	if overlapsAny(p, ownNets(m.Nets(ctx), servers)) {
+		return p, ErrLocalOwn
+	}
+	sel := m.siteSel(ctx)
+	exists := false // der CloudRouter hat schon eine Route zu genau diesem Netz
+	if cs := m.CloudPeek(ctx); cs != nil {
+		if r := cs.Router(row.Router); r != nil {
+			for _, rt := range r.Routes {
+				if q, err := netip.ParsePrefix(rt.Destination); err == nil && q.Masked() == p && !rt.System && rt.Peer != "" && rt.Peer != row.Peer && rt.State != ipv64api.CRDeleting {
+					exists = true
+					delete(sel.Off, rt.Peer)
+				}
+			}
+		}
+	}
+	if exists {
+		delete(sel.OffNet, p)
+		if !p.Addr().IsPrivate() {
+			sel.OK[p] = true
+		}
+	} else if !containsPrefix(sel.Manual, p) {
+		sel.Manual = append(sel.Manual, p)
+	}
+	if err := m.saveSel(ctx, sel); err != nil {
+		return p, err
+	}
+	m.uplinkDrift(ctx)
+	return p, nil
+}
+
+// RemoveLocalRoute entfernt eine von Hand gesetzte lokale Route.
+func (m *Module) RemoveLocalRoute(ctx context.Context, network string) error {
+	p, err := netip.ParsePrefix(strings.TrimSpace(network))
+	if err != nil {
+		return ErrRouteDest
+	}
+	p = p.Masked()
+	sel := m.siteSel(ctx)
+	if !containsPrefix(sel.Manual, p) {
+		return ErrNotFound
+	}
+	var rest []netip.Prefix
+	for _, q := range sel.Manual {
+		if q != p {
+			rest = append(rest, q)
+		}
+	}
+	sel.Manual = rest
+	if err := m.saveSel(ctx, sel); err != nil {
+		return err
+	}
+	m.uplinkDrift(ctx)
+	return nil
+}
+
+func containsPrefix(list []netip.Prefix, p netip.Prefix) bool {
+	for _, q := range list {
+		if q == p {
+			return true
+		}
+	}
+	return false
+}
+
+// saveSel speichert die ganze Auswahl.
+func (m *Module) saveSel(ctx context.Context, sel SiteSel) error {
+	var off, offNet, ok, manual []string
+	for id := range sel.Off {
+		off = append(off, id)
+	}
+	for n := range sel.OffNet {
+		offNet = append(offNet, n.String())
+	}
+	for n := range sel.OK {
+		ok = append(ok, n.String())
+	}
+	for _, n := range sel.Manual {
+		manual = append(manual, n.String())
+	}
+	for key, list := range map[string][]string{setSitesOff: off, setRoutesOff: offNet, setSitesOK: ok, setRoutesLocal: manual} {
+		if err := m.saveList(ctx, key, list); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

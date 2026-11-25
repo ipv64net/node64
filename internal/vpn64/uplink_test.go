@@ -353,3 +353,23 @@ func TestUplink(t *testing.T) {
 	c.run(3 * time.Second)
 	c.job(j.ID, JobDone)
 }
+
+// TestWantUplinkManual: von Hand gesetzte lokale Routen - auch oeffentliche Netze und Netze ohne Route am CloudRouter,
+// nie die Standardroute oder ein Netz dieser Node.
+func TestWantUplinkManual(t *testing.T) {
+	nets := HostNets{Home: pfxs("192.168.178.0/24")}
+	r := &CloudRouter{Gateways: []CloudGateway{{CRGateway: ipv64api.CRGateway{ID: "g1", IPv4: "10.7.0.1/24", IPv6: "fd64::1/64"}},
+		{CRGateway: ipv64api.CRGateway{ID: "g2", IPv4: "10.7.1.1/24"}}}}
+	sel := SiteSel{Manual: pfxs("172.20.5.0/24", "203.0.113.0/24", "10.7.1.0/24", "10.7.0.64/26", "192.168.178.128/25", "0.0.0.0/0", "172.20.5.0/24")}
+	w := WantUplink(nets, []Server{testServer()}, r, "g1", "self", sel)
+	if got := joinPrefixes(w.Allowed); got != "10.7.0.0/24, 10.7.1.0/24, 172.20.5.0/24, 203.0.113.0/24, fd64::/64" {
+		t.Fatalf("angenommen: %s", got)
+	}
+	var rej []string
+	for _, x := range w.Rejected {
+		rej = append(rej, x.Prefix.String()+" "+x.Why)
+	}
+	if strings.Join(rej, ", ") != "192.168.178.128/25 own, 0.0.0.0/0 default" {
+		t.Fatalf("abgelehnt: %v", rej)
+	}
+}

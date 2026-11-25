@@ -267,6 +267,7 @@ type SiteSel struct {
 	Off    map[string]bool       // abgewaehlte Standorte (Kennung des Peers)
 	OffNet map[netip.Prefix]bool // einzeln abgewaehlte Netze (lokale Route aus)
 	OK     map[netip.Prefix]bool // ausdruecklich bestaetigte Netze
+	Manual []netip.Prefix        // von Hand gesetzte lokale Routen: Netze, die diese Node in die Cloud-Verbindung schickt
 }
 
 // classifyNet ordnet ein fremdes Netz ein: "" = wird angenommen, sonst der Grund der Ablehnung. own sind alle Netze,
@@ -383,6 +384,24 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 		case "gateway": // liegt schon im Netz eines Gateways
 		default:
 			w.Rejected = append(w.Rejected, SkippedNet{p, why})
+		}
+	}
+	// von Hand gesetzte lokale Routen: ausdruecklich gewollt, deshalb auch oeffentliche Netze - nie aber die
+	// Standardroute oder ein Netz dieser Node
+	for _, p := range pick.Manual {
+		p = p.Masked()
+		if !p.IsValid() || taken[p] {
+			continue
+		}
+		taken[p] = true
+		switch {
+		case p.Bits() == 0:
+			w.Rejected = append(w.Rejected, SkippedNet{p, "default"})
+		case overlapsAny(p, own):
+			w.Rejected = append(w.Rejected, SkippedNet{p, "own"})
+		case withinAny(p, mine): // liegt schon im Netz des eigenen Gateways
+		default:
+			w.Allowed = append(w.Allowed, p)
 		}
 	}
 	sortPrefixes(w.Routes)
@@ -767,7 +786,7 @@ func (m *Module) uplinkSend(ctx context.Context, c *ipv64api.Client, key string,
 			return err
 		}
 		// Auswahl der Standorte und bestaetigte Netze gelten nur fuer diese Verbindung
-		for _, key := range []string{setSitesOff, setSitesOK, setRoutesOff} {
+		for _, key := range []string{setSitesOff, setSitesOK, setRoutesOff, setRoutesLocal} {
 			if err := m.core.DeleteSetting(ctx, key); err != nil {
 				m.log.Warn("site selection not cleared", "err", err)
 			}

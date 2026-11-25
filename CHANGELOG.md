@@ -7,7 +7,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 - VPN64 (neues Modul, Standard aus): eigene VPN-Server auf Basis von WireGuard – Server anlegen, Gerät hinzufügen, QR-Code scannen. Mehrere Server mit eigenem Netz (IPv4 und IPv6) und Port, Zugriff je Gerät (Heimnetz, alles über Zuhause, nur Internet für Gäste, nur VPN-Netz), Ablaufdatum, Übersicht mit verbundenen Karten und Zustand in Echtzeit. Braucht Linux mit WireGuard im Kernel und das Recht `NET_ADMIN`.
 - VPN64: Reiter *CloudRouter64* – den CloudRouter von ipv64.net in Node64 verwalten (VPN Gateways, Peers mit QR-Code, Routen, öffentliche IPs). Änderungen laufen als Aufträge mit Fortschritt; Grenzen der Account-Klasse werden angezeigt und eingehalten.
 - VPN64: Hybrid – Node64 verbindet sich von innen mit dem CloudRouter64 (keine Portweiterleitung, geht hinter DS-Lite und CGNAT) und meldet Heimnetz und VPN-Netze. Geräte bekommen wahlweise zwei Wege nach Hause: direkt und über den CloudRouter, mit je einem QR-Code.
-- VPN64: Routen in beide Richtungen – zu Netzen hinter einem Peer des CloudRouters schickt Node64 Verkehr selbst in die Cloud-Verbindung (lokale Routen, je Route abschaltbar). Geräte mit der Auswahl *Heimnetz und Netze am CloudRouter* erreichen sie ebenfalls.
+- VPN64: Routen in beide Richtungen – zu Netzen hinter einem Peer des CloudRouters schickt Node64 Verkehr selbst in die Cloud-Verbindung (lokale Routen, je Route abschaltbar und frei setzbar). Geräte mit der Auswahl *Heimnetz und Netze am CloudRouter* erreichen sie ebenfalls.
 - VPN64: Routen im Router prüfen – Node64 nennt die Routen, die der Router zu Hause braucht, und prüft auf Knopfdruck, ob sie sitzen.
 
 ## 1.7.13 – 2026-11-25

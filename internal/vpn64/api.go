@@ -759,16 +759,25 @@ func (m *Module) apiLocalRoutes(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	for _, mr := range m.ManualRoutes(ctx) {
+		e := map[string]any{"network": mr.Net.String(), "manual": true, "local": mr.State, "routed": mr.Routed}
+		if mr.Why != "" {
+			e["reason"] = mr.Why
+		}
+		out = append(out, e)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"known": local != nil, "networks": out})
 }
 
-// apiLocalRouteSave schaltet die lokale Route zu einem Netz an oder aus ({"network": "...", "enabled": false}) bzw.
-// bestaetigt ein Netz mit oeffentlichen Adressen ({"network": "...", "confirmed": true}).
+// apiLocalRouteSave schaltet die lokale Route zu einem Netz an oder aus ({"network": "...", "enabled": false}),
+// bestaetigt ein Netz mit oeffentlichen Adressen ({"network": "...", "confirmed": true}) bzw. setzt oder entfernt eine
+// lokale Route von Hand ({"network": "...", "manual": true}).
 func (m *Module) apiLocalRouteSave(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		Network   string `json:"network"`
 		Enabled   *bool  `json:"enabled"`
 		Confirmed *bool  `json:"confirmed"`
+		Manual    *bool  `json:"manual"`
 	}
 	if !m.decode(w, r, &in) {
 		return
@@ -779,6 +788,19 @@ func (m *Module) apiLocalRouteSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		m.audit(r, "vpn64.cloud_change", in.Network, "local_route_confirm="+onOff(*in.Confirmed))
+	}
+	if in.Manual != nil {
+		var err error
+		if *in.Manual {
+			_, err = m.AddLocalRoute(r.Context(), in.Network)
+		} else {
+			err = m.RemoveLocalRoute(r.Context(), in.Network)
+		}
+		if err != nil {
+			m.cloudFail(w, err)
+			return
+		}
+		m.audit(r, "vpn64.cloud_change", in.Network, "local_route_manual="+onOff(*in.Manual))
 	}
 	if in.Enabled != nil {
 		if err := m.SetLocalRoute(r.Context(), in.Network, *in.Enabled); err != nil {

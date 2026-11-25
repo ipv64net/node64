@@ -40,6 +40,8 @@ var (
 	ErrRouteDup     = errors.New("vpn64: a route to this destination already exists")
 	ErrRouteOverlap = errors.New("vpn64: the destination overlaps the network of a gateway")
 	ErrRouteSystem  = errors.New("vpn64: system routes cannot be changed")
+	ErrRouteSelf    = errors.New("vpn64: routes to this node are announced by the node itself")
+	ErrLocalOwn     = errors.New("vpn64: this network belongs to this node")
 	ErrForward      = errors.New("vpn64: port forward needs an ip address, a port and tcp or udp")
 	ErrOSPF         = errors.New("vpn64: ospf needs an area like 0.0.0.0, version 2 or 3 and a cost between 1 and 256")
 )

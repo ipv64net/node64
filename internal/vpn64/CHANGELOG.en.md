@@ -1,5 +1,10 @@
 # VPN64 – Changelog
 
+## 0.10.0 – unreleased
+
+- Local routes can be set freely: *Add local route* at the routes of the CloudRouter enters a network for which Node64 sends traffic into the cloud connection – even without a route on the CloudRouter (e.g. the network of a second gateway or public addresses). If the CloudRouter has no way there, the route says so. Both directions can thus be set: CloudRouter → peer and Node64 → CloudRouter.
+- A route on the CloudRouter to the node's own peer can no longer be created by hand (it disappeared again at the next sync); the hint names the right way via *Settings › Home networks*.
+
 ## 0.9.0 – unreleased
 
 - Spelling: CloudRouter64 and CloudRouter as one word.
