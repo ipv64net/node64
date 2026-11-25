@@ -175,9 +175,13 @@ Beide Richtungen lassen sich setzen:
   das Netz eines zweiten Gateways oder für öffentliche Adressen. Verkehr von dort lässt Node64 ins Heimnetz und in
   die VPN-Netze. Kennt der CloudRouter den Weg nicht, steht das an der Route. Die Standardroute und Netze dieser
   Node lassen sich nicht eintragen.
-- **CloudRouter → diese Node64:** Die Netze hinter der Node meldet sie selbst (Heimnetze, VPN-Netze der laufenden
-  Server). Ein weiteres Netz hinter der Node trägst du unter *Einstellungen › Heimnetze* ein; eine Route zum Peer
-  der Node von Hand nimmt Node64 nicht an, weil sie beim nächsten Abgleich wieder verschwände.
+- **CloudRouter → diese Node64** (*Route hinzufügen*, als Peer **diese Node64** wählen): Heimnetze und die VPN-Netze
+  der laufenden Server meldet die Node von selbst. Jedes weitere Netz gibst du hier frei an – es muss nicht im
+  Heimnetz liegen, die Node muss es nur erreichen (ein zweites Netz hinter dem Router zu Hause, ein Netz hinter einem
+  anderen VPN). Node64 legt die Route über ihre Tunnel-Adresse an (z. B. `10.7.0.2`), hält sie gemeldet und lässt
+  Verkehr aus der Cloud-Verbindung zu diesem Netz durch. In der Liste steht es mit *meldet diese Node64 · von Hand*;
+  der Papierkorb nimmt es zurück. Nicht möglich: ein Netz, das schon ein anderer Peer meldet, und das Netz eines
+  Gateways.
 
 Der Peer selbst braucht die Netze von zu Hause in seinen AllowedIPs (Routing-Hilfe auf seiner Seite).
 
@@ -237,7 +241,7 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `POST /api/vpn64/devices/{uid}/rotate-keys` | Schlüssel des Geräts erneuern |
 | `GET /api/vpn64/devices/{uid}/config` | Konfiguration (nur Administratoren; `Accept: text/plain` liefert die Datei) |
 | `GET` / `POST` / `PUT` / `DELETE /api/vpn64/uplink` | Cloud-Verbindung: Zustand; verbinden (`{"new_router": "Name"}` oder `{"gateway": "Kennung"}`); `{"nat": false}`; trennen |
-| `GET` / `PUT /api/vpn64/uplink/networks` | lokale Routen: je Route des CloudRouters `network`, `peer` und `local` (`self`, `always`, `on`, `off`, `paused`, `confirm`, `rejected` mit `reason`); `{"network": "192.168.50.0/24", "enabled": false}` schaltet eine lokale Route ab, `{"network": "203.0.113.0/24", "confirmed": true}` bestätigt ein öffentliches Netz, `{"network": "172.20.5.0/24", "manual": true}` setzt eine lokale Route von Hand (`false` entfernt sie; in der Liste mit `manual` und `routed`) |
+| `GET` / `PUT /api/vpn64/uplink/networks` | lokale Routen: je Route des CloudRouters `network`, `peer` und `local` (`self`, `always`, `on`, `off`, `paused`, `confirm`, `rejected` mit `reason`); `{"network": "192.168.50.0/24", "enabled": false}` schaltet eine lokale Route ab, `{"network": "203.0.113.0/24", "confirmed": true}` bestätigt ein öffentliches Netz, `{"network": "172.20.5.0/24", "manual": true}` setzt eine lokale Route von Hand (`false` entfernt sie; in der Liste mit `manual` und `routed`), `{"network": "192.168.99.0/24", "announce": true}` meldet ein Netz am CloudRouter über den Peer dieser Node (`false` nimmt es zurück; in der Liste mit `"announced": "manual"`) |
 | `GET /api/vpn64/routes`, `POST /api/vpn64/routes/check` | Routen, die der Router im Heimnetz braucht (`network`, `gateway`, bei VPN-Netzen `server`), mit dem Ergebnis der letzten Prüfung (`state`: `ok`, `missing` oder `unknown` mit `reason`; dazu `checked`, `router`, `port`); `check` prüft neu und liefert dieselbe Liste |
 | Geräte: Feld `way` | `direct`, `both` oder `cloud`; `GET /api/vpn64/devices/{uid}/config?way=cloud` liefert das Cloud-Profil |
 | `GET /api/vpn64/cloud` | CloudRouter64: Konto, CloudRouter mit Gateways, Peers, Routen und die Aufträge (nur lesen; `?fresh=1` liest neu bei ipv64). Ändern geht über die Oberfläche oder die API von ipv64. |

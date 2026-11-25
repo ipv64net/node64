@@ -144,6 +144,7 @@ type UplinkRules struct {
 	NAT      bool           // ins Heimnetz mit der Adresse der Node
 	Devices  []CloudDev     // eigene Geraete mit einem Peer am Gateway: fuer sie gilt ihre Auswahl
 	Hidden   []netip.Prefix // eigene Netze, die am Cloud Router nicht gemeldet sind: von dort mit der Tunnel-Adresse hinaus (NAT)
+	Extra    []netip.Prefix // von Hand gemeldete Netze: auch dorthin darf Verkehr aus der Cloud-Verbindung
 	Iface    string         // Schnittstelle; leer = Cloud-Verbindung (n64cr0)
 }
 
@@ -264,10 +265,11 @@ func overlapsAny(p netip.Prefix, list []netip.Prefix) bool {
 // SiteSel: welche fremden Netze diese Node annimmt. Vorgabe ist "alle Standorte"; einzelne lassen sich abwaehlen, und
 // Netze, die Node64 nicht von sich aus annimmt (oeffentliche Adressen), lassen sich ausdruecklich bestaetigen.
 type SiteSel struct {
-	Off    map[string]bool       // abgewaehlte Standorte (Kennung des Peers)
-	OffNet map[netip.Prefix]bool // einzeln abgewaehlte Netze (lokale Route aus)
-	OK     map[netip.Prefix]bool // ausdruecklich bestaetigte Netze
-	Manual []netip.Prefix        // von Hand gesetzte lokale Routen: Netze, die diese Node in die Cloud-Verbindung schickt
+	Off      map[string]bool       // abgewaehlte Standorte (Kennung des Peers)
+	OffNet   map[netip.Prefix]bool // einzeln abgewaehlte Netze (lokale Route aus)
+	OK       map[netip.Prefix]bool // ausdruecklich bestaetigte Netze
+	Manual   []netip.Prefix        // von Hand gesetzte lokale Routen: Netze, die diese Node in die Cloud-Verbindung schickt
+	Announce []netip.Prefix        // von Hand gemeldete Netze: Routen am CloudRouter zum Peer dieser Node, ueber Heimnetze und VPN-Netze hinaus
 }
 
 // classifyNet ordnet ein fremdes Netz ein: "" = wird angenommen, sonst der Grund der Ablehnung. own sind alle Netze,
@@ -366,7 +368,17 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 			add(s.Net6)
 		}
 	}
+	for _, p := range pick.Announce { // von Hand gemeldete Netze
+		add(p)
+	}
 	own := ownNets(nets, servers)
+	for _, p := range pick.Announce { // von Hand gemeldet gilt als eigenes Netz - aber nur, wenn es auch gemeldet wird
+		for _, q := range w.Routes {
+			if q == p.Masked() {
+				own = append(own, q)
+			}
+		}
+	}
 	taken := map[netip.Prefix]bool{}
 	for _, rt := range r.Routes {
 		if rt.System || rt.Disabled || rt.Peer == self || rt.Peer == "" || rt.State == ipv64api.CRDeleting || pick.Off[rt.Peer] {
@@ -786,7 +798,7 @@ func (m *Module) uplinkSend(ctx context.Context, c *ipv64api.Client, key string,
 			return err
 		}
 		// Auswahl der Standorte und bestaetigte Netze gelten nur fuer diese Verbindung
-		for _, key := range []string{setSitesOff, setSitesOK, setRoutesOff, setRoutesLocal} {
+		for _, key := range []string{setSitesOff, setSitesOK, setRoutesOff, setRoutesLocal, setRoutesAnnounce} {
 			if err := m.core.DeleteSetting(ctx, key); err != nil {
 				m.log.Warn("site selection not cleared", "err", err)
 			}

@@ -209,6 +209,7 @@ func uplinkRules(states []ServerState, home4, home6 []netip.Prefix, up *UplinkRu
 	for _, st := range states {
 		targets = append(targets, st.Server.Net4, st.Server.Net6)
 	}
+	targets = append(targets, up.Extra...) // von Hand gemeldete Netze hinter dieser Node
 	for _, s := range up.Senders {
 		if !s.IsValid() || s.Bits() == 0 {
 			continue

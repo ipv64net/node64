@@ -1,9 +1,13 @@
 # VPN64 – Änderungen
 
+## 0.11.0 – unveröffentlicht
+
+- Netze frei am CloudRouter melden: *Route hinzufügen* mit dieser Node64 als Peer legt eine Route über ihre Tunnel-Adresse an – für jedes Netz, das die Node erreicht, auch außerhalb des Heimnetzes. Node64 hält die Route gemeldet und lässt Verkehr aus der Cloud-Verbindung dorthin durch. In der Liste steht sie mit „von Hand“ und lässt sich dort zurücknehmen.
+- Routen, die die Node von selbst meldet (Heimnetz, VPN-Netze), haben in der Liste keine Knöpfe mehr: Ausschalten oder Löschen hätte der nächste Abgleich rückgängig gemacht.
+
 ## 0.10.0 – unveröffentlicht
 
 - Lokale Routen lassen sich frei setzen: *Lokale Route hinzufügen* bei den Routen des CloudRouters trägt ein Netz ein, zu dem Node64 Verkehr in die Cloud-Verbindung schickt – auch ohne Route am CloudRouter (z. B. das Netz eines zweiten Gateways oder öffentliche Adressen). Fehlt am CloudRouter der Weg dorthin, steht das an der Route. Damit lassen sich beide Richtungen setzen: CloudRouter → Peer und Node64 → CloudRouter.
-- Eine Route am CloudRouter zum eigenen Peer der Node lässt sich nicht mehr von Hand anlegen (sie verschwand beim nächsten Abgleich wieder); der Hinweis nennt den richtigen Weg über *Einstellungen › Heimnetze*.
 
 ## 0.9.0 – unveröffentlicht
 

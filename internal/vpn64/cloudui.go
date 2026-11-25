@@ -109,6 +109,7 @@ type cloudRouteView struct {
 	Disabled    bool
 	State       string
 	Local       string // was diese Node mit der Route macht (LocalOn ...); leer = nichts bzw. nicht verbunden
+	LocalManual bool   // LocalSelf: von Hand gemeldet
 	LocalWhy    string
 }
 
@@ -335,7 +336,7 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 			d.Routers[i].Local, d.Routers[i].Manual = true, m.ManualRoutes(r.Context())
 			for k := range d.Routers[i].Routes {
 				rt := &d.Routers[i].Routes[k]
-				rt.Local, rt.LocalWhy = local[rt.ID].State, local[rt.ID].Why
+				rt.Local, rt.LocalWhy, rt.LocalManual = local[rt.ID].State, local[rt.ID].Why, local[rt.ID].Manual
 			}
 		}
 	}
@@ -566,9 +567,17 @@ func (m *Module) postCloudRoute(w http.ResponseWriter, r *http.Request) {
 	in := RouteInput{Destination: r.PostFormValue("destination"), Peer: r.PostFormValue("peer"), Distance: formInt(r, "distance", 1)}
 	var j Job
 	var err error
-	// Routen zum eigenen Peer setzt Node64 selbst (Heimnetze, VPN-Netze); eine von Hand wuerde beim naechsten Abgleich entfernt
+	// Route zum eigenen Peer: Node64 meldet das Netz selbst und haelt es gemeldet (eine Route nur am CloudRouter haette
+	// der naechste Abgleich wieder entfernt)
 	if up, ok, _ := m.st.Uplink(r.Context()); ok && up.Peer != "" && in.Peer == up.Peer {
-		m.queued(w, r, j, ErrRouteSelf, cloudPath+"#rt-"+id)
+		p, err := m.AddAnnounce(r.Context(), in.Destination)
+		if err != nil {
+			m.queued(w, r, j, err, cloudPath+"#rt-"+id)
+			return
+		}
+		m.audit(r, "vpn64.cloud_change", p.String(), "announce_add")
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash.announce_on", "net", p.String()))
+		http.Redirect(w, r, cloudPath+"#rt-"+id, http.StatusSeeOther)
 		return
 	}
 	if old, _ := strconv.ParseInt(r.PostFormValue("replace"), 10, 64); old > 0 {
@@ -581,6 +590,29 @@ func (m *Module) postCloudRoute(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) postCloudRouteAction(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	// Routen zum eigenen Peer verwaltet Node64: von Hand gemeldete lassen sich zuruecknehmen, die uebrigen meldet sie von selbst
+	if up, ok, _ := m.st.Uplink(r.Context()); ok && up.Peer != "" && up.Router == id {
+		if cs := m.CloudPeek(r.Context()); cs != nil {
+			if cr := cs.Router(id); cr != nil {
+				if rt := findRoute(cr, rowOf(r)); rt != nil && rt.Peer == up.Peer {
+					err := ErrRouteSelf
+					if r.PathValue("action") == "delete" {
+						if err = m.RemoveAnnounce(r.Context(), rt.Destination); errors.Is(err, ErrNotFound) {
+							err = ErrRouteSelf
+						}
+					}
+					if err != nil {
+						m.queued(w, r, Job{}, err, cloudPath+"#rt-"+id)
+						return
+					}
+					m.audit(r, "vpn64.cloud_change", rt.Destination, "announce_delete")
+					m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash.announce_off", "net", rt.Destination))
+					http.Redirect(w, r, cloudPath+"#rt-"+id, http.StatusSeeOther)
+					return
+				}
+			}
+		}
+	}
 	j, err := m.CloudRouteAction(r.Context(), m.actor(r), id, rowOf(r), r.PathValue("action"))
 	m.queued(w, r, j, err, cloudPath+"#rt-"+id)
 }

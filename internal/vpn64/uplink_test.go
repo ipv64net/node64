@@ -373,3 +373,25 @@ func TestWantUplinkManual(t *testing.T) {
 		t.Fatalf("abgelehnt: %v", rej)
 	}
 }
+
+// TestWantUplinkAnnounce: von Hand gemeldete Netze stehen bei den Routen der Node - ausser sie liegen im Netz eines
+// Gateways oder ein anderer Peer meldet sie schon.
+func TestWantUplinkAnnounce(t *testing.T) {
+	nets := HostNets{Home: pfxs("192.168.178.0/24")}
+	r := &CloudRouter{Gateways: []CloudGateway{{CRGateway: ipv64api.CRGateway{ID: "g1", IPv4: "10.7.0.1/24"}}},
+		Routes: []ipv64api.CRRoute{{ID: 1, Destination: "192.168.50.0/24", Peer: "other", State: ipv64api.CRReady}}}
+	w := WantUplink(nets, nil, r, "g1", "self", SiteSel{Announce: pfxs("192.168.99.0/24", "203.0.113.0/24", "10.7.0.128/25", "192.168.50.0/25")})
+	if got := joinPrefixes(w.Routes); got != "192.168.99.0/24, 192.168.178.0/24, 203.0.113.0/24" {
+		t.Fatalf("gemeldet: %s", got)
+	}
+	var skipped []string
+	for _, x := range w.Unsent {
+		skipped = append(skipped, x.Prefix.String()+" "+x.Why)
+	}
+	if strings.Join(skipped, ", ") != "10.7.0.128/25 gateway, 192.168.50.0/25 taken" {
+		t.Fatalf("nicht gemeldet: %v", skipped)
+	}
+	if got := joinPrefixes(w.Allowed); got != "10.7.0.0/24, 192.168.50.0/24" {
+		t.Fatalf("angenommen: %s", got)
+	}
+}

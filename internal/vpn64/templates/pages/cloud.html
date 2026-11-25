@@ -209,7 +209,7 @@
 				<input type="hidden" name="_csrf" value="{{$.CSRF}}">
 				<div class="col-sm-4"><label class="form-label" for="vpn64-rt-dst-{{.ID}}">{{$.T "vpn64.cloud.route_dst"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-rt-dst-{{.ID}}" name="destination" placeholder="192.168.178.0/24" required></div>
 				<div class="col-sm-4"><label class="form-label" for="vpn64-rt-peer-{{.ID}}">{{$.T "vpn64.cloud.route_peer"}}</label>
-					<select class="form-select form-select-sm" id="vpn64-rt-peer-{{.ID}}" name="peer" required>{{range .Peers}}{{if ne .Own "node"}}<option value="{{.ID}}">{{.Name}} ({{.IPv4}})</option>{{end}}{{end}}</select></div>
+					<select class="form-select form-select-sm" id="vpn64-rt-peer-{{.ID}}" name="peer" required>{{range .Peers}}<option value="{{.ID}}">{{.Name}} ({{.IPv4}}){{if eq .Own "node"}} – {{$.T "vpn64.cloud.own_node"}}{{end}}</option>{{end}}</select></div>
 				<div class="col-6 col-sm-2"><label class="form-label" for="vpn64-rt-dist-{{.ID}}">{{$.T "vpn64.cloud.route_distance"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-rt-dist-{{.ID}}" name="distance" value="1" inputmode="numeric"></div>
 				<div class="col-6 col-sm-2"><button class="btn btn-sm btn-primary" type="submit"{{if not .Peers}} disabled{{end}}><i class="bi bi-plus-lg"></i> {{$.T "vpn64.cloud.add"}}</button></div>
 				<div class="col-12 form-text">{{$.T "vpn64.cloud.route_add_hint"}}{{if .Local}} {{$.T "vpn64.cloud.route_add_local"}} {{$.T "vpn64.cloud.route_add_self"}}{{end}}</div>
@@ -229,7 +229,7 @@
 				<td>{{template "vpn64-cstate" (dict "V" $ "State" .State "Disabled" .Disabled)}}</td>
 				{{if $r.Local}}
 				<td data-local="{{.Local}}">
-					{{if eq .Local "self"}}<span class="badge text-bg-primary">{{$.T "vpn64.cloud.local_self"}}</span>
+					{{if eq .Local "self"}}<span class="badge text-bg-primary">{{$.T "vpn64.cloud.local_self"}}</span>{{if .LocalManual}} <span class="badge text-bg-light border">{{$.T "vpn64.cloud.local_self_manual"}}</span>{{end}}
 					{{else if eq .Local "always"}}<span class="text-body-secondary">{{$.T "vpn64.cloud.local_always"}}</span>
 					{{else if eq .Local "on"}}<span class="text-success text-nowrap"><i class="bi bi-arrow-right-circle-fill"></i> {{$.T "vpn64.cloud.local_on"}}</span>
 					{{else if eq .Local "off"}}<span class="text-body-secondary">{{$.T "vpn64.cloud.local_off"}}</span>
@@ -246,7 +246,9 @@
 				</td>
 				{{end}}
 				<td class="text-end text-nowrap pe-3">
-					{{if and (not $d.ReadOnly) (not .System)}}
+					{{if and (not $d.ReadOnly) (eq .Local "self")}}
+					{{if .LocalManual}}<form method="post" action="/vpn64/cloud/routers/{{$r.ID}}/routes/{{.ID}}/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.cloud.announce_delete_confirm" "dst" .Destination}}" aria-label="{{$.T "common.delete"}}" title="{{$.T "common.delete"}}"><i class="bi bi-trash"></i></button></form>{{end}}
+					{{else if and (not $d.ReadOnly) (not .System)}}
 					<form method="post" action="/vpn64/cloud/routers/{{$r.ID}}/routes/{{.ID}}/{{if .Disabled}}on{{else}}off{{end}}" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-secondary" type="submit">{{if .Disabled}}{{$.T "vpn64.servers.dev_on"}}{{else}}{{$.T "vpn64.servers.dev_off"}}{{end}}</button></form>
 					<form method="post" action="/vpn64/cloud/routers/{{$r.ID}}/routes/{{.ID}}/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.cloud.route_delete_confirm" "dst" .Destination}}" aria-label="{{$.T "common.delete"}}" title="{{$.T "common.delete"}}"><i class="bi bi-trash"></i></button></form>
 					{{end}}

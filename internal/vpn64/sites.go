@@ -17,10 +17,11 @@ import (
 
 // Einstellungen der Auswahl.
 const (
-	setSitesOff    = "vpn64.sites_off"    // abgewaehlte Standorte (Kennungen der Peers, durch Komma getrennt)
-	setSitesOK     = "vpn64.sites_ok"     // ausdruecklich bestaetigte Netze (durch Komma getrennt)
-	setRoutesOff   = "vpn64.routes_off"   // einzeln abgewaehlte Netze: dorthin schickt diese Node nichts in die Cloud-Verbindung
-	setRoutesLocal = "vpn64.routes_local" // von Hand gesetzte lokale Routen (Netze, durch Komma getrennt)
+	setSitesOff       = "vpn64.sites_off"       // abgewaehlte Standorte (Kennungen der Peers, durch Komma getrennt)
+	setSitesOK        = "vpn64.sites_ok"        // ausdruecklich bestaetigte Netze (durch Komma getrennt)
+	setRoutesOff      = "vpn64.routes_off"      // einzeln abgewaehlte Netze: dorthin schickt diese Node nichts in die Cloud-Verbindung
+	setRoutesLocal    = "vpn64.routes_local"    // von Hand gesetzte lokale Routen (Netze, durch Komma getrennt)
+	setRoutesAnnounce = "vpn64.routes_announce" // von Hand gemeldete Netze: Routen am CloudRouter zum Peer dieser Node
 )
 
 // ClashError: ein Heimnetz dieser Node meldet schon ein anderer Standort am selben Cloud Router.
@@ -46,6 +47,12 @@ func (m *Module) siteSel(ctx context.Context) SiteSel {
 		}
 	}
 	sortPrefixes(sel.Manual)
+	for _, n := range listSetting(m.core.SettingOr(ctx, setRoutesAnnounce, "")) {
+		if p, err := netip.ParsePrefix(n); err == nil {
+			sel.Announce = append(sel.Announce, p.Masked())
+		}
+	}
+	sortPrefixes(sel.Announce)
 	for _, n := range listSetting(m.core.SettingOr(ctx, setRoutesOff, "")) {
 		if p, err := netip.ParsePrefix(n); err == nil {
 			sel.OffNet[p.Masked()] = true
@@ -105,9 +112,10 @@ const (
 
 // LocalRoute: was diese Node mit einer Route des CloudRouters macht.
 type LocalRoute struct {
-	Net   netip.Prefix
-	State string
-	Why   string
+	Net    netip.Prefix
+	State  string
+	Why    string
+	Manual bool // LocalSelf: von Hand gemeldet (sonst meldet die Node das Netz von selbst)
 }
 
 // withinAny: p liegt ganz in einem der Netze.
@@ -156,7 +164,7 @@ func (m *Module) LocalRoutes(ctx context.Context) (string, map[int64]LocalRoute)
 			}
 			n.State = LocalAlways
 		case rt.Peer == row.Peer:
-			n.State = LocalSelf
+			n.State, n.Manual = LocalSelf, containsPrefix(sel.Announce, n.Net)
 		case rt.Disabled:
 			n.State = LocalPaused
 		case sel.Off[rt.Peer] || sel.OffNet[n.Net]:
@@ -347,7 +355,10 @@ func containsPrefix(list []netip.Prefix, p netip.Prefix) bool {
 
 // saveSel speichert die ganze Auswahl.
 func (m *Module) saveSel(ctx context.Context, sel SiteSel) error {
-	var off, offNet, ok, manual []string
+	var off, offNet, ok, manual, announce []string
+	for _, n := range sel.Announce {
+		announce = append(announce, n.String())
+	}
 	for id := range sel.Off {
 		off = append(off, id)
 	}
@@ -360,11 +371,86 @@ func (m *Module) saveSel(ctx context.Context, sel SiteSel) error {
 	for _, n := range sel.Manual {
 		manual = append(manual, n.String())
 	}
-	for key, list := range map[string][]string{setSitesOff: off, setRoutesOff: offNet, setSitesOK: ok, setRoutesLocal: manual} {
+	for key, list := range map[string][]string{setSitesOff: off, setRoutesOff: offNet, setSitesOK: ok, setRoutesLocal: manual, setRoutesAnnounce: announce} {
 		if err := m.saveList(ctx, key, list); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// AddAnnounce meldet ein frei angegebenes Netz am CloudRouter: eine Route zum Peer dieser Node. Die Node haelt sie
+// gemeldet (der Abgleich legt sie an und raeumt sie nicht weg) und laesst Verkehr aus der Cloud-Verbindung zu diesem
+// Netz durch - es muss nicht im Heimnetz liegen, die Node muss es nur erreichen. Was die Node ohnehin meldet
+// (Heimnetz, VPN-Netz), braucht keinen Eintrag.
+func (m *Module) AddAnnounce(ctx context.Context, network string) (netip.Prefix, error) {
+	p, err := netip.ParsePrefix(strings.TrimSpace(network))
+	if err != nil || p.Bits() == 0 {
+		return p, ErrRouteDest
+	}
+	p = p.Masked()
+	row, has, err := m.st.Uplink(ctx)
+	if err != nil {
+		return p, err
+	} else if !has {
+		return p, ErrNoUplink
+	}
+	servers, err := m.st.Servers(ctx)
+	if err != nil {
+		return p, err
+	}
+	sel := m.siteSel(ctx)
+	if cs := m.CloudPeek(ctx); cs != nil {
+		if r := cs.Router(row.Router); r != nil {
+			if gw, _ := routerNets(r, row.Gateway); overlapsAny(p, gw) {
+				return p, ErrRouteOverlap
+			}
+			for _, rt := range r.Routes {
+				if q, err := netip.ParsePrefix(rt.Destination); err == nil && !rt.System && rt.Peer != "" && rt.Peer != row.Peer && rt.State != ipv64api.CRDeleting && q.Masked().Overlaps(p) {
+					return p, ErrRouteDup
+				}
+			}
+			for _, q := range WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, SiteSel{}).Routes {
+				if q == p {
+					return p, nil // meldet die Node schon von selbst
+				}
+			}
+		}
+	}
+	if !containsPrefix(sel.Announce, p) {
+		sel.Announce = append(sel.Announce, p)
+	}
+	if err := m.saveSel(ctx, sel); err != nil {
+		return p, err
+	}
+	m.Sync(ctx) // Regeln: Verkehr aus der Cloud-Verbindung darf zu diesem Netz
+	m.uplinkDrift(ctx)
+	return p, nil
+}
+
+// RemoveAnnounce nimmt ein von Hand gemeldetes Netz zurueck; der Abgleich entfernt die Route am CloudRouter.
+func (m *Module) RemoveAnnounce(ctx context.Context, network string) error {
+	p, err := netip.ParsePrefix(strings.TrimSpace(network))
+	if err != nil {
+		return ErrRouteDest
+	}
+	p = p.Masked()
+	sel := m.siteSel(ctx)
+	if !containsPrefix(sel.Announce, p) {
+		return ErrNotFound
+	}
+	var rest []netip.Prefix
+	for _, q := range sel.Announce {
+		if q != p {
+			rest = append(rest, q)
+		}
+	}
+	sel.Announce = rest
+	if err := m.saveSel(ctx, sel); err != nil {
+		return err
+	}
+	m.Sync(ctx)
+	m.uplinkDrift(ctx)
 	return nil
 }
 

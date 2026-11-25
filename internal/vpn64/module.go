@@ -36,7 +36,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.10.0"
+const version = "0.11.0"
 
 // Module ist VPN64.
 type Module struct {

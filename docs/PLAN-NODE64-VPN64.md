@@ -1303,9 +1303,17 @@ ließ sich die lokale Seite nur je vorhandener Route an- und abschalten. Jetzt g
 ein frei eingetragenes Netz (`vpn64.routes_local`), das Node64 in die AllowedIPs der Cloud-Verbindung aufnimmt –
 auch öffentliche Netze (ausdrücklich gewollt) und Netze, zu denen der CloudRouter keine Route zu einem Peer hat
 (dann mit Hinweis). Nie: Standardroute und eigene Netze. Trifft das Netz genau eine vorhandene Route, wird nur deren
-lokale Seite angeschaltet. Für die dritte Richtung (CloudRouter → diese Node) bleibt es beim Melden von selbst;
-eine Route zum eigenen Peer von Hand lehnt Node64 jetzt ab, weil der Abgleich sie als „nicht gemeldet“ wieder
-entfernt hätte – weitere Netze hinter der Node gehören in die Einstellung *Heimnetze*.
+lokale Seite angeschaltet.
+
+**Zweite Nachfrage: gemeint war das Melden.** (VPN64 0.11.0) Dennis: „Über unseren Peer hier, also 10.7.0.2, sendet
+man zum Gateway 10.7.0.1 auch Netze, die ich hier angebe – nicht nur Zielnetze in meinem lokalen Netzwerk.“ Also
+Routen am CloudRouter, die auf den Peer dieser Node zeigen, für frei angegebene Netze. Das ging der Form nach
+schon (*Route hinzufügen*, Peer = diese Node), nur räumte der Abgleich solche Routen als „nicht gemeldet“ nach
+einer Minute wieder weg, und Node64 ließ Verkehr dorthin nicht durch. Jetzt: Wer als Peer diese Node wählt, trägt
+das Netz in `vpn64.routes_announce` ein. Der Abgleich legt die Route an und hält sie; Verkehr aus der
+Cloud-Verbindung darf zu diesem Netz (`UplinkRules.Extra`); die Liste zeigt „von Hand“ mit Papierkorb. Routen, die
+die Node von selbst meldet, haben keine Knöpfe mehr. Abgelehnt werden Netze, die ein anderer Peer schon meldet,
+und Netze eines Gateways. Die freie lokale Route aus 0.10.0 bleibt – sie ist die Gegenrichtung.
 
 Dazu von mir entschieden: Die Liste *Routen im Router zu Hause* mit *Routen prüfen* (19.10) ist mit dem Reiter
 *Standorte* nicht verschwunden, sondern steht unter *Einstellungen*; sie nennt die Netze hinter der Cloud-Verbindung

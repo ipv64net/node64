@@ -410,6 +410,7 @@ func (m *Module) Sync(ctx context.Context) {
 			now := m.now()
 			upRules.Devices = cloudDevs(servers, devices, func(d Device) bool { return d.Active(now) })
 			upRules.Hidden = m.hiddenNets(ctx, row, servers)
+			upRules.Extra = m.siteSel(ctx).Announce
 		}
 	}
 	nets := m.Nets(ctx)

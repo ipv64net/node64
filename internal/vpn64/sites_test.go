@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -393,8 +394,8 @@ func TestLocalRoutesPage(t *testing.T) {
 	// lokale Route von Hand: ein Netz, zu dem der CloudRouter (noch) keine Route hat - Node64 schickt es trotzdem in
 	// die Cloud-Verbindung und sagt, was am CloudRouter fehlt
 	body = w.page("/vpn64/cloud", `id="vpn64-lr-add-`+up.Router+`"`, "Lokale Route hinzufügen", `action="/vpn64/cloud/local/add"`)
-	if strings.Contains(body, `<option value="`+up.Peer+`">`) || !strings.Contains(body, `<option value="`+other.ID+`">`) {
-		t.Fatal("Auswahl der Peers fuer eine Route: der eigene Peer steht zur Wahl bzw. der andere fehlt")
+	if !strings.Contains(body, `<option value="`+up.Peer+`">`) || !strings.Contains(body, "– diese Node64</option>") || !strings.Contains(body, `<option value="`+other.ID+`">`) {
+		t.Fatal("Auswahl der Peers fuer eine Route: der eigene Peer (gekennzeichnet) bzw. der andere fehlt")
 	}
 	if loc := w.post("/vpn64/cloud/local/add", url.Values{"router": {up.Router}, "network": {"172.20.5.7/24"}}); loc != cloudPath+"#rt-"+up.Router {
 		t.Fatalf("lokale Route: %s", loc)
@@ -418,13 +419,65 @@ func TestLocalRoutesPage(t *testing.T) {
 	if body = w.page("/vpn64/cloud", `data-manual="172.20.5.0/24"`); strings.Contains(body, "am CloudRouter fehlt die Route zu einem Peer") {
 		t.Fatal("Hinweis trotz Route am CloudRouter")
 	}
-	// nie: eigene Netze und die Standardroute; eine Route am CloudRouter zum eigenen Peer setzt Node64 selbst
+	// nie: eigene Netze und die Standardroute
 	w.post("/vpn64/cloud/local/add", url.Values{"router": {up.Router}, "network": {"192.168.178.0/25"}})
 	w.page("/vpn64/cloud", "alert-danger", "gehört dieser Node64")
 	w.post("/vpn64/cloud/local/add", url.Values{"router": {up.Router}, "network": {"0.0.0.0/0"}})
 	w.page("/vpn64/cloud", "alert-danger", "Das Ziel muss ein Netz sein")
-	w.post("/vpn64/cloud/routers/"+up.Router+"/routes", url.Values{"destination": {"192.168.99.0/24"}, "peer": {up.Peer}})
-	w.page("/vpn64/cloud", "alert-danger", "setzt Node64 selbst")
+
+	// Netz von Hand melden: eine Route am CloudRouter zum eigenen Peer, fuer ein Netz ausserhalb des Heimnetzes. Node64
+	// haelt sie gemeldet (der Abgleich legt sie an und raeumt sie nicht weg) und leitet Verkehr dorthin weiter.
+	if loc := w.post("/vpn64/cloud/routers/"+up.Router+"/routes", url.Values{"destination": {"192.168.99.7/24"}, "peer": {up.Peer}}); loc != cloudPath+"#rt-"+up.Router {
+		t.Fatalf("melden: %s", loc)
+	}
+	wait()
+	m.Cloud(ctx, true)
+	m.uplinkDrift(ctx) // ein zweiter Abgleich darf die Route nicht wieder entfernen
+	wait()
+	m.Cloud(ctx, true)
+	r99 := row(w.page("/vpn64/cloud", "meldet 192.168.99.0/24 jetzt am CloudRouter"), "192.168.99.0/24")
+	if !strings.Contains(r99, `data-local="self"`) || !strings.Contains(r99, "von Hand") || !strings.Contains(r99, "/delete") || strings.Contains(r99, "/off") {
+		t.Fatalf("von Hand gemeldetes Netz: %s", r99)
+	}
+	if st, _, _ := m.Uplink(ctx); !strings.Contains(joinPrefixes(st.Routes), "192.168.99.0/24") || len(st.Missing) != 0 {
+		t.Fatalf("gemeldet: %s, fehlt %v", joinPrefixes(st.Routes), st.Missing)
+	}
+	if !c.hasRule(ChainForward, "10.7.0.0/24", "192.168.99.0/24", VerdictAccept) {
+		t.Fatal("Verkehr aus der Cloud-Verbindung kommt nicht zum gemeldeten Netz")
+	}
+	// was die Node von selbst meldet (Heimnetz), hat keine Knoepfe und laesst sich hier nicht loeschen
+	if rh := row(w.page("/vpn64/cloud"), "192.168.178.0/24"); strings.Contains(rh, "/delete") || strings.Contains(rh, "/off") || strings.Contains(rh, "von Hand") {
+		t.Fatalf("Heimnetz: %s", rh)
+	}
+	var homeID, manID int64
+	for _, rt := range m.CloudPeek(ctx).Router(up.Router).Routes {
+		if rt.Peer == up.Peer && rt.Destination == "192.168.178.0/24" {
+			homeID = rt.ID
+		} else if rt.Peer == up.Peer && rt.Destination == "192.168.99.0/24" {
+			manID = rt.ID
+		}
+	}
+	w.post("/vpn64/cloud/routers/"+up.Router+"/routes/"+strconv.FormatInt(homeID, 10)+"/delete", url.Values{})
+	w.page("/vpn64/cloud", "alert-danger", "meldet Node64 von selbst")
+	// nicht: ein Netz, das schon ein anderer Peer meldet, oder das Netz des Gateways
+	w.post("/vpn64/cloud/routers/"+up.Router+"/routes", url.Values{"destination": {"172.20.9.0/24"}, "peer": {up.Peer}})
+	w.page("/vpn64/cloud", "alert-danger", "Zu diesem Ziel gibt es schon eine Route")
+	w.post("/vpn64/cloud/routers/"+up.Router+"/routes", url.Values{"destination": {"10.7.0.128/25"}, "peer": {up.Peer}})
+	w.page("/vpn64/cloud", "alert-danger", "überschneidet sich mit dem Netz eines Gateways")
+	// zuruecknehmen: der Abgleich entfernt die Route am CloudRouter
+	w.post("/vpn64/cloud/routers/"+up.Router+"/routes/"+strconv.FormatInt(manID, 10)+"/delete", url.Values{})
+	wait()
+	m.Cloud(ctx, true)
+	if body = w.page("/vpn64/cloud", "meldet 192.168.99.0/24 nicht mehr"); strings.Contains(body, `<td class="font-monospace ps-3">192.168.99.0/24</td>`) {
+		t.Fatal("zurueckgenommenes Netz steht noch am CloudRouter")
+	}
+	if c.hasRule(ChainForward, "10.7.0.0/24", "192.168.99.0/24", VerdictAccept) {
+		t.Fatal("Regel fuer das zurueckgenommene Netz steht noch")
+	}
+	if _, err := m.AddAnnounce(ctx, "192.168.98.0/24"); err != nil {
+		t.Fatal(err)
+	}
+	wait()
 	// eine lokale Route zu einem Netz, das der CloudRouter schon zu einem Peer schickt, schaltet nur dessen lokale Seite an
 	w.post("/vpn64/cloud/local", url.Values{"router": {up.Router}, "network": {"192.168.50.0/24"}, "on": {"0"}})
 	w.post("/vpn64/cloud/local/add", url.Values{"router": {up.Router}, "network": {"192.168.50.0/24"}})
@@ -461,7 +514,7 @@ func TestLocalRoutesPage(t *testing.T) {
 	wait()
 	m.Cloud(ctx, true)
 	w.page("/vpn64/cloud", "10.8.0.0/24", "meldet schon ein anderer Peer")
-	if sel := m.siteSel(ctx); len(sel.Off) != 0 || len(sel.OK) != 0 || len(sel.OffNet) != 0 || len(sel.Manual) != 0 {
+	if sel := m.siteSel(ctx); len(sel.Off) != 0 || len(sel.OK) != 0 || len(sel.OffNet) != 0 || len(sel.Manual) != 0 || len(sel.Announce) != 0 {
 		t.Fatalf("Auswahl ueberlebt das Trennen: %+v", sel)
 	}
 }
