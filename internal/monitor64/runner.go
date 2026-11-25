@@ -193,6 +193,15 @@ type MetricView struct {
 	model.Metric
 	Status   eval.Status `json:"status"`
 	RuleKind string      `json:"rule_kind,omitempty"`
+	// StaleAt: nicht aktuell - letzter Wert von diesem Zeitpunkt (Dienst in dieser Runde nicht geliefert); nur Anzeige,
+	// weder bewertet noch im Verlauf oder im Prometheus-Export
+	StaleAt time.Time `json:"stale_at,omitzero"`
+}
+
+// lastMetrics sind die zuletzt gelieferten Messwerte eines Dienstes.
+type lastMetrics struct {
+	At      time.Time      `json:"at"`
+	Metrics []model.Metric `json:"m"`
 }
 
 // SvcView ist ein Dienst fuer die Oberflaeche.
@@ -217,6 +226,8 @@ type SvcView struct {
 	// aber als gewollt bestaetigt sind ("in Ordnung, bis sich der Zustand aendert") - beides fuer den Dienst-Dialog
 	Firing   []string `json:"firing,omitempty"`
 	Accepted []string `json:"accepted,omitempty"`
+	// Items: Zustandsregel -> betroffene Elemente dieser Runde (fehlgeschlagene Units ...); beim Bestaetigen gespeichert
+	Items map[string][]string `json:"items,omitempty"`
 }
 
 // HostView ist der aktuelle Stand eines Hosts fuer die Oberflaeche.
@@ -272,9 +283,13 @@ type hostRT struct {
 	Seen     time.Time                `json:"seen,omitzero"` // letzte Runde, in der der Host Daten lieferte
 	Back     time.Time                `json:"back,omitzero"` // wieder da seit (erste Runde mit Daten nach einer Luecke, #275)
 	Away     time.Time                `json:"away,omitzero"` // letzte Runde mit Daten vor dieser Luecke
-	known    map[string]bool          // bei der Erkennung schon gesehene Dienste (nur im Speicher)
-	follow   []string                 // uebernommene Proxmox-Gaeste fuer den Sammler (nil = noch aus der Datenbank lesen)
-	dirty    bool
+	// LastMetrics: Dienst -> Messwerte der letzten Runde, in der er Werte lieferte. Fehlt er (Host nicht erreichbar,
+	// Geraet offline), zeigt die Oberflaeche sie als "letzter Wert" - Diagramme und Verlauf bleiben erreichbar.
+	LastMetrics map[string]lastMetrics `json:"last_metrics,omitempty"`
+	known       map[string]bool        // bei der Erkennung schon gesehene Dienste (nur im Speicher)
+	seeded      map[string]bool        // letzte Werte schon im Verlauf gesucht (lastFromHistory, nur im Speicher)
+	follow      []string               // uebernommene Proxmox-Gaeste fuer den Sammler (nil = noch aus der Datenbank lesen)
+	dirty       bool
 
 	viewMu         sync.Mutex // eigene Sperre: die Oberflaeche wartet nicht auf eine laufende Abfrage
 	view           *HostView
@@ -603,6 +618,9 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 	}
 
 	// 3. bewerten und speichern
+	if len(rows) > 0 {
+		rt.pruneLastValues(rows)
+	}
 	cfg := m.config()
 	open := m.loadOpen(dbctx, h.UID)
 	var views []SvcView
@@ -690,6 +708,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 		}
 		// fehlende Messgroessen (Dienst oder einzelner Wert nicht geliefert): letzter Zustand, nach 3 Intervallen Unbekannt
 		prefix := r.Key + "|"
+		missingSt := map[string]eval.Status{}
 		for key, kind := range rt.Kinds {
 			if !strings.HasPrefix(key, prefix) || strings.HasPrefix(key[len(prefix):], "state:") {
 				continue
@@ -725,11 +744,20 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 				continue
 			}
 			ms = append(ms, eval.MetricStatus{Name: name, Status: st, Notify: e.Notify()})
+			missingSt[name] = st
 		}
+		m.lastValues(rt, r.Key, &sv, g.svc, ok, now, missingSt)
 		// Zustandsregeln (Facts)
 		facts := map[string]string{}
+		items := map[string][]string{} // Regel-Art -> betroffene Elemente (Fact.Items, z. B. fehlgeschlagene Units)
 		for _, f := range g.svc.Facts {
 			facts[f.Code] = f.Text
+			if k := factKind(f.Code); k != "" && len(f.Items) > 0 {
+				items[k] = append(items[k], f.Items...)
+			}
+		}
+		if len(items) > 0 {
+			sv.Items = items
 		}
 		if _, has := facts["smart_sectors_rising"]; has {
 			rt.Rising[r.Key] = now.Add(risingHold)
@@ -757,6 +785,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 		// bestaetigte Zustaende, deren Bedingung entfallen ist (bzw. deren Regel-Art der Dienst nicht mehr hat): Ausnahme
 		// entfernen, damit der naechste Eintritt wieder meldet
 		accDone := numDone
+		accShrink := map[string][]string{} // bestaetigte Mengen, aus denen Elemente weggefallen sind
 		if (ok && !noData) || !r.VanishedAt.IsZero() {
 			for k, hr := range hostRules {
 				if hr.Accepted != nil && *hr.Accepted && !kinds[k] {
@@ -809,8 +838,16 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			if hr := hostRules[k]; hr.Accepted != nil && *hr.Accepted && (ok || k == eval.KindServiceGone) {
 				switch {
 				case cond:
-					cond = false
-					sv.Accepted = append(sv.Accepted, k)
+					// mit gespeicherter Menge: ein neues Element (weitere Unit fehlgeschlagen) beendet die Ausnahme
+					if rest, more := acceptedItemsLeft(hr.AcceptedItems, items[k]); more {
+						accDone = append(accDone, k)
+					} else {
+						cond = false
+						sv.Accepted = append(sv.Accepted, k)
+						if rest != nil {
+							accShrink[k] = rest
+						}
+					}
 				case isSmart && (smartUnreadable || smartAsleep), noData:
 					sv.Accepted = append(sv.Accepted, k) // SMART bzw. Dienst in dieser Runde nicht gelesen: Bedingung unbekannt, bleibt
 				default:
@@ -841,8 +878,8 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 				sv.Pending = append(sv.Pending, PendView{Kind: k, State: st.Pending, Since: st.PendingSince, At: st.PendingAt})
 			}
 		}
-		if len(accDone) > 0 && role == roleReport {
-			m.clearAccepted(dbctx, h.UID, r, hostRules, accDone)
+		if (len(accDone) > 0 || len(accShrink) > 0) && role == roleReport {
+			m.clearAccepted(dbctx, h.UID, r, hostRules, accDone, accShrink)
 		}
 		// eigene Skripte: Zustand direkt aus dem Skript; ohne Daten letzter Zustand, nach 3 Intervallen Unbekannt
 		if r.Kind == "local" {
@@ -1094,6 +1131,43 @@ func partialAffects(err error, key string) bool {
 		return pe.Affects(key)
 	}
 	return true
+}
+
+// maxAcceptedItems begrenzt die gespeicherte Menge einer Bestaetigung (eval.Rule.AcceptedItems).
+const maxAcceptedItems = 256
+
+// acceptItemSet macht aus den Elementen einer Runde die gespeicherte Menge: sortiert, ohne Doppelte, begrenzt.
+// nil, wenn es keine gibt (Bestaetigung ohne Menge).
+func acceptItemSet(items []string) []string {
+	if len(items) == 0 {
+		return nil
+	}
+	out := slices.Clone(items)
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if len(out) > maxAcceptedItems {
+		out = out[:maxAcceptedItems]
+	}
+	return out
+}
+
+// acceptedItemsLeft vergleicht die Elemente dieser Runde mit der bestaetigten Menge: more = es ist ein neues dazu
+// (die Ausnahme endet); rest = die kleinere Menge, wenn Elemente weggefallen sind (sonst nil). Ohne gespeicherte
+// Menge (aeltere Bestaetigung) bzw. ohne Elemente dieser Runde gilt die Ausnahme wie bisher weiter.
+func acceptedItemsLeft(accepted *[]string, cur []string) (rest []string, more bool) {
+	if accepted == nil || len(cur) == 0 {
+		return nil, false
+	}
+	set := acceptItemSet(cur)
+	for _, it := range set {
+		if !slices.Contains(*accepted, it) {
+			return nil, true
+		}
+	}
+	if len(set) < len(*accepted) {
+		return set, false
+	}
+	return nil, false
 }
 
 // parseHostRules liest die Schwellen der Stufe "dieser Host, nur dieser Dienst" (Regel-Art -> Regel).
@@ -1357,3 +1431,138 @@ func (m *Module) defaultChannelIDs(ctx context.Context) map[int64]bool {
 
 // defaultChannels steht in der Benachrichtigung fuer "Standardkanaele der Node" (keine eigene Auswahl).
 const defaultChannels = "default"
+
+// lastValues merkt sich die Messwerte eines gelieferten Dienstes bzw. zeigt fuer einen fehlenden (Host nicht
+// erreichbar, Geraet offline) die zuletzt gelieferten als "letzter Wert" an: Diagramme der Host-Seite und der Verlauf
+// im Dienst bleiben so erreichbar. Bewertet werden sie nicht (das erledigen die Tracker), der Zustand fehlender Werte
+// kommt aus missing.
+func (m *Module) lastValues(rt *hostRT, key string, sv *SvcView, svc model.Service, ok bool, now time.Time, missing map[string]eval.Status) {
+	noData := false
+	for _, f := range svc.Facts {
+		if f.Code == model.FactNoData {
+			noData = true
+		}
+	}
+	if ok && !noData {
+		if len(svc.Metrics) > 0 {
+			if rt.LastMetrics == nil {
+				rt.LastMetrics = map[string]lastMetrics{}
+			}
+			rt.LastMetrics[key] = lastMetrics{At: now, Metrics: append([]model.Metric(nil), svc.Metrics...)}
+		}
+		return
+	}
+	if len(sv.Metrics) > 0 {
+		return
+	}
+	last, have := rt.LastMetrics[key]
+	if !have {
+		if last, have = m.lastFromHistory(rt, key, sv.Kind); !have {
+			return
+		}
+	}
+	for _, mt := range last.Metrics {
+		mv := MetricView{Metric: mt, StaleAt: last.At}
+		if st, has := missing[mt.Name]; has {
+			mv.Status, mv.RuleKind = st, mt.Rule
+		} else if mt.Rule != "" {
+			mv.Status, mv.RuleKind = eval.Status{State: eval.Unknown, At: last.At}, mt.Rule
+		}
+		sv.Metrics = append(sv.Metrics, mv)
+	}
+}
+
+// lastFromHistory sucht die letzten Werte eines fehlenden Dienstes im Verlauf (einmal je Dienst und Laufzeit): fuer
+// Hosts, die schon fehlten, bevor sich die Node ihre letzten Werte merkte (LastMetrics ab Monitor64 0.1.28). Der
+// Verlauf kennt keine Einheiten: sie kommen aus dem Namen der Messgroesse (unitOf), die Regel aus den Trackern.
+func (m *Module) lastFromHistory(rt *hostRT, key, kind string) (lastMetrics, bool) {
+	if rt.seeded[key] {
+		return lastMetrics{}, false
+	}
+	if rt.seeded == nil {
+		rt.seeded = map[string]bool{}
+	}
+	rt.seeded[key] = true
+	hs := m.history()
+	ks, ok := m.seriesStore().(interface{ Keys(prefix string) []string })
+	if hs == nil || !ok {
+		return lastMetrics{}, false
+	}
+	prefix := seriesKey(rt.host.UID, key, "")
+	keys := ks.Keys(prefix)
+	if len(keys) == 0 || len(keys) > 32 {
+		return lastMetrics{}, false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	now := time.Now()
+	var out lastMetrics
+	for _, span := range []time.Duration{6 * time.Hour, 30 * 24 * time.Hour, 365 * 24 * time.Hour} { // juengste Werte zuerst
+		res, err := hs.QueryMulti(ctx, keys, now.Add(-span), now, 0)
+		if err != nil {
+			return lastMetrics{}, false
+		}
+		for i, s := range res {
+			if len(s.Points) == 0 || i >= len(keys) {
+				continue
+			}
+			p := s.Points[len(s.Points)-1]
+			name := strings.TrimPrefix(keys[i], prefix)
+			if name == "trend_days" {
+				continue
+			}
+			mt := model.Metric{Name: name, Value: p.Avg, Unit: unitOf(kind, name), Rule: rt.Kinds[key+"|"+name]}
+			out.Metrics = append(out.Metrics, mt)
+			if at := time.Unix(p.T+p.S, 0); at.After(out.At) {
+				out.At = at
+			}
+		}
+		if len(out.Metrics) > 0 {
+			if rt.LastMetrics == nil {
+				rt.LastMetrics = map[string]lastMetrics{}
+			}
+			rt.LastMetrics[key] = out
+			return out, true
+		}
+	}
+	return lastMetrics{}, false
+}
+
+// unitOf: Einheit einer Messgroesse nach ihrem Namen (wie sie die Sammler liefern), fuer Werte aus dem Verlauf.
+func unitOf(kind, name string) string {
+	switch name {
+	case "util", "inodes", "wear", "errrate", "frag", "battery", "charge", "load_pct":
+		return "%"
+	case "used":
+		if kind == "cpu" || kind == "mem" || kind == "swap" || kind == "fs" || kind == "zfs" || kind == "store" || kind == "ds" {
+			return "%"
+		}
+	case "in", "out":
+		return "Mbit/s"
+	case "read", "write":
+		return "B/s"
+	case "temp":
+		return "°C"
+	case "uptime":
+		return "s"
+	case "free":
+		return "B"
+	}
+	return ""
+}
+
+// pruneLastValues vergisst die letzten Werte von Diensten, die es nicht mehr gibt.
+func (rt *hostRT) pruneLastValues(rows []*ServiceRow) {
+	if len(rt.LastMetrics) == 0 {
+		return
+	}
+	have := make(map[string]bool, len(rows))
+	for _, r := range rows {
+		have[r.Key] = true
+	}
+	for k := range rt.LastMetrics {
+		if !have[k] {
+			delete(rt.LastMetrics, k)
+		}
+	}
+}

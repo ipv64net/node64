@@ -11,6 +11,13 @@ Short summary of what changes per version. Details per module are in the node un
 - VPN64: connect sites directly, without the cloud router – create an invitation on the reachable Node64, paste it into the other one; both keep their networks in sync afterwards. Routers without Node64 (FRITZ!Box, OPNsense, UniFi) can be added as a site too.
 - VPN64: check the routes in the router – Node64 lists the routes the home router needs and checks at the push of a button whether they are in place. Directly connected sites appear as cards in the overview.
 
+## 1.7.13 – 2026-11-25
+
+- PROXY64: the PROXY64 page and Settings › Ports load instantly again instead of waiting up to 3 s every minute (#276).
+- Monitor64: “OK until the state changes” on systemd or Windows services reports again when another service fails (#283).
+- Healthchecks: notifications via ipv64.net name the measuring node instead of “ipv64.net Healthchecks” (#278); API docs on the push deadline (#280).
+- Monitor64: when a host is unreachable, its last values stay visible ("last value, … ago") – CPU, RAM and the like can still be clicked, charts and history stay available.
+
 ## 1.7.12 – 2026-11-23
 
 - Monitor64: no “unknown” alert followed by an all-clear after a host is switched on (start-up period, #275, #274); missing data is called “no data”; no alert after deleting a host (#263); UniFi acknowledgements survive a switch briefly reported offline (#272); SNMP devices without GETBULK (e.g. Brother, HP) are fully queried again (#269).
