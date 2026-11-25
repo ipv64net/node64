@@ -56,7 +56,7 @@
 				</a>
 			</div>
 			<div class="vpn-col">
-				<div class="vpn-colh"><img src="/static/img/cloudrouter64.svg" alt="Cloud Router 64" height="18" class="logo logo-light"><img src="/static/img/cloudrouter64_dark.svg" alt="Cloud Router 64" height="18" class="logo logo-dark"></div>
+				<div class="vpn-colh"><img src="/static/img/cloudrouter64.svg" alt="CloudRouter64" height="18" class="logo logo-light"><img src="/static/img/cloudrouter64_dark.svg" alt="CloudRouter64" height="18" class="logo logo-dark"></div>
 				<a class="vpn-card" id="vpn64-n-gw" href="/vpn64/cloud#gw-{{$u.Gateway}}">
 					<span class="vpn-ct"><i class="bi bi-cloud text-body-secondary"></i><span class="vpn-cn">{{if $u.GatewayName}}{{$u.GatewayName}}{{else}}VPN Gateway{{end}}</span><span class="vpn-dot {{if $u.Lost}}err{{else if $u.Connected}}on{{else}}idle{{end}}"></span></span>
 					<span class="vpn-cs font-monospace">{{$d.Topo.GatewayNet}}{{if $u.Server}} · {{$u.Server}}{{end}}</span>

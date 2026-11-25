@@ -992,6 +992,7 @@ Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Ho
 | 2026-11-22 | **V4 Teil 1 – Standorte über das VPN Gateway (VPN64 0.6.0).** Reiter *Standorte*, Auswahl „Heimnetz und alle Standorte“, Annahme fremder Netze mit Auswahl und Bestätigung, gleiche Netze an zwei Standorten, API `/api/vpn64/sites`. Einzelheiten in 19.8. | siehe `git log` |
 | 2026-11-22 | **V4 Teil 2 – Standorte direkt, per Einladung (VPN64 0.7.0).** Einladung erstellen und einfügen, eigene Schnittstelle `n64s2s<n>`, Abgleich der Netze durch den Tunnel, Router ohne Node64, Bereich *Direkt verbunden*, API `/api/vpn64/sites/direct`. Einzelheiten in 19.9. | siehe `git log` |
 | 2026-11-23 | **Reste aus V4 (VPN64 0.8.0).** Routen im Router prüfen (`routecheck.go`: Liste, Proben mit Marke und `snat`, Ergebnis je Route, Knopf im Reiter *Standorte*, API `/api/vpn64/sites/routes`), Karten für selbst aufgebaute Verbindungen in der Übersicht. Beim Prüfen gefunden und behoben: Abgleiche laufen nacheinander; ein Netz mit der Adresse der Gegenstelle wird nicht angenommen. Einzelheiten in 19.10. | siehe `git log` |
+| 2026-11-25 | **Umbau der Oberfläche nach der ersten Durchsicht von Dennis (VPN64 0.9.0).** Schreibweise CloudRouter64; Reiter *Standorte* und direktes Verbinden ohne Oberfläche und API; OSPF und Portmapping ohne Oberfläche; Cloud-Verbindung als Knopf oben rechts mit Dialog; lokale Routen (Spalte *Diese Node64*); Routen-Karte unter *Einstellungen*; neuer Hover der Karten. Einzelheiten in 19.11. | siehe `git log` |
 
 ### 19.1 Prüfung von Teil 2 auf der Testnode (Host-Netz, echte WireGuard-Clients in Containern)
 
@@ -1270,6 +1271,40 @@ nach deren nächstem Handshake; liegt diese Adresse in einem gemeldeten Netz, ka
 Takt (höchstens eine Minute) stocken. Wer das ganz ausschließen will, braucht eigene Routing-Regeln für die
 WireGuard-Pakete (Marke und eigene Tabelle wie bei `wg-quick`) – bisher nicht nötig.
 
-**Als Nächstes:** V1 bis V4 mit Dennis ansehen (Testnode 8094; der Key des Testkontos ist dort hinterlegt), dann
-nach `main` übernehmen (Ansage von Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de
-nennen. V4 ist gebaut; V5 nur bei Bedarf.
+### 19.11 Umbau der Oberfläche nach der ersten Durchsicht (VPN64 0.9.0)
+
+Dennis hat VPN64 am 2026-11-25 auf der Testnode 8094 angesehen. Seine Punkte und was daraus wurde:
+
+- **„Den Menüpunkt Standorte entfernen, das direkte Verbinden kann erstmal raus.“** Der Reiter *Standorte*, seine
+  Formulare und die API unter `/api/vpn64/sites` sind weg. Der Code für das direkte Verbinden (`direct.go`,
+  `directsync.go`, Tabelle `vpn64_links`, Schnittstellen `n64s2s<n>`) **ruht**: Er bleibt samt Tests im Modul, ist
+  aber von außen nicht mehr erreichbar – es lässt sich keine Einladung erstellen oder einlösen. Kommt das Thema
+  zurück, braucht es nur wieder Oberfläche und API (der Stand davor steht in Commit `82abbf0e`).
+- **„CloudRouter wird zusammengeschrieben.“** Überall in Oberfläche, Doku und Changelogs: *CloudRouter64*,
+  *CloudRouter*. Die zwei Texte der Seite Account-Klassen („Cloud-Router“) gehören nicht zu VPN64 und sind noch
+  unverändert.
+- **„Unter Erweitert können Version, OSPF und Portmapping weg.“** Die Formulare und ihre Routen sind entfernt. Die
+  Dienstfunktionen dahinter (`CloudSetOSPF`, `CloudAddForward` …) bleiben für den Fall, dass sie wieder gebraucht
+  werden; `GET /api/vpn64/cloud` liefert die Werte weiter. Die öffentliche IP des CloudRouters ist geblieben.
+- **„Routen müssen auch in die andere Richtung gesetzt werden können.“** Das gab es der Sache nach schon (Netze
+  hinter anderen Peers werden angenommen), stand aber im Reiter *Standorte*. Jetzt steht es dort, wo die Routen
+  stehen: Spalte *Diese Node64* bei den Routen des CloudRouters, an dem die Node hängt – je Route an- und
+  abschaltbar (`vpn64.routes_off`), öffentliche Netze nach Bestätigung, Gründe für Ablehnungen sichtbar. Eine
+  Route zu einem Peer wirkt so in beide Richtungen. Eine lokale Route ohne Route am CloudRouter gibt es nicht: Der
+  CloudRouter wüsste nicht, zu welchem Peer das Netz gehört.
+- **„Cloud-Verbindung dieser Node als Knopf rechts oben, nicht als Karte.“** Knopf *Node64 verbinden* bzw.
+  *Cloud-Verbindung* (mit Zustandspunkt) in der Kopfzeile des Reiters, daneben *Neuer CloudRouter*; beide öffnen
+  einen Dialog. Der Dialog der Cloud-Verbindung lädt seinen Zustand weiter nach, auch wenn er offen ist.
+- **„Der Hover-Effekt der Karten in der Übersicht ist komisch.“** Ursache: Das neue Design unterstreicht Links beim
+  Überfahren – damit den ganzen Text der Karte. Jetzt: farbiger Rahmen mit weichem Ring, kein Unterstrich.
+
+Dazu von mir entschieden: Die Liste *Routen im Router zu Hause* mit *Routen prüfen* (19.10) ist mit dem Reiter
+*Standorte* nicht verschwunden, sondern steht unter *Einstellungen*; sie nennt die Netze hinter der Cloud-Verbindung
+und die VPN-Netze ohne NAT. Die Auswahl am Gerät heißt *Heimnetz und Netze am CloudRouter* (Wert weiter `sites`).
+
+Geprüft: `TestLocalRoutesPage` (Seite, Formulare, API, Kernel-Seite der Cloud-Verbindung), `TestRoutesPage`,
+`TestOverviewLinks`, `TestCloudPages`, `TestHybridPages`; ganze Testreihe und Race-Detektor unter Linux; Seiten auf
+der Testnode angesehen.
+
+**Als Nächstes:** Dennis sieht sich den Umbau auf der Testnode 8094 an; dann nach `main` übernehmen (Ansage von
+Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de nennen.

@@ -26,7 +26,7 @@ func (k *fakeKey) Plans(context.Context) ([]ipv64api.Plan, bool) {
 		Limits: map[string]*int{"cloud_routers": n(25), "vpn_gateways": n(32), "vpn_peers": n(64), "vpn_bandwidth_mbit": n(1024)}}}, true
 }
 
-// cloudModule: Modul mit dem nachgebauten Cloud Router. Die Uhr von Modul und Server laeuft nur, wenn der Test sie
+// cloudModule: Modul mit dem nachgebauten CloudRouter. Die Uhr von Modul und Server laeuft nur, wenn der Test sie
 // vorstellt (tick), damit nichts wirklich wartet.
 type cloudTest struct {
 	t     *testing.T
@@ -142,7 +142,7 @@ func TestCloudStateAndLimits(t *testing.T) {
 	}
 }
 
-// TestCloudJobs: der ganze Weg ueber Auftraege - Cloud Router, Peer mit Einstellungen, Routen, Portmapping, OSPF,
+// TestCloudJobs: der ganze Weg ueber Auftraege - CloudRouter, Peer mit Einstellungen, Routen, Portmapping, OSPF,
 // stoppen, loeschen.
 func TestCloudJobs(t *testing.T) {
 	c := cloudModule(t)
@@ -314,7 +314,7 @@ func TestCloudJobs(t *testing.T) {
 		}
 	}
 
-	// Peer loeschen nimmt seine Routen mit; mit dem letzten Gateway verschwindet der Cloud Router
+	// Peer loeschen nimmt seine Routen mit; mit dem letzten Gateway verschwindet der CloudRouter
 	if j, err = m.CloudPeerAction(ctx, "admin", first, "delete"); err != nil || j.Total() != 3 || j.Steps[2].Op != "peer.delete" {
 		t.Fatalf("Peer loeschen: %+v %v", j, err)
 	}
@@ -329,7 +329,7 @@ func TestCloudJobs(t *testing.T) {
 	c.run(3 * time.Second)
 	c.job(j.ID, JobDone)
 	if s = m.Cloud(ctx, false); len(s.Routers) != 0 || s.Account.Routers.Used != 0 {
-		t.Fatalf("Cloud Router noch da: %+v", s)
+		t.Fatalf("CloudRouter noch da: %+v", s)
 	}
 }
 
@@ -444,11 +444,11 @@ func TestCloudJobRejected(t *testing.T) {
 	ctx := context.Background()
 	m := c.m
 	j, _ := m.CloudAddRouter(ctx, "admin", "Zuhause")
-	c.srv.FailOnce("POST /cloud-routers", 429) // einmal "zu viele Anfragen": spaeter erneut
+	c.srv.FailOnce("POST /CloudRouters", 429) // einmal "zu viele Anfragen": spaeter erneut
 	c.run(3 * time.Second)
 	gid := c.job(j.ID, JobDone).Vars["gateway"]
 	if nr, _, _ := c.srv.Count(); nr != 1 {
-		t.Fatalf("Cloud Router: %d", nr)
+		t.Fatalf("CloudRouter: %d", nr)
 	}
 	j, _ = m.CloudAddPeer(ctx, "admin", gid, PeerInput{Name: sp("Handy")})
 	c.srv.Peers = 1 // inzwischen im Portal etwas angelegt

@@ -4,13 +4,19 @@
 {{define "vpn64-head"}}
 <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
 	<h1 class="h4 mb-0 me-auto"><img src="/static/img/vpn64.svg" alt="{{.V.T "vpn64.title"}}" height="26" class="me-1 align-text-bottom logo logo-light"><img src="/static/img/vpn64_dark.svg" alt="{{.V.T "vpn64.title"}}" height="26" class="me-1 align-text-bottom logo logo-dark"></h1>
+	{{if .Cloud}}{{if .Cloud.Linked}}
+	<div class="d-flex flex-wrap align-items-center gap-2" id="vpn64-cloud-actions">
+		{{if .Cloud.Uplink}}<button class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2" type="button" data-bs-toggle="modal" data-bs-target="#vpn64-uplink" id="vpn64-up-btn"><span class="d-inline-flex" id="vpn64-up-btn-dot" data-live><span class="vpn-dot {{.Cloud.Uplink.Dot}}"></span></span> {{.V.T "vpn64.uplink.title_short"}}</button>
+		{{else if not .Cloud.ReadOnly}}<button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#vpn64-uplink" id="vpn64-up-btn"><i class="bi bi-plug"></i> {{.V.T "vpn64.uplink.connect_btn"}}</button>{{end}}
+		{{if not .Cloud.ReadOnly}}<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#vpn64-cloud-new" id="vpn64-cloud-new-btn"><i class="bi bi-cloud-plus"></i> {{.V.T "vpn64.cloud.router_new"}}</button>{{end}}
+	</div>
+	{{end}}{{end}}
 </div>
 <p class="text-body-secondary small">{{.V.T "vpn64.intro"}}</p>
 <ul class="nav nav-tabs mb-3" id="vpn64-tabs">
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "overview"}} active{{end}}" href="/vpn64"><i class="bi bi-diagram-3"></i> {{.V.T "vpn64.tabs.overview"}}</a></li>
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "servers"}} active{{end}}" href="/vpn64/servers"><i class="bi bi-hdd-network"></i> {{.V.T "vpn64.tabs.servers"}}</a></li>
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "cloud"}} active{{end}}" href="/vpn64/cloud"><i class="bi bi-cloud"></i> {{.V.T "vpn64.tabs.cloud"}}</a></li>
-	<li class="nav-item"><a class="nav-link{{if eq .Tab "sites"}} active{{end}}" href="/vpn64/sites"><i class="bi bi-buildings"></i> {{.V.T "vpn64.tabs.sites"}}</a></li>
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "settings"}} active{{end}}" href="/vpn64/settings"><i class="bi bi-sliders"></i> {{.V.T "vpn64.tabs.settings"}}</a></li>
 </ul>
 {{end}}
@@ -28,10 +34,10 @@
 </select>
 {{end}}
 
-{{/* Zustand eines Eintrags am Cloud Router als Marke. State = ready|creating|applying|deleting, Disabled = gestoppt. */}}
+{{/* Zustand eines Eintrags am CloudRouter als Marke. State = ready|creating|applying|deleting, Disabled = gestoppt. */}}
 {{define "vpn64-cstate"}}{{if eq .State "deleting"}}<span class="badge text-bg-warning">{{.V.T "vpn64.cloud.state.deleting"}}</span>{{else if ne .State "ready"}}<span class="badge text-bg-warning">{{.V.T "vpn64.cloud.state.applying"}}</span>{{else if .Disabled}}<span class="badge text-bg-secondary">{{.V.T "vpn64.cloud.state.stopped"}}</span>{{else}}<span class="badge text-bg-success">{{.V.T "vpn64.cloud.state.ready"}}</span>{{end}}{{end}}
 
-{{/* Auftraege am Cloud Router. Jobs = []jobView. */}}
+{{/* Auftraege am CloudRouter. Jobs = []jobView. */}}
 {{define "vpn64-jobs"}}
 {{if .Jobs}}
 <div class="card mb-3">
@@ -70,16 +76,20 @@
 </a>
 {{end}}
 
-{{/* Cloud-Verbindung dieser Node: verbinden bzw. Zustand, gemeldete und angenommene Netze, trennen. D = cloudData. */}}
+{{/* Cloud-Verbindung dieser Node als Dialog (Knopf oben rechts im Reiter CloudRouter64): verbinden bzw. Zustand,
+     gemeldete und angenommene Netze, trennen. D = cloudData. */}}
 {{define "vpn64-uplink"}}
 {{$u := .D.Uplink}}
-<div class="card mb-3" id="vpn64-uplink">
-	<div class="card-header d-flex flex-wrap align-items-center gap-2">
-		<span class="me-auto"><i class="bi bi-cloud-arrow-up text-primary"></i> {{.V.T "vpn64.uplink.title"}}</span>
+<div class="modal fade" id="vpn64-uplink" tabindex="-1" aria-labelledby="vpn64-uplink-title" aria-hidden="true" data-vpn64-live-ok>
+<div class="modal-dialog modal-xl modal-dialog-scrollable">
+<div class="modal-content">
+	<div class="modal-header gap-2">
+		<h2 class="modal-title h5 me-auto" id="vpn64-uplink-title"><i class="bi bi-cloud-arrow-up text-primary"></i> {{.V.T "vpn64.uplink.title"}}</h2>
 		{{if $u}}<span id="vpn64-up-state" data-live class="small d-inline-flex align-items-center gap-2"><span class="vpn-dot {{$u.Dot}}"></span>{{template "vpn64-upstate" (dict "V" .V "U" $u)}}</span>{{end}}
+		<button type="button" class="btn-close ms-2" data-bs-dismiss="modal" aria-label="{{.V.T "common.cancel"}}"></button>
 	</div>
 	{{if $u}}
-	<div class="card-body small">
+	<div class="modal-body small">
 		{{if $u.Lost}}<div class="alert alert-danger small"><i class="bi bi-x-octagon"></i> {{.V.T "vpn64.uplink.lost"}}</div>{{end}}
 		{{if $u.Error}}<div class="alert alert-danger small"><i class="bi bi-x-octagon"></i> {{.V.T "vpn64.servers.not_running"}} <span class="font-monospace">{{$u.Error}}</span></div>{{end}}
 		<div class="row g-3" id="vpn64-up-info" data-live>
@@ -120,7 +130,7 @@
 		<div class="form-text mt-2">{{.V.T "vpn64.uplink.hint"}}</div>
 	</div>
 	{{else}}
-	<div class="card-body">
+	<div class="modal-body">
 		<p class="small text-body-secondary">{{.V.T "vpn64.uplink.intro"}}</p>
 		{{if not .D.ReadOnly}}
 		<form method="post" action="/vpn64/cloud/uplink" class="row g-2 align-items-end">
@@ -143,40 +153,73 @@
 	</div>
 	{{end}}
 </div>
+</div>
+</div>
 {{end}}
+
+{{/* Neuer CloudRouter als Dialog. D = cloudData. */}}
+{{define "vpn64-cloud-new"}}
+<div class="modal fade" id="vpn64-cloud-new" tabindex="-1" aria-labelledby="vpn64-cloud-new-title" aria-hidden="true">
+	<div class="modal-dialog">
+		<form class="modal-content" method="post" action="/vpn64/cloud/routers">
+			<input type="hidden" name="_csrf" value="{{.V.CSRF}}">
+			<div class="modal-header">
+				<h2 class="modal-title h5" id="vpn64-cloud-new-title"><i class="bi bi-cloud-plus text-primary"></i> {{.V.T "vpn64.cloud.router_new"}}</h2>
+				<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{.V.T "common.cancel"}}"></button>
+			</div>
+			<div class="modal-body">
+				<label class="form-label" for="vpn64-cloud-new-name">{{.V.T "vpn64.cloud.router_name"}}</label>
+				<input class="form-control" id="vpn64-cloud-new-name" name="name" maxlength="100" placeholder="{{.V.T "vpn64.cloud.router_ph"}}" required>
+				<div class="form-text">{{.V.T "vpn64.cloud.router_new_hint"}}</div>
+				{{if not .D.CanAdd}}<div class="alert alert-warning small mt-3 mb-0">{{.V.T "vpn64.cloud.limit_hint"}} <a class="alert-link" href="{{.D.UpgradeURL}}" target="_blank" rel="noopener">{{.V.T "vpn64.cloud.upgrade"}}</a></div>{{end}}
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{.V.T "common.cancel"}}</button>
+				<button type="submit" class="btn btn-primary"{{if not .D.CanAdd}} disabled{{end}}><i class="bi bi-cloud-plus"></i> {{.V.T "vpn64.cloud.router_create"}}</button>
+			</div>
+		</form>
+	</div>
+</div>
+{{end}}
+
+{{/* Routen im Router zu Hause mit Pruefung (Reiter Einstellungen). R = homeRoutesView. */}}
+{{define "vpn64-homeroutes"}}
+<div class="card mb-3" id="vpn64-home-routes">
+	<div class="card-header"><i class="bi bi-router text-primary"></i> {{.V.T "vpn64.routes.title"}}</div>
+	<div class="card-body small">
+		{{if .R.SiteRoutes}}<p class="text-body-secondary">{{.V.T "vpn64.routes.hint_cloud"}}{{if not .R.NAT}} {{.V.T "vpn64.routes.hint_nonat"}}{{end}}</p>{{end}}
+		{{if .R.OwnRoutes}}<p class="text-body-secondary">{{.V.T "vpn64.routes.hint_own"}}</p>{{end}}
+		<div class="table-responsive"><table class="table table-sm mb-2"><thead><tr><th>{{.V.T "vpn64.cloud.route_dst"}}</th><th>Gateway</th><th>{{.V.T "vpn64.routes.state"}}</th></tr></thead><tbody id="vpn64-home-routes-list" data-live>
+			{{range .R.Routes}}<tr data-route="{{.Net}}" data-route-state="{{.State}}"><td><span class="font-monospace text-break">{{.Net}}</span>{{if .Server}}<div class="text-body-secondary">{{$.V.T "vpn64.routes.own" "name" .Server}}</div>{{end}}</td>
+				<td>{{if .Via}}<span class="font-monospace">{{.Via}}</span>{{else if .V6}}{{$.V.T "vpn64.routes.node6"}}{{else}}{{$.V.T "vpn64.routes.node"}}{{end}}</td>
+				<td>{{if eq .State "ok"}}<span class="text-success"><i class="bi bi-check-circle-fill"></i> {{$.V.T "vpn64.routes.ok"}}</span>{{else if eq .State "missing"}}<span class="text-danger"><i class="bi bi-x-circle-fill"></i> {{$.V.T "vpn64.routes.missing"}}</span>{{else if eq .State "unknown"}}<span class="text-body-secondary">{{$.V.T (print "vpn64.routes.why." .Why)}}</span>{{else}}<span class="text-body-secondary">–</span>{{end}}</td></tr>{{end}}
+		</tbody></table></div>
+		<div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+			{{if not .ReadOnly}}<form method="post" action="/vpn64/routes/check"><input type="hidden" name="_csrf" value="{{.V.CSRF}}"><button class="btn btn-sm btn-outline-primary" type="submit" id="vpn64-routes-check"><i class="bi bi-signpost-2"></i> {{.V.T "vpn64.routes.check"}}</button></form>{{end}}
+			<span class="text-body-secondary" id="vpn64-routes-checked" data-live>{{if .R.Checked.IsZero}}{{.V.T "vpn64.routes.check_hint"}}{{else if .R.CheckPort}}{{.V.T "vpn64.routes.checked" "ago" (.V.Ago .R.Checked) "router" .R.CheckGW "port" .R.CheckPort}}{{else}}{{.V.T "vpn64.routes.checked_none" "ago" (.V.Ago .R.Checked)}}{{end}}</span>
+		</div>
+		{{if .R.Missing}}<div class="alert alert-warning small py-2" id="vpn64-routes-missing"><i class="bi bi-exclamation-triangle"></i> {{.V.T "vpn64.routes.missing_hint"}}</div>{{end}}
+		<div class="form-text">{{.V.T "vpn64.routes.where"}}{{if .Bridge}} {{.V.T "vpn64.routes.bridge"}}{{end}}</div>
+	</div>
+</div>
+{{end}}
+
 
 {{/* Zustand eines direkt verbundenen Standorts als Text. D = directView. */}}
 {{define "vpn64-directstate"}}{{if eq .D.State "on"}}{{.V.T "vpn64.state.on"}}{{else if eq .D.State "off"}}{{.V.T "vpn64.state.disabled"}}{{else if eq .D.State "wait"}}{{.V.T "vpn64.direct.state_wait" "date" (.V.Date .D.Expires)}}{{else if eq .D.State "expired"}}{{.V.T "vpn64.direct.state_expired"}}{{else if eq .D.State "fresh"}}{{.V.T "vpn64.direct.state_fresh"}}{{else if .D.Last.IsZero}}{{.V.T "vpn64.topo.peer_off"}}{{else}}{{.V.T "vpn64.state.last" "ago" (.V.Ago .D.Last)}}{{end}}{{end}}
 
 {{/* Uebersicht: ein Standort, zu dem diese Node die Verbindung selbst aufbaut - links der Standort, in der Mitte die Verbindung. D = directView. */}}
 {{define "vpn64-sitecard"}}
-<a class="vpn-card" id="vpn64-s-{{.D.UID}}" href="/vpn64/sites#vpn64-direct">
+<a class="vpn-card" id="vpn64-s-{{.D.UID}}" href="/vpn64">
 	<span class="vpn-ct"><i class="bi bi-buildings text-body-secondary"></i><span class="vpn-cn">{{.D.Name}}</span><span class="vpn-dot {{.D.Dot}}"></span></span>
 	<span class="vpn-cs font-monospace">{{.D.Sub}}</span>
 	<span class="vpn-cs">{{template "vpn64-directstate" (dict "V" .V "D" .D)}}</span>
 </a>
 {{end}}
 {{define "vpn64-linkcard"}}
-<a class="vpn-card node" id="vpn64-l-{{.D.UID}}" href="/vpn64/sites#vpn64-direct">
+<a class="vpn-card node" id="vpn64-l-{{.D.UID}}" href="/vpn64">
 	<span class="vpn-ct"><i class="bi bi-arrow-left-right text-body-secondary"></i><span class="vpn-cn">{{.V.T "vpn64.topo.link_title"}}</span><span class="vpn-dot {{.D.Dot}}"></span></span>
 	<span class="vpn-cs font-monospace">{{.D.Endpoint}}</span>
 	<span class="vpn-cs">{{if .D.Error}}{{.V.T "vpn64.state.error"}}{{else if .D.Connected}}{{.V.T "vpn64.topo.link_on" "name" .D.Name}}{{else}}{{.V.T "vpn64.topo.link_to" "name" .D.Name}}{{end}}</span>
 </a>
-{{end}}
-
-{{/* Netze eines anderen Standorts als Marken, mit Bestaetigung fuer oeffentliche Netze. Nets = []siteNetView. */}}
-{{define "vpn64-sitenets"}}
-<div class="d-flex flex-wrap align-items-center gap-1 mt-1">
-	{{range .Nets}}
-	{{if eq .State "on"}}<span class="badge text-bg-success font-monospace">{{.Net}}</span>
-	{{else if eq .State "off"}}<span class="badge text-bg-light border font-monospace">{{.Net}}</span>
-	{{else if eq .State "paused"}}<span class="badge text-bg-light border font-monospace" title="{{$.V.T "vpn64.sites.net_paused"}}">{{.Net}} · {{$.V.T "vpn64.cloud.state.stopped"}}</span>
-	{{else if eq .State "confirm"}}<span class="badge text-bg-warning font-monospace">{{.Net}}</span>
-		{{if not $.ReadOnly}}<form method="post" action="/vpn64/sites/nets" class="d-inline"><input type="hidden" name="_csrf" value="{{$.V.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><input type="hidden" name="on" value="1">
-			<button class="btn btn-sm btn-outline-secondary py-0" type="submit" data-confirm="{{$.V.T "vpn64.sites.confirm_ask" "net" .Net}}">{{$.V.T "vpn64.sites.confirm"}}</button></form>{{end}}
-		<span class="text-body-secondary">{{$.V.T "vpn64.sites.net_public"}}</span>
-	{{else}}<span class="badge text-bg-danger font-monospace">{{.Net}}</span> <span class="text-body-secondary">{{$.V.T (print "vpn64.uplink.why." .Why)}}</span>
-	{{end}}
-	{{else}}<span class="text-body-secondary">{{$.V.T "vpn64.sites.no_nets"}}</span>{{end}}
-</div>
 {{end}}

@@ -17,7 +17,7 @@ func TestCloudAllowed(t *testing.T) {
 	home := pfxs("192.168.178.0/24", "fd00:0:0:178::/64")
 	for access, want := range map[string]string{
 		AccessHome: "10.7.0.0/24, 10.8.0.0/24, 192.168.178.0/24, fd00:0:0:178::/64, fd64::/64, fd64:a1b2:c3d4::/64",
-		AccessAll:  "10.7.0.0/24, 10.8.0.0/24, 192.168.178.0/24, fd00:0:0:178::/64, fd64::/64, fd64:a1b2:c3d4::/64", // kein Internet ueber den Cloud Router
+		AccessAll:  "10.7.0.0/24, 10.8.0.0/24, 192.168.178.0/24, fd00:0:0:178::/64, fd64::/64, fd64:a1b2:c3d4::/64", // kein Internet ueber den CloudRouter
 		AccessVPN:  "10.7.0.0/24, 10.8.0.0/24, fd64::/64, fd64:a1b2:c3d4::/64",
 	} {
 		if got := joinPrefixes(CloudAllowed(s, Device{Access: access}, gw, home)); got != want {
@@ -26,7 +26,7 @@ func TestCloudAllowed(t *testing.T) {
 	}
 }
 
-// TestCloudDevRules: ein Geraet ueber den Cloud Router darf nur, was seine Auswahl erlaubt - und seine Regeln stehen vor
+// TestCloudDevRules: ein Geraet ueber den CloudRouter darf nur, was seine Auswahl erlaubt - und seine Regeln stehen vor
 // der allgemeinen Freigabe fuer das Netz des Gateways.
 func TestCloudDevRules(t *testing.T) {
 	srv := newServer("Familie", 51820, "10.8.0.0/24", "fd64:a1b2:c3d4::/64")
@@ -87,7 +87,7 @@ func allowedOf(p *ipv64api.CRPeer) string {
 	return joinPrefixes(nets)
 }
 
-// TestDeviceWays: ein Geraet bekommt den Weg ueber den Cloud Router, wird nachgezogen und wieder geloest.
+// TestDeviceWays: ein Geraet bekommt den Weg ueber den CloudRouter, wird nachgezogen und wieder geloest.
 func TestDeviceWays(t *testing.T) {
 	c := cloudModule(t)
 	ctx := WithActor(context.Background(), "admin")
@@ -99,7 +99,7 @@ func TestDeviceWays(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// ohne Cloud-Verbindung kein Weg ueber den Cloud Router
+	// ohne Cloud-Verbindung kein Weg ueber den CloudRouter
 	if _, err := m.AddDevice(ctx, Device{Server: srv.UID, Name: "Handy", Enabled: true, Way: WayBoth}); !errors.Is(err, ErrWayNoUplink) {
 		t.Fatalf("ohne Cloud-Verbindung: %v", err)
 	}
@@ -113,10 +113,10 @@ func TestDeviceWays(t *testing.T) {
 	c.run(3 * time.Second)
 	gid := c.job(j.ID, JobDone).Vars["gateway"]
 	if _, err := m.AddDevice(ctx, Device{Server: srv.UID, Name: "Gast", Enabled: true, Way: WayBoth, Access: AccessInet}); !errors.Is(err, ErrWayAccess) {
-		t.Fatalf("Gast ueber den Cloud Router: %v", err)
+		t.Fatalf("Gast ueber den CloudRouter: %v", err)
 	}
 
-	// Geraet mit beiden Wegen: sofort lokal, der Peer am Cloud Router folgt als Auftrag
+	// Geraet mit beiden Wegen: sofort lokal, der Peer am CloudRouter folgt als Auftrag
 	d, err := m.AddDevice(ctx, Device{Server: srv.UID, Name: "Handy", Enabled: true, Way: WayBoth})
 	if err != nil || d.Way != WayBoth || d.CloudPeer != "" {
 		t.Fatalf("anlegen: %+v %v", d, err)
@@ -148,7 +148,7 @@ func TestDeviceWays(t *testing.T) {
 	_, _, p, err := m.CloudPeer(ctx, d.CloudPeer)
 	if err != nil || p.Name != "Handy" || p.Keepalive != "00:00:25" || p.SiteToSite || p.Disabled || p.DNSServer != "" ||
 		allowedOf(p) != sortedNets("10.7.0.0/24", "10.8.0.0/24", "192.168.178.0/24", "fd64::/64", srv.Net6.String()) {
-		t.Fatalf("Peer am Cloud Router: %+v %s %v", p, allowedOf(p), err)
+		t.Fatalf("Peer am CloudRouter: %+v %s %v", p, allowedOf(p), err)
 	}
 	if _, g := m.Cloud(ctx, true).Gateway(gid); len(g.Peers) != 2 {
 		t.Fatalf("Peers am Gateway: %d", len(g.Peers))
@@ -181,7 +181,7 @@ func TestDeviceWays(t *testing.T) {
 	if direct, _, err := m.DeviceConfig(ctx, d.UID); err == nil || !errors.Is(err, ErrNoEndpoint) && direct == "" {
 		t.Logf("direktes Profil: %v", err) // ohne Adresse von aussen gibt es noch keines - der Weg selbst ist da
 	}
-	// verbunden ueber den Cloud Router
+	// verbunden ueber den CloudRouter
 	c.srv.Connect(d.CloudPeer, "203.0.113.9:4711", 1024, 2048)
 	m.Cloud(ctx, true)
 	st, _ = m.Status(ctx)
@@ -189,7 +189,7 @@ func TestDeviceWays(t *testing.T) {
 		t.Fatalf("Zustand verbunden: %+v %+v", ds, ds.Cloud)
 	}
 
-	// Zugriff aendern: AllowedIPs am Cloud Router und Regeln ziehen nach; Gaeste gehen nicht ueber den Cloud Router
+	// Zugriff aendern: AllowedIPs am CloudRouter und Regeln ziehen nach; Gaeste gehen nicht ueber den CloudRouter
 	d.Access = AccessVPN
 	if d, err = m.UpdateDevice(ctx, d); err != nil {
 		t.Fatal(err)
@@ -223,7 +223,7 @@ func TestDeviceWays(t *testing.T) {
 	}
 	c.run(3 * time.Second)
 
-	// nur noch ueber den Cloud Router: kein lokaler Peer, kein direktes Profil; zurueck auf direkt: der Peer am Cloud Router geht
+	// nur noch ueber den CloudRouter: kein lokaler Peer, kein direktes Profil; zurueck auf direkt: der Peer am CloudRouter geht
 	d.Way = WayCloud
 	if d, err = m.UpdateDevice(ctx, d); err != nil {
 		t.Fatal(err)
@@ -235,7 +235,7 @@ func TestDeviceWays(t *testing.T) {
 		t.Fatalf("direktes Profil ohne direkten Weg: %v", err)
 	}
 	if _, busy, _ := m.st.NextJob(ctx); busy {
-		t.Fatal("Auftrag ohne Aenderung am Cloud Router")
+		t.Fatal("Auftrag ohne Aenderung am CloudRouter")
 	}
 	peer := d.CloudPeer
 	d.Way = WayDirect
@@ -248,7 +248,7 @@ func TestDeviceWays(t *testing.T) {
 		t.Fatalf("zurueck auf direkt: %+v", d)
 	}
 	if _, _, x := m.Cloud(ctx, true).Peer(peer); x != nil {
-		t.Fatal("Peer am Cloud Router noch da")
+		t.Fatal("Peer am CloudRouter noch da")
 	}
 	if states, _, _, _ := eng.snapshot(); len(states[0].Devices) != 1 {
 		t.Fatal("direkt: kein lokaler Peer")

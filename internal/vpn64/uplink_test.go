@@ -16,7 +16,7 @@ func TestParseWGConf(t *testing.T) {
 	priv, _ := NewPrivateKey()
 	pub, _ := PublicKey(priv)
 	psk, _ := NewPSK()
-	// so liefert es der Cloud Router: Listen ohne Leerzeichen, Standort mit dem Netz des Gateways als Adresse
+	// so liefert es der CloudRouter: Listen ohne Leerzeichen, Standort mit dem Netz des Gateways als Adresse
 	conf := "[Interface]\nPrivateKey = " + priv + "\nAddress = 10.7.0.3/24,fd64::3/64\nDNS = 86.54.11.100\n\n[Peer]\nPublicKey = " + pub + "\nPresharedKey = " + psk +
 		"\nAllowedIPs = 10.7.0.0/24,fd64::/64, 192.168.50.7/24\nEndpoint = srv07.vpn64.de:50938\nPersistentKeepalive = 25\n"
 	c, err := ParseWGConf(conf)
@@ -136,7 +136,7 @@ func TestUplinkRules(t *testing.T) {
 	}
 }
 
-// TestUplink: der ganze Weg der Cloud-Verbindung gegen den nachgebauten Cloud Router - verbinden (neuer Cloud Router),
+// TestUplink: der ganze Weg der Cloud-Verbindung gegen den nachgebauten CloudRouter - verbinden (neuer CloudRouter),
 // nachziehen (neuer VPN-Server, Netz eines anderen Standorts), trennen, verbinden mit einem vorhandenen Gateway.
 func TestUplink(t *testing.T) {
 	c := cloudModule(t)
@@ -168,7 +168,7 @@ func TestUplink(t *testing.T) {
 	c.run(3 * time.Second)
 	done := c.job(j.ID, JobDone)
 	rid, gid, pid := done.Vars["router"], done.Vars["gateway"], done.Vars["peer"]
-	// am Cloud Router: der mitgelieferte Peer ist jetzt diese Node - Standort, Keepalive, ohne DNS, nur das Netz des Gateways
+	// am CloudRouter: der mitgelieferte Peer ist jetzt diese Node - Standort, Keepalive, ohne DNS, nur das Netz des Gateways
 	_, _, p, err := m.CloudPeer(ctx, pid)
 	if err != nil || p.Name != "Node64 pi" || !p.SiteToSite || p.Keepalive != "00:00:25" || p.DNSServer != "" || len(p.AllowedIPs) != 2 {
 		t.Fatalf("Peer: %+v %v", p, err)
@@ -185,7 +185,7 @@ func TestUplink(t *testing.T) {
 	if len(routes) != 3 || routes["192.168.178.0/24"] != "10.7.0.2 ready" || routes["10.8.0.0/24"] != "10.7.0.2 ready" || routes[srv.Net6.String()] != "fd64::2 ready" {
 		t.Fatalf("gemeldete Routen: %v", routes)
 	}
-	// lokal: gespeichert, im Kernel als Client mit der Konfiguration vom Cloud Router
+	// lokal: gespeichert, im Kernel als Client mit der Konfiguration vom CloudRouter
 	st, ok, err := m.Uplink(ctx)
 	if err != nil || !ok || st.Router != rid || st.Gateway != gid || st.Peer != pid || st.GW4 != "10.7.0.1/24" || st.GW6 != "fd64::1/64" || !st.NAT || st.Config != "" ||
 		st.Conf.PrivateKey != "" || st.Conf.PSK != "" || !st.Running || st.Connected || st.Lost || len(st.Missing) != 0 || len(st.Routes) != 3 {
@@ -250,7 +250,7 @@ func TestUplink(t *testing.T) {
 	eng.mu.Lock()
 	up = eng.up
 	eng.mu.Unlock()
-	allowed := append([]netip.Prefix{}, up.Allowed...) // Reihenfolge wie vom Cloud Router geliefert: zum Vergleich sortieren
+	allowed := append([]netip.Prefix{}, up.Allowed...) // Reihenfolge wie vom CloudRouter geliefert: zum Vergleich sortieren
 	sortPrefixes(allowed)
 	if joinPrefixes(allowed) != "10.7.0.0/24, 192.168.50.0/24, fd64::/64" {
 		t.Fatalf("Netz des anderen Standorts nicht im Kernel: %s", joinPrefixes(allowed))
@@ -287,7 +287,7 @@ func TestUplink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// trennen: lokal sofort, dann Routen und der eigene Peer; der Cloud Router bleibt
+	// trennen: lokal sofort, dann Routen und der eigene Peer; der CloudRouter bleibt
 	j, err = m.UplinkDisconnect(ctx, "admin")
 	if err != nil || j.Total() != 3 {
 		t.Fatalf("trennen: %+v %v", j, err)
@@ -306,7 +306,7 @@ func TestUplink(t *testing.T) {
 	c.tick(10 * time.Second)
 	x := m.Cloud(ctx, true).Router(rid)
 	if x == nil || len(x.Gateways[0].Peers) != 0 {
-		t.Fatalf("eigener Peer noch da bzw. Cloud Router weg: %+v", x)
+		t.Fatalf("eigener Peer noch da bzw. CloudRouter weg: %+v", x)
 	}
 	for _, rt := range x.Routes {
 		if !rt.System && rt.Peer == pid {
@@ -340,7 +340,7 @@ func TestUplink(t *testing.T) {
 	if _, _, p, _ = m.CloudPeer(ctx, st.Peer); p.Name != "Node64" || !p.SiteToSite {
 		t.Fatalf("neuer Peer: %+v", p)
 	}
-	// Cloud Router im Portal geloescht: verloren
+	// CloudRouter im Portal geloescht: verloren
 	if err := c.key.c.DeleteGateway(ctx, crfake.Key, gid); err != nil {
 		t.Fatal(err)
 	}

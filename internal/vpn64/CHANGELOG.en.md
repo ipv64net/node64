@@ -1,5 +1,16 @@
 # VPN64 – Changelog
 
+## 0.9.0 – unreleased
+
+- Spelling: CloudRouter64 and CloudRouter as one word.
+- Tab *CloudRouter64*: the cloud connection of this Node64 is no longer a card of its own but a button at the top right – *Connect Node64* or *Cloud connection* with its state; a click opens state, networks, NAT and disconnect. Next to it *New CloudRouter*.
+- Local routes: for the routes of the CloudRouter, the new column *This Node64* shows whether Node64 itself sends traffic for a network behind a peer into the cloud connection. Private networks are routed automatically, each route can be switched off and on, public networks need confirmation. A route thus works in both directions.
+- *Advanced* on the VPN gateway is tidied up: OSPF and port forwarding are no longer part of Node64; both stay in the ipv64.net portal.
+- The *Sites* tab and connecting two Node64 directly by invitation are no longer part of the interface for now. The list *Routes in the home router* including *Check routes* now lives under *Settings*.
+- The device choice is now called *Home network and networks on the CloudRouter*.
+- Overview: calmer hover effect of the cards (border instead of underlined text).
+- Local API: `/api/vpn64/uplink/networks` (local routes), `/api/vpn64/routes` and `/api/vpn64/routes/check`; the endpoints under `/api/vpn64/sites` are gone.
+
 ## 0.8.0 – unreleased
 
 - Check the routes in the router: on the *Sites* tab, *Check routes* shows for each network whether the home router has the route to this node – “route in place” or “no answer”. The check only asks the router, changes nothing and sends nothing into a tunnel. IPv6 and Node64 in Docker's bridge network cannot be checked.
@@ -10,7 +21,7 @@
 
 ## 0.7.0 – unreleased
 
-- Connect sites directly, without the cloud router: create an invitation on the Node64 that is reachable from the internet and paste it into the other one – done. The other side needs no port forwarding and no VPN server; traffic goes directly between the sites.
+- Connect sites directly, without the CloudRouter: create an invitation on the Node64 that is reachable from the internet and paste it into the other one – done. The other side needs no port forwarding and no VPN server; traffic goes directly between the sites.
 - The invitation is valid for 24 hours, can be used once and is shown only when it is created. After connecting, the other side replaces the key from the invitation with its own.
 - Both Node64 sync their networks through the tunnel every minute (new VPN server, different IPv6 prefix, another home network). Networks of the other side are never accepted blindly: private ones without overlap automatically, public addresses after confirmation, a default route or own networks never.
 - Routers without Node64 (FRITZ!Box, OPNsense, UniFi …) as a site: enter the networks behind them, Node64 shows the WireGuard configuration for the router.
@@ -19,7 +30,7 @@
 
 ## 0.6.0 – unreleased
 
-- New tab *Sites*: when several Node64 are connected to the same cloud router, their networks reach each other – without port forwarding, even behind DS-Lite or CGNAT. Each node announces its networks and accepts those of the others; new sites and networks are picked up within a minute.
+- New tab *Sites*: when several Node64 are connected to the same CloudRouter, their networks reach each other – without port forwarding, even behind DS-Lite or CGNAT. Each node announces its networks and accepts those of the others; new sites and networks are picked up within a minute.
 - Per site you choose whether its networks are accepted. Node64 accepts public addresses only after confirmation, and never a default route or a network of its own.
 - New choice *Home network and all sites* for devices: additionally reaches the networks of the other sites and of the gateway.
 - Same home network at two sites: Node64 detects it before connecting and does not set it up. Same VPN network: it stays unannounced, the devices there reach the other sites with the address of their node. New VPN servers get a network suggested that no other site uses.
@@ -27,21 +38,21 @@
 
 ## 0.5.0 – unreleased
 
-- Hybrid – cloud connection: Node64 connects as a peer to a VPN gateway of the Cloud Router 64 (new cloud router or existing gateway). The tunnel is established from inside and needs no port forwarding – even behind DS-Lite or CGNAT.
-- Node64 announces home networks, the changing IPv6 prefix and the VPN networks as routes on the cloud router and updates them when something changes (new prefix, new or stopped VPN server).
-- Devices with two ways: per device direct, via the cloud router or both – then there are two profiles (“Home” and “Home via cloud”) with a QR code each. Node64 creates the cloud profile on the cloud router and keeps it up to date (name, on/off, access).
+- Hybrid – cloud connection: Node64 connects as a peer to a VPN gateway of the CloudRouter64 (new CloudRouter or existing gateway). The tunnel is established from inside and needs no port forwarding – even behind DS-Lite or CGNAT.
+- Node64 announces home networks, the changing IPv6 prefix and the VPN networks as routes on the CloudRouter and updates them when something changes (new prefix, new or stopped VPN server).
+- Devices with two ways: per device direct, via the CloudRouter or both – then there are two profiles (“Home” and “Home via cloud”) with a QR code each. Node64 creates the cloud profile on the CloudRouter and keeps it up to date (name, on/off, access).
 - Protection: from the cloud connection only traffic from accepted networks gets through, and only to home networks and VPN networks. For own devices their access choice applies on this way too. Traffic from the internet via a port forward is dropped. Node64 accepts networks of other sites only if they are private and do not overlap with anything of its own.
-- Overview with four columns: connected directly – this Node64 (VPN servers and cloud connection) – Cloud Router 64 – via the cloud router. The tab *Cloud Router 64* marks what Node64 created itself.
-- Disconnect cleans up: announced routes, the peer of the node and the cloud profiles of the devices disappear from the cloud router; the cloud router itself stays. Local API `/api/vpn64/uplink`, devices with `way`.
+- Overview with four columns: connected directly – this Node64 (VPN servers and cloud connection) – CloudRouter64 – via the CloudRouter. The tab *CloudRouter64* marks what Node64 created itself.
+- Disconnect cleans up: announced routes, the peer of the node and the cloud profiles of the devices disappear from the CloudRouter; the CloudRouter itself stays. Local API `/api/vpn64/uplink`, devices with `way`.
 
 ## 0.4.0 – unreleased
 
-- New tab *Cloud Router 64*: manage the ipv64.net cloud router completely in Node64 – cloud routers, VPN gateways (name, networks, stop and start, keys, OSPF), peers (create, configure, AllowedIPs, stop and start, keys), routes, port forwarding and public IPs. Needs only the ipv64 API key, no local VPN server and no `NET_ADMIN`.
-- Jobs: the cloud router does not apply changes immediately. Node64 runs every change as a job with steps, waits between the steps, shows the progress and continues at the same point after a restart. If a step takes too long, the job stops: continue or cancel (removes what it has already created).
-- Peer page: QR code and configuration (fetched fresh from ipv64, not stored in Node64, administrators only, every retrieval in the audit log), settings and a routing help – what the cloud router sends to this peer and what the peer sends into the tunnel.
+- New tab *CloudRouter64*: manage the ipv64.net CloudRouter completely in Node64 – CloudRouters, VPN gateways (name, networks, stop and start, keys, OSPF), peers (create, configure, AllowedIPs, stop and start, keys), routes, port forwarding and public IPs. Needs only the ipv64 API key, no local VPN server and no `NET_ADMIN`.
+- Jobs: the CloudRouter does not apply changes immediately. Node64 runs every change as a job with steps, waits between the steps, shows the progress and continues at the same point after a restart. If a step takes too long, the job stops: continue or cancel (removes what it has already created).
+- Peer page: QR code and configuration (fetched fresh from ipv64, not stored in Node64, administrators only, every retrieval in the audit log), settings and a routing help – what the CloudRouter sends to this peer and what the peer sends into the tunnel.
 - Routes with checks: Node64 sets the tunnel address of the peer as gateway; no duplicate destination, no overlap with the network of a gateway. New peers get the network of the gateway and all announced networks suggested as AllowedIPs.
-- Limits of the account class: usage and limits (cloud routers, gateways, peers, traffic, bandwidth) are shown at the top; once a limit is reached Node64 no longer offers creating.
-- Overview: card with the VPN gateways on the cloud router. Local API `GET /api/vpn64/cloud` (state and jobs, read-only).
+- Limits of the account class: usage and limits (CloudRouters, gateways, peers, traffic, bandwidth) are shown at the top; once a limit is reached Node64 no longer offers creating.
+- Overview: card with the VPN gateways on the CloudRouter. Local API `GET /api/vpn64/cloud` (state and jobs, read-only).
 
 ## 0.3.0 – unreleased
 

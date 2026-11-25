@@ -264,8 +264,9 @@ func overlapsAny(p netip.Prefix, list []netip.Prefix) bool {
 // SiteSel: welche fremden Netze diese Node annimmt. Vorgabe ist "alle Standorte"; einzelne lassen sich abwaehlen, und
 // Netze, die Node64 nicht von sich aus annimmt (oeffentliche Adressen), lassen sich ausdruecklich bestaetigen.
 type SiteSel struct {
-	Off map[string]bool       // abgewaehlte Standorte (Kennung des Peers)
-	OK  map[netip.Prefix]bool // ausdruecklich bestaetigte Netze
+	Off    map[string]bool       // abgewaehlte Standorte (Kennung des Peers)
+	OffNet map[netip.Prefix]bool // einzeln abgewaehlte Netze (lokale Route aus)
+	OK     map[netip.Prefix]bool // ausdruecklich bestaetigte Netze
 }
 
 // classifyNet ordnet ein fremdes Netz ein: "" = wird angenommen, sonst der Grund der Ablehnung. own sind alle Netze,
@@ -371,7 +372,7 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 			continue
 		}
 		p, err := netip.ParsePrefix(rt.Destination)
-		if err != nil || taken[p.Masked()] {
+		if err != nil || taken[p.Masked()] || pick.OffNet[p.Masked()] {
 			continue
 		}
 		p = p.Masked()
@@ -766,7 +767,7 @@ func (m *Module) uplinkSend(ctx context.Context, c *ipv64api.Client, key string,
 			return err
 		}
 		// Auswahl der Standorte und bestaetigte Netze gelten nur fuer diese Verbindung
-		for _, key := range []string{setSitesOff, setSitesOK} {
+		for _, key := range []string{setSitesOff, setSitesOK, setRoutesOff} {
 			if err := m.core.DeleteSetting(ctx, key); err != nil {
 				m.log.Warn("site selection not cleared", "err", err)
 			}

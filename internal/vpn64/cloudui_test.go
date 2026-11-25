@@ -111,7 +111,7 @@ func (w *webT) page(path string, want ...string) string {
 	return body
 }
 
-// TestCloudPages: der Reiter Cloud Router 64 ueber den echten Webserver gegen den nachgebauten Cloud Router - vom
+// TestCloudPages: der Reiter CloudRouter64 ueber den echten Webserver gegen den nachgebauten CloudRouter - vom
 // fehlenden API-Key ueber Anlegen, Peer mit QR-Code, Routen und Grenzen bis zum Loeschen.
 func TestCloudPages(t *testing.T) {
 	c := cloudModule(t)
@@ -136,12 +136,12 @@ func TestCloudPages(t *testing.T) {
 	// ohne API-Key: Hinweis mit Verweis auf die Einstellungen, kein Fehler
 	w.page("/vpn64/cloud", `id="vpn64-cloud-nokey"`, `href="/settings#ipv64"`, "cloudrouter64.svg")
 	c.key.key = crfake.Key
-	body := w.page("/vpn64/cloud", `id="vpn64-cloud-empty"`, `id="vpn64-cloud-meters"`, "Company", "0 von 25", "1024 Mbit/s", `id="vpn64-cloud-new"`, `data-vpn64-shape=""`)
+	body := w.page("/vpn64/cloud", `id="vpn64-cloud-empty"`, `id="vpn64-cloud-meters"`, "Company", "0 von 25", "1024 Mbit/s", `class="modal fade" id="vpn64-cloud-new"`, `id="vpn64-cloud-new-btn"`, `data-vpn64-shape=""`)
 	if strings.Contains(body, `id="vpn64-cloud-nokey"`) || strings.Contains(body, "card mb-3\" id=\"cr-") {
-		t.Fatal("Hinweis auf den Key trotz Key bzw. Cloud Router ohne Cloud Router")
+		t.Fatal("Hinweis auf den Key trotz Key bzw. CloudRouter ohne CloudRouter")
 	}
 
-	// Cloud Router anlegen: Auftrag, danach Cloud Router mit Gateway und dem mitgelieferten Peer
+	// CloudRouter anlegen: Auftrag, danach CloudRouter mit Gateway und dem mitgelieferten Peer
 	if loc := w.post("/vpn64/cloud/routers", url.Values{"name": {""}}); loc != cloudPath {
 		t.Fatalf("ohne Name: %s", loc)
 	}
@@ -154,7 +154,7 @@ func TestCloudPages(t *testing.T) {
 	}
 	rid, gid, first := s.Routers[0].ID, s.Routers[0].Gateways[0].ID, s.Routers[0].Gateways[0].Peers[0].ID
 	w.page("/vpn64/cloud", `id="cr-`+rid+`"`, `id="gw-`+gid+`"`, "Zuhause", "10.7.0.1/24", "vpn-test1.ipv64.net:", `href="/vpn64/cloud/peers/`+first+`"`, "10.7.0.2",
-		`data-job-state="done"`, "Cloud Router „Zuhause“ anlegen", `data-vpn64-shape="`+rid+","+gid+`"`, "1 von 25", "1 von 64", "0.0.0.0/0")
+		`data-job-state="done"`, "CloudRouter „Zuhause“ anlegen", `data-vpn64-shape="`+rid+","+gid+`"`, "1 von 25", "1 von 64", "0.0.0.0/0")
 
 	// Peer mit Einstellungen; die Vorgabe der AllowedIPs ist das Netz des Gateways
 	if !strings.Contains(w.page("/vpn64/cloud"), `name="allowed" value="10.7.0.0/24, fd64::/64"`) {
@@ -199,7 +199,7 @@ func TestCloudPages(t *testing.T) {
 	w.page("/vpn64/cloud", "192.168.50.0/24", "10.7.0.3", `id="vpn64-rt-`+rid+`"`, "Route nach 192.168.50.0/24 anlegen")
 	w.post("/vpn64/cloud/routers/"+rid+"/routes", url.Values{"destination": {"192.168.50.0/24"}, "peer": {first}})
 	w.page("/vpn64/cloud", "alert-danger", "schon eine Route")
-	w.page(ppath, "192.168.50.0/24", "Cloud Router → Peer")
+	w.page(ppath, "192.168.50.0/24", "CloudRouter → Peer")
 	routes := m.Cloud(ctx, true).Router(rid).Routes
 	rt := routes[len(routes)-1]
 	w.post("/vpn64/cloud/routers/"+rid+"/routes/"+itoa(rt.ID)+"/off", url.Values{})
@@ -225,23 +225,26 @@ func TestCloudPages(t *testing.T) {
 	wait()
 	w.page(ppath, "gestoppt")
 
-	// Gateway: Name, Portmapping, OSPF, oeffentliche IP, Cloud Router umbenennen
+	// Gateway: Name, oeffentliche IP, CloudRouter umbenennen; OSPF und Portmapping haben keine Oberflaeche mehr
 	w.post("/vpn64/cloud/gateways/"+gid, url.Values{"name": {"Gateway Zuhause"}, "ipv4": {"10.7.0.1/24"}, "ipv6": {"fd64::1/64"}})
-	w.post("/vpn64/cloud/gateways/"+gid+"/forwards", url.Values{"name": {"Web"}, "destination": {"10.7.0.9"}, "port": {"443"}, "protocol": {"tcp"}})
-	w.post("/vpn64/cloud/gateways/"+gid+"/ospf", url.Values{"area": {"0.0.0.0"}, "version": {"3"}, "cost": {"10"}})
+	for _, gone := range []string{"/forwards", "/ospf"} {
+		if resp, _ := w.do("POST", "/vpn64/cloud/gateways/"+gid+gone, url.Values{}); resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("POST %s: %d", gone, resp.StatusCode)
+		}
+	}
 	w.post("/vpn64/cloud/routers/"+rid+"/ips", url.Values{})
 	w.post("/vpn64/cloud/routers/"+rid+"/rename", url.Values{"name": {"Router Zuhause"}})
 	w.post("/vpn64/cloud/gateways/"+gid+"/do/reset_traffic", url.Values{})
 	wait()
-	w.page("/vpn64/cloud", "Router Zuhause", "Gateway Zuhause", "10.7.0.9:443", "2001:db8:64::", `<option value="3" selected>`, "OSPF ändern", "Web")
-	w.post("/vpn64/cloud/gateways/"+gid+"/ospf", url.Values{"area": {"keine"}, "version": {"2"}, "cost": {"1"}})
-	w.page("/vpn64/cloud", "alert-danger", "OSPF braucht eine Area")
+	if body := w.page("/vpn64/cloud", "Router Zuhause", "Gateway Zuhause", "2001:db8:64::"); strings.Contains(body, "OSPF Area") || strings.Contains(body, "/forwards") || !strings.Contains(body, "bleiben im Portal") {
+		t.Fatal("OSPF bzw. Portmapping noch auf der Seite")
+	}
 
 	// Grenze der Kontoklasse: Hinweis, Knopf aus, und der Server lehnt trotzdem ab
 	c.srv.Peers = 2
 	m.Cloud(ctx, true)
 	body = w.page("/vpn64/cloud", "Grenze erreicht", "2 von 2", "Account-Klassen ansehen")
-	if !strings.Contains(body, `<i class="bi bi-cloud-plus"></i>`) || !strings.Contains(body, `type="submit" disabled><i class="bi bi-cloud-plus">`) {
+	if !strings.Contains(body, `<i class="bi bi-cloud-plus"></i>`) || !strings.Contains(body, `class="btn btn-primary" disabled><i class="bi bi-cloud-plus">`) {
 		t.Fatal("Anlegen trotz Grenze angeboten")
 	}
 	w.post("/vpn64/cloud/gateways/"+gid+"/peers", url.Values{"name": {"zu viel"}, "keepalive": {"25"}})
@@ -285,7 +288,7 @@ func TestCloudPages(t *testing.T) {
 	w.post("/vpn64/cloud/jobs/"+itoa(jobs[0].ID)+"/retry", url.Values{})
 	w.page("/vpn64/cloud", "alert-danger", "geht mit diesem Auftrag gerade nicht")
 
-	// loeschen: Peer, dann das letzte Gateway - der Cloud Router ist weg
+	// loeschen: Peer, dann das letzte Gateway - der CloudRouter ist weg
 	if loc := w.post(ppath+"/do/delete", url.Values{"back": {"peer"}}); loc != cloudPath {
 		t.Fatalf("Peer loeschen: %s", loc)
 	}

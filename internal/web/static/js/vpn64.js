@@ -51,7 +51,8 @@
 		return !!(a && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) || !!document.querySelector(".collapse.show form, details[open] input");
 	}
 	function busy() {
-		if (document.hidden || document.querySelector(".modal.show")) { return true; }
+		// ein offener Dialog haelt das Nachladen an - ausser der Cloud-Verbindung, deren Zustand weiterlaufen soll
+		if (document.hidden || document.querySelector(".modal.show:not([data-vpn64-live-ok])")) { return true; }
 		var a = document.activeElement;
 		return !!(a && a.closest && a.closest("[data-live]") && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
 	}
@@ -124,6 +125,14 @@
 	}
 	var neu = document.getElementById("vpn64-new");
 	if (neu) { neu.addEventListener("shown.bs.modal", function () { document.getElementById("vpn64-new-name").focus(); }); }
+
+	// ---- Sprung zur Cloud-Verbindung (#vpn64-uplink): den Dialog oeffnen
+	var upModal = document.getElementById("vpn64-uplink");
+	if (upModal && location.hash === "#vpn64-uplink" && window.bootstrap && window.bootstrap.Modal) {
+		window.bootstrap.Modal.getOrCreateInstance(upModal).show();
+	}
+	var newModal = document.getElementById("vpn64-cloud-new");
+	if (newModal) { newModal.addEventListener("shown.bs.modal", function () { document.getElementById("vpn64-cloud-new-name").focus(); }); }
 
 	// ---- Sprung zu einem Server (#srv-...): kurz hervorheben
 	if (location.hash.indexOf("#srv-") === 0) {

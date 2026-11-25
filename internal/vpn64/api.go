@@ -40,17 +40,10 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("POST /api/vpn64/uplink", api(m.apiUplinkConnect))
 	mux.Handle("PUT /api/vpn64/uplink", api(m.apiUplinkSave))
 	mux.Handle("DELETE /api/vpn64/uplink", api(m.apiUplinkDisconnect))
-	mux.Handle("GET /api/vpn64/sites", api(m.apiSites))
-	mux.Handle("PUT /api/vpn64/sites/networks", api(m.apiSiteNet))
-	mux.Handle("PUT /api/vpn64/sites/{peer}", api(m.apiSiteSave))
-	mux.Handle("GET /api/vpn64/sites/routes", api(m.apiHomeRoutes))
-	mux.Handle("POST /api/vpn64/sites/routes/check", api(m.apiHomeRoutesCheck))
-	mux.Handle("GET /api/vpn64/sites/direct", api(m.apiDirect))
-	mux.Handle("POST /api/vpn64/sites/direct/invite", admin(m.apiDirectInvite)) // liefert ein Geheimnis: nur Administratoren
-	mux.Handle("POST /api/vpn64/sites/direct/join", api(m.apiDirectJoin))
-	mux.Handle("POST /api/vpn64/sites/direct/manual", api(m.apiDirectManual))
-	mux.Handle("PUT /api/vpn64/sites/direct/{uid}", api(m.apiDirectSave))
-	mux.Handle("DELETE /api/vpn64/sites/direct/{uid}", api(m.apiDirectDelete))
+	mux.Handle("GET /api/vpn64/uplink/networks", api(m.apiLocalRoutes))
+	mux.Handle("PUT /api/vpn64/uplink/networks", api(m.apiLocalRouteSave))
+	mux.Handle("GET /api/vpn64/routes", api(m.apiHomeRoutes))
+	mux.Handle("POST /api/vpn64/routes/check", api(m.apiHomeRoutesCheck))
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {
@@ -737,127 +730,64 @@ func (m *Module) apiUplinkDisconnect(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID, "kind": j.Kind, "steps": j.Total()})
 }
 
-// apiSites liefert die anderen Standorte am Cloud Router der Cloud-Verbindung mit ihren Netzen.
-func (m *Module) apiSites(w http.ResponseWriter, r *http.Request) {
-	if _, ok, err := m.st.Uplink(r.Context()); err != nil {
+// apiLocalRoutes liefert die Routen des CloudRouters, an dem diese Node haengt, mit dem, was diese Node damit macht:
+// "local" ist self (meldet sie selbst), always (Netz des Gateways), on, off, paused, confirm oder rejected (mit reason).
+func (m *Module) apiLocalRoutes(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	row, ok, err := m.st.Uplink(ctx)
+	if err != nil {
 		m.apiFail(w, err)
 		return
 	} else if !ok {
 		m.cloudFail(w, ErrNoUplink)
 		return
 	}
-	sites, known, err := m.Sites(r.Context())
-	if err != nil {
-		m.apiFail(w, err)
-		return
-	}
-	out := make([]map[string]any, 0, len(sites))
-	for _, s := range sites {
-		nets := make([]map[string]string, 0, len(s.Nets))
-		for _, n := range s.Nets {
-			e := map[string]string{"network": n.Prefix.String(), "state": n.State}
-			if n.Why != "" {
-				e["reason"] = n.Why
+	_, local := m.LocalRoutes(ctx)
+	out := []map[string]any{}
+	if cs := m.CloudPeek(ctx); cs != nil {
+		if cr := cs.Router(row.Router); cr != nil {
+			for _, rt := range cr.Routes {
+				l, ok := local[rt.ID]
+				if !ok {
+					continue
+				}
+				e := map[string]any{"network": l.Net.String(), "peer": rt.Peer, "local": l.State}
+				if l.Why != "" {
+					e["reason"] = l.Why
+				}
+				out = append(out, e)
 			}
-			nets = append(nets, e)
 		}
-		out = append(out, map[string]any{"peer": s.Peer, "name": s.Name, "address": s.Addr4, "enabled": s.Enabled, "connected": s.Connected, "networks": nets})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"known": known, "sites": out})
+	writeJSON(w, http.StatusOK, map[string]any{"known": local != nil, "networks": out})
 }
 
-// apiSiteSave nimmt die Netze eines Standorts an oder waehlt ihn ab: {"enabled": false}.
-func (m *Module) apiSiteSave(w http.ResponseWriter, r *http.Request) {
+// apiLocalRouteSave schaltet die lokale Route zu einem Netz an oder aus ({"network": "...", "enabled": false}) bzw.
+// bestaetigt ein Netz mit oeffentlichen Adressen ({"network": "...", "confirmed": true}).
+func (m *Module) apiLocalRouteSave(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Enabled *bool `json:"enabled"`
+		Network   string `json:"network"`
+		Enabled   *bool  `json:"enabled"`
+		Confirmed *bool  `json:"confirmed"`
 	}
 	if !m.decode(w, r, &in) {
 		return
 	}
-	if in.Enabled != nil {
-		if err := m.SetSite(r.Context(), r.PathValue("peer"), *in.Enabled); err != nil {
+	if in.Confirmed != nil {
+		if err := m.ConfirmNet(r.Context(), in.Network, *in.Confirmed); err != nil {
 			m.cloudFail(w, err)
 			return
 		}
-		m.audit(r, "vpn64.cloud_change", r.PathValue("peer"), "site="+onOff(*in.Enabled))
+		m.audit(r, "vpn64.cloud_change", in.Network, "local_route_confirm="+onOff(*in.Confirmed))
 	}
-	m.apiSites(w, r)
-}
-
-// apiSiteNet bestaetigt ein oeffentliches Netz eines anderen Standorts: {"network": "203.0.113.0/24", "confirmed": true}.
-func (m *Module) apiSiteNet(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Network   string `json:"network"`
-		Confirmed bool   `json:"confirmed"`
-	}
-	if !m.decode(w, r, &in) {
-		return
-	}
-	if err := m.ConfirmNet(r.Context(), in.Network, in.Confirmed); err != nil {
-		m.cloudFail(w, err)
-		return
-	}
-	m.audit(r, "vpn64.cloud_change", in.Network, "site_net="+onOff(in.Confirmed))
-	m.apiSites(w, r)
-}
-
-// directOut: ein direkt verbundener Standort fuer die API.
-func directOut(s DirectSite) map[string]any {
-	nets := make([]map[string]string, 0, len(s.Nets))
-	for _, n := range s.Nets {
-		e := map[string]string{"network": n.Prefix.String(), "state": n.State}
-		if n.Why != "" {
-			e["reason"] = n.Why
+	if in.Enabled != nil {
+		if err := m.SetLocalRoute(r.Context(), in.Network, *in.Enabled); err != nil {
+			m.cloudFail(w, err)
+			return
 		}
-		nets = append(nets, e)
+		m.audit(r, "vpn64.cloud_change", in.Network, "local_route="+onOff(*in.Enabled))
 	}
-	role := "client"
-	if s.Host {
-		role = "host"
-	}
-	out := map[string]any{"uid": s.UID, "name": s.Name, "role": role, "manual": s.Manual, "interface": s.IfName, "address": s.Addr, "enabled": s.Enabled, "pending": s.Pending,
-		"nat": s.NAT, "connected": s.Connected, "networks": nets}
-	if s.Host {
-		out["server"] = s.Server
-	} else {
-		out["endpoint"] = s.Endpoint
-	}
-	if !s.Expires.IsZero() {
-		out["invitation_expires"] = rfc(s.Expires)
-	}
-	if !s.Last.IsZero() {
-		out["last_handshake"] = rfc(s.Last)
-	}
-	if !s.Synced.IsZero() {
-		out["synced"] = rfc(s.Synced)
-	}
-	if s.Error != "" {
-		out["error"] = s.Error
-	}
-	return out
-}
-
-func (m *Module) directByUID(ctx context.Context, uid string) (map[string]any, bool) {
-	sites, err := m.DirectSites(ctx)
-	if err != nil {
-		return nil, false
-	}
-	for _, s := range sites {
-		if s.UID == uid {
-			return directOut(s), true
-		}
-	}
-	return nil, false
-}
-
-// siteFail beantwortet Fehler rund um direkt verbundene Standorte; alles andere wie apiFail.
-func (m *Module) siteFail(w http.ResponseWriter, err error) {
-	var ce *ClashError
-	if errors.As(err, &ce) {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "home_network_clash", "network": ce.Net.String()})
-		return
-	}
-	m.apiFail(w, err)
+	m.apiLocalRoutes(w, r)
 }
 
 // apiHomeRoutes liefert die Routen, die der Router im Heimnetz braucht (Netze anderer Standorte, VPN-Netze ohne NAT),
@@ -899,113 +829,6 @@ func (m *Module) apiHomeRoutes(w http.ResponseWriter, r *http.Request) {
 func (m *Module) apiHomeRoutesCheck(w http.ResponseWriter, r *http.Request) {
 	m.CheckRoutes(r.Context())
 	m.apiHomeRoutes(w, r)
-}
-
-// apiDirect liefert die direkt verbundenen Standorte.
-func (m *Module) apiDirect(w http.ResponseWriter, r *http.Request) {
-	sites, err := m.DirectSites(r.Context())
-	if err != nil {
-		m.apiFail(w, err)
-		return
-	}
-	out := make([]map[string]any, 0, len(sites))
-	for _, s := range sites {
-		out = append(out, directOut(s))
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"sites": out})
-}
-
-// apiDirectInvite legt an einem VPN-Server einen Standort an und liefert die Einladung fuer die andere Node64 - nur
-// in dieser Antwort: {"name": "Standort B", "server": "UID"}.
-func (m *Module) apiDirectInvite(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Name   string `json:"name"`
-		Server string `json:"server"`
-	}
-	if !m.decode(w, r, &in) {
-		return
-	}
-	text, d, err := m.SiteInvite(r.Context(), strings.TrimSpace(in.Name), in.Server)
-	if err != nil {
-		m.siteFail(w, err)
-		return
-	}
-	m.audit(r, "vpn64.site_invite", d.Name, "")
-	out, _ := m.directByUID(r.Context(), d.UID)
-	if out == nil {
-		out = map[string]any{"uid": d.UID}
-	}
-	out["invitation"] = text
-	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, http.StatusCreated, out)
-}
-
-// apiDirectJoin loest eine Einladung ein: {"invitation": "n64site1-..."}.
-func (m *Module) apiDirectJoin(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Invitation string `json:"invitation"`
-	}
-	if !m.decode(w, r, &in) {
-		return
-	}
-	l, err := m.SiteJoin(r.Context(), in.Invitation)
-	if err != nil {
-		m.siteFail(w, err)
-		return
-	}
-	m.audit(r, "vpn64.site_join", l.Name, l.Endpoint)
-	out, _ := m.directByUID(r.Context(), l.UID)
-	writeJSON(w, http.StatusCreated, out)
-}
-
-// apiDirectManual legt einen Standort ohne Node64 an: {"name": "Buero", "server": "UID", "networks": ["192.168.60.0/24"]}.
-// Die Konfiguration fuer den Router liefert GET /api/vpn64/devices/{uid}/config.
-func (m *Module) apiDirectManual(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Name     string   `json:"name"`
-		Server   string   `json:"server"`
-		Networks []string `json:"networks"`
-	}
-	if !m.decode(w, r, &in) {
-		return
-	}
-	d, err := m.SiteManual(r.Context(), strings.TrimSpace(in.Name), in.Server, strings.Join(in.Networks, ","))
-	if err != nil {
-		m.siteFail(w, err)
-		return
-	}
-	m.audit(r, "vpn64.site_save", d.Name, joinPrefixes(d.Nets))
-	out, _ := m.directByUID(r.Context(), d.UID)
-	writeJSON(w, http.StatusCreated, out)
-}
-
-// apiDirectSave stellt an der eigenen Verbindung zu einem Standort etwas um: {"enabled": false} bzw. {"nat": false}.
-func (m *Module) apiDirectSave(w http.ResponseWriter, r *http.Request) {
-	var in struct {
-		Enabled *bool `json:"enabled"`
-		NAT     *bool `json:"nat"`
-	}
-	if !m.decode(w, r, &in) {
-		return
-	}
-	l, err := m.SetLink(r.Context(), r.PathValue("uid"), in.Enabled, in.NAT)
-	if err != nil {
-		m.siteFail(w, err)
-		return
-	}
-	m.audit(r, "vpn64.site_save", l.Name, "")
-	out, _ := m.directByUID(r.Context(), l.UID)
-	writeJSON(w, http.StatusOK, out)
-}
-
-func (m *Module) apiDirectDelete(w http.ResponseWriter, r *http.Request) {
-	name, err := m.DeleteDirect(r.Context(), r.PathValue("uid"))
-	if err != nil {
-		m.siteFail(w, err)
-		return
-	}
-	m.audit(r, "vpn64.site_delete", name, "")
-	w.WriteHeader(http.StatusNoContent)
 }
 
 // wayFail beantwortet Fehler rund um den Weg eines Geraets ueber den Cloud Router; alles andere wie apiFail.

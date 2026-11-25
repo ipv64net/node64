@@ -17,8 +17,9 @@ import (
 
 // Einstellungen der Auswahl.
 const (
-	setSitesOff = "vpn64.sites_off" // abgewaehlte Standorte (Kennungen der Peers, durch Komma getrennt)
-	setSitesOK  = "vpn64.sites_ok"  // ausdruecklich bestaetigte Netze (durch Komma getrennt)
+	setSitesOff  = "vpn64.sites_off"  // abgewaehlte Standorte (Kennungen der Peers, durch Komma getrennt)
+	setSitesOK   = "vpn64.sites_ok"   // ausdruecklich bestaetigte Netze (durch Komma getrennt)
+	setRoutesOff = "vpn64.routes_off" // einzeln abgewaehlte Netze: dorthin schickt diese Node nichts in die Cloud-Verbindung
 )
 
 // ClashError: ein Heimnetz dieser Node meldet schon ein anderer Standort am selben Cloud Router.
@@ -37,7 +38,12 @@ func listSetting(v string) []string {
 
 // siteSel liest die Auswahl der Standorte.
 func (m *Module) siteSel(ctx context.Context) SiteSel {
-	sel := SiteSel{Off: map[string]bool{}, OK: map[netip.Prefix]bool{}}
+	sel := SiteSel{Off: map[string]bool{}, OffNet: map[netip.Prefix]bool{}, OK: map[netip.Prefix]bool{}}
+	for _, n := range listSetting(m.core.SettingOr(ctx, setRoutesOff, "")) {
+		if p, err := netip.ParsePrefix(n); err == nil {
+			sel.OffNet[p.Masked()] = true
+		}
+	}
 	for _, id := range listSetting(m.core.SettingOr(ctx, setSitesOff, "")) {
 		sel.Off[id] = true
 	}
@@ -73,6 +79,131 @@ func (m *Module) SetSite(ctx context.Context, peer string, on bool) error {
 		list = append(list, id)
 	}
 	if err := m.saveList(ctx, setSitesOff, list); err != nil {
+		return err
+	}
+	m.uplinkDrift(ctx)
+	return nil
+}
+
+// Zustand einer Route des CloudRouters aus Sicht dieser Node ("lokale Route").
+const (
+	LocalSelf     = "self"     // das Netz meldet diese Node selbst
+	LocalAlways   = "always"   // Netz des Gateways: liegt immer in der Cloud-Verbindung
+	LocalOn       = "on"       // diese Node schickt Verkehr dorthin in die Cloud-Verbindung
+	LocalOff      = "off"      // abgewaehlt
+	LocalPaused   = "paused"   // die Route ist am CloudRouter ausgeschaltet
+	LocalConfirm  = "confirm"  // oeffentliche Adressen: erst nach Bestaetigung
+	LocalRejected = "rejected" // nie (Grund in Why)
+)
+
+// LocalRoute: was diese Node mit einer Route des CloudRouters macht.
+type LocalRoute struct {
+	Net   netip.Prefix
+	State string
+	Why   string
+}
+
+// withinAny: p liegt ganz in einem der Netze.
+func withinAny(p netip.Prefix, list []netip.Prefix) bool {
+	for _, x := range list {
+		if x.IsValid() && x.Bits() <= p.Bits() && x.Contains(p.Addr()) {
+			return true
+		}
+	}
+	return false
+}
+
+// LocalRoutes ordnet die Routen des CloudRouters ein, an dem diese Node haengt: Kennung des CloudRouters und je
+// Kennung einer Route ihr Zustand. Ohne Cloud-Verbindung bzw. ohne gelesenen Stand ist das Ergebnis leer.
+func (m *Module) LocalRoutes(ctx context.Context) (string, map[int64]LocalRoute) {
+	row, has, err := m.st.Uplink(ctx)
+	if err != nil || !has {
+		return "", nil
+	}
+	cs := m.CloudPeek(ctx)
+	if cs == nil {
+		return row.Router, nil
+	}
+	r := cs.Router(row.Router)
+	if r == nil {
+		return row.Router, nil
+	}
+	servers, err := m.st.Servers(ctx)
+	if err != nil {
+		return row.Router, nil
+	}
+	sel := m.siteSel(ctx)
+	own := ownNets(m.Nets(ctx), servers)
+	gwNets, mine := routerNets(r, row.Gateway)
+	out := map[int64]LocalRoute{}
+	for _, rt := range r.Routes {
+		p, err := netip.ParsePrefix(rt.Destination)
+		if err != nil || rt.State == ipv64api.CRDeleting {
+			continue
+		}
+		n := LocalRoute{Net: p.Masked(), State: LocalOn}
+		switch why := classifyNet(n.Net, own, gwNets, sel); {
+		case rt.System || rt.Peer == "":
+			if !withinAny(n.Net, mine) {
+				continue // Standardroute des CloudRouters bzw. Netz eines anderen Gateways
+			}
+			n.State = LocalAlways
+		case rt.Peer == row.Peer:
+			n.State = LocalSelf
+		case rt.Disabled:
+			n.State = LocalPaused
+		case sel.Off[rt.Peer] || sel.OffNet[n.Net]:
+			n.State = LocalOff
+		case why == "public":
+			n.State, n.Why = LocalConfirm, why
+		case why == "gateway" && withinAny(n.Net, mine):
+			n.State = LocalAlways
+		case why == "gateway":
+			n.State, n.Why = LocalRejected, why
+		case why != "":
+			n.State, n.Why = LocalRejected, why
+		}
+		out[rt.ID] = n
+	}
+	return row.Router, out
+}
+
+// SetLocalRoute schaltet die lokale Route zu einem Netz hinter der Cloud-Verbindung an oder aus und zieht die
+// Cloud-Verbindung nach. Anschalten hebt auch eine fruehere Abwahl des ganzen Peers auf.
+func (m *Module) SetLocalRoute(ctx context.Context, network string, on bool) error {
+	p, err := netip.ParsePrefix(strings.TrimSpace(network))
+	if err != nil || p.Bits() == 0 {
+		return ErrRouteDest
+	}
+	p = p.Masked()
+	sel := m.siteSel(ctx)
+	if on {
+		delete(sel.OffNet, p)
+		if row, has, err := m.st.Uplink(ctx); err == nil && has && len(sel.Off) > 0 {
+			if cs := m.CloudPeek(ctx); cs != nil {
+				if r := cs.Router(row.Router); r != nil {
+					for _, rt := range r.Routes {
+						if q, err := netip.ParsePrefix(rt.Destination); err == nil && q.Masked() == p {
+							delete(sel.Off, rt.Peer)
+						}
+					}
+				}
+			}
+		}
+	} else {
+		sel.OffNet[p] = true
+	}
+	var nets, peers []string
+	for n := range sel.OffNet {
+		nets = append(nets, n.String())
+	}
+	for id := range sel.Off {
+		peers = append(peers, id)
+	}
+	if err := m.saveList(ctx, setRoutesOff, nets); err != nil {
+		return err
+	}
+	if err := m.saveList(ctx, setSitesOff, peers); err != nil {
 		return err
 	}
 	m.uplinkDrift(ctx)

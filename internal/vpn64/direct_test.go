@@ -3,10 +3,7 @@ package vpn64
 import (
 	"context"
 	"errors"
-	"net/http"
 	"net/netip"
-	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -431,7 +428,7 @@ func TestSiteManual(t *testing.T) {
 	if len(sites) != 1 || !sites[0].Manual || !sites[0].Host || len(sites[0].Nets) != 2 {
 		t.Fatalf("Ansicht: %+v", sites)
 	}
-	// ein Standort bleibt ein Standort: kein Weg ueber den Cloud Router, keine andere Auswahl
+	// ein Standort bleibt ein Standort: kein Weg ueber den CloudRouter, keine andere Auswahl
 	d.Access, d.Way = AccessAll, WayBoth
 	if d, err = m.UpdateDevice(ctx, d); err != nil || d.Access != AccessHome || d.Way != WayDirect {
 		t.Fatalf("geaendert: %+v %v", d, err)
@@ -442,119 +439,6 @@ func TestSiteManual(t *testing.T) {
 	var oe *OverlapError
 	if _, err := m.SaveServer(ctx, s2); !errors.As(err, &oe) || oe.With.What != "site:" {
 		t.Fatalf("Netz eines Standorts fuer einen Server: %v", err)
-	}
-}
-
-// TestDirectPages: direkt verbinden ueber die Formulare zweier Nodes - Einladung erstellen, einfuegen, Zustand, trennen.
-func TestDirectPages(t *testing.T) {
-	p := newSitePair(t)
-	ctx := context.Background()
-	a, b := p.a, p.b
-	a.after = func(_ time.Duration, f func()) { go f() }
-	a.running, b.running = false, false
-	wa, wb := newWeb(t, a), newWeb(t, b)
-	until := func(what string, ok func() bool) {
-		t.Helper()
-		for end := time.Now().Add(10 * time.Second); !ok(); time.Sleep(5 * time.Millisecond) {
-			if time.Now().After(end) {
-				t.Fatalf("wird nicht fertig: %s", what)
-			}
-		}
-	}
-
-	// A: ohne VPN-Server gibt es nichts einzuladen; mit Server das Formular
-	wa.page("/vpn64/sites", `id="vpn64-direct"`, "Zum Einladen braucht diese Node einen VPN-Server", `id="vpn64-join-form"`)
-	wa.post("/vpn64/servers", url.Values{"name": {"Familie"}, "node_endpoint": {"a.example.org"}})
-	servers, _ := a.st.Servers(ctx)
-	sa := servers[0]
-	wa.page("/vpn64/sites", `id="vpn64-invite-form"`, `<option value="`+sa.UID+`">Familie</option>`, `id="vpn64-manual"`)
-	wa.post("/vpn64/sites/direct/invite", url.Values{"name": {""}, "server": {sa.UID}})
-	wa.page("/vpn64/sites", "alert-danger", "Bitte einen Namen angeben")
-	resp, body := wa.do("POST", "/vpn64/sites/direct/invite", url.Values{"name": {"Standort B"}, "server": {sa.UID}})
-	text := regexp.MustCompile(`n64site1-[A-Za-z0-9_-]+`).FindString(body)
-	if resp.StatusCode != http.StatusOK || text == "" || untranslated(body) || resp.Header.Get("Cache-Control") != "no-store" || !strings.Contains(body, "Einladung für „Standort B“") ||
-		strings.Contains(body, `data-vpn64-live`) {
-		t.Fatalf("Einladung: %d, Text %q", resp.StatusCode, text)
-	}
-	devs, _ := a.st.Devices(ctx, "")
-	site := devs[0]
-	body = wa.page("/vpn64/sites", `data-direct="`+site.UID+`"`, "Standort B", "wartet auf die andere Node64", "an VPN-Server „Familie“")
-	if strings.Contains(body, text) || strings.Contains(body, "n64site1-") && !strings.Contains(body, `placeholder="n64site1-`) {
-		t.Fatal("die Einladung steht noch auf der Seite")
-	}
-	wa.page("/vpn64/devices/"+site.UID, `id="vpn64-site-node"`, "noch nicht eingelöst", "Netze dahinter")
-	wa.page("/vpn64/servers", `<span class="badge text-bg-light border">Standort</span>`, `href="/vpn64/sites#vpn64-direct"`)
-
-	// B: Unsinn einfuegen, dann die Einladung
-	wb.post("/vpn64/sites/direct/join", url.Values{"invite": {"irgendwas"}})
-	wb.page("/vpn64/sites", "alert-danger", "keine gültige Einladung")
-	if loc := wb.post("/vpn64/sites/direct/join", url.Values{"invite": {text}}); loc != directPath {
-		t.Fatalf("einfuegen: %s", loc)
-	}
-	links, _ := b.st.Links(ctx)
-	if len(links) != 1 {
-		t.Fatalf("Verbindungen: %d", len(links))
-	}
-	uid := links[0].UID
-	until("erster Abgleich", func() bool {
-		l, _ := b.st.Link(ctx, uid)
-		d, _ := a.st.Device(ctx, site.UID)
-		return !l.Fresh && !d.Pending && !l.Synced.IsZero()
-	})
-	wb.page("/vpn64/sites", `data-direct="`+uid+`"`, "diese Node verbindet sich mit a.example.org:51820", `<span class="badge text-bg-success font-monospace">192.168.178.0/24</span>`,
-		`<span class="badge text-bg-success font-monospace">10.8.0.0/24</span>`, "NAT an", `data-route="192.168.178.0/24"`, "Routen im Router zu Hause")
-	body = wa.page("/vpn64/sites", `<span class="badge text-bg-success font-monospace">192.168.50.0/24</span>`)
-	if strings.Contains(body, "wartet auf die andere Node64") {
-		t.Fatal("A zeigt die Einladung noch als offen")
-	}
-	body = wa.page("/vpn64/devices/"+site.UID, `id="vpn64-site-node"`, "eigenen Schlüssel hinterlegt", "192.168.50.0/24")
-	if strings.Contains(body, `name="access"`) || strings.Contains(body, `id="vpn64-qr"`) || strings.Contains(body, "PrivateKey") {
-		t.Fatal("Seite des Standorts zeigt Auswahl, QR-Code oder Konfiguration")
-	}
-
-	// verbunden: Zustand aus dem Kernel
-	l, _ := b.st.Link(ctx, uid)
-	p.eb.mu.Lock()
-	p.eb.stats = map[string]map[string]PeerStat{"n64s2s0": {l.PeerKey: {Endpoint: "198.51.100.7:51820", LastHandshake: time.Now()}}}
-	p.eb.mu.Unlock()
-	wb.page("/vpn64/sites", `<span class="vpn-dot on"></span>`)
-
-	// API
-	_, body = wb.do("GET", "/api/vpn64/sites/direct", nil)
-	for _, want := range []string{`"role":"client"`, `"endpoint":"a.example.org:51820"`, `"connected":true`, `"network":"192.168.178.0/24"`, `"state":"on"`} {
-		if !strings.Contains(body, want) {
-			t.Fatalf("API ohne %s: %s", want, body)
-		}
-	}
-	if strings.Contains(body, l.Secret) || strings.Contains(body, l.PrivateKey) {
-		t.Fatal("API verraet Geheimnisse")
-	}
-
-	// B: NAT aus, ausschalten, trennen
-	wb.post("/vpn64/sites/direct/"+uid+"/nat", url.Values{})
-	wb.page("/vpn64/sites", "NAT aus")
-	wb.post("/vpn64/sites/direct/"+uid+"/toggle", url.Values{})
-	wb.page("/vpn64/sites", "ausgeschaltet")
-	wb.post("/vpn64/sites/direct/"+uid+"/delete", url.Values{})
-	wb.page("/vpn64/sites", "ist getrennt", "Noch kein Standort direkt verbunden")
-	wb.post("/vpn64/sites/direct/"+uid+"/delete", url.Values{})
-	wb.page("/vpn64/sites", "alert-danger", "Nicht gefunden")
-
-	// A: Standort ohne Node64 - weiter zur Seite mit der Konfiguration fuer den Router
-	wa.post("/vpn64/sites/direct/manual", url.Values{"name": {"Büro"}, "server": {sa.UID}, "nets": {"kein netz"}})
-	wa.page("/vpn64/sites", "alert-danger", "Netze bitte in der Form")
-	loc := wa.post("/vpn64/sites/direct/manual", url.Values{"name": {"Büro"}, "server": {sa.UID}, "nets": {"192.168.60.0/24"}})
-	if !strings.HasPrefix(loc, "/vpn64/devices/") {
-		t.Fatalf("Standort ohne Node64: %s", loc)
-	}
-	body = wa.page(loc, `id="vpn64-site-router"`, `id="vpn64-qr"`, "AllowedIPs = 10.8.0.0/24, 192.168.178.0/24", "192.168.60.0/24")
-	if strings.Contains(body, `name="access"`) || strings.Contains(body, "DNS = ") {
-		t.Fatal("Seite des Routers zeigt die Auswahl bzw. DNS")
-	}
-	wa.page("/vpn64/sites", "Router ohne Node64 an VPN-Server „Familie“", `<span class="badge text-bg-success font-monospace">192.168.60.0/24</span>`)
-	wa.post("/vpn64/sites/direct/"+site.UID+"/delete", url.Values{})
-	if _, err := a.st.Device(ctx, site.UID); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("Standort B nicht getrennt: %v", err)
 	}
 }
 

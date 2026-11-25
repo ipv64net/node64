@@ -28,10 +28,8 @@ func (m *Module) cloudRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("POST /vpn64/cloud/routers/{id}/ips", page(m.postCloudIP))
 	mux.Handle("POST /vpn64/cloud/routers/{id}/ips/{row}/{action}", page(m.postCloudIPAction))
 	mux.Handle("POST /vpn64/cloud/gateways/{id}", page(m.postCloudGateway))
-	mux.Handle("POST /vpn64/cloud/gateways/{id}/ospf", page(m.postCloudOSPF))
 	mux.Handle("POST /vpn64/cloud/gateways/{id}/peers", page(m.postCloudPeerAdd))
-	mux.Handle("POST /vpn64/cloud/gateways/{id}/forwards", page(m.postCloudForward))
-	mux.Handle("POST /vpn64/cloud/gateways/{id}/forwards/{row}/{action}", page(m.postCloudForwardAction))
+	mux.Handle("POST /vpn64/cloud/local", page(m.postCloudLocal))
 	mux.Handle("POST /vpn64/cloud/gateways/{id}/do/{action}", page(m.postCloudGatewayAction))
 	mux.Handle("GET /vpn64/cloud/peers/{id}", page(m.pageCloudPeer))
 	mux.Handle("GET /vpn64/cloud/peers/{id}/config", admin(m.downloadCloudConfig))
@@ -108,12 +106,15 @@ type cloudRouteView struct {
 	System      bool
 	Disabled    bool
 	State       string
+	Local       string // was diese Node mit der Route macht (LocalOn ...); leer = nichts bzw. nicht verbunden
+	LocalWhy    string
 }
 
 type cloudRouterView struct {
 	ID        string
 	Name      string
 	Throttled bool
+	Local     bool // an diesem CloudRouter haengt die Cloud-Verbindung dieser Node
 	Gateways  []cloudGatewayView
 	Routes    []cloudRouteView
 	PublicIPs []ipv64api.CRPublicIP
@@ -323,6 +324,18 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 			}
 		}
 	}
+	if id, local := m.LocalRoutes(r.Context()); d.Uplink != nil {
+		for i := range d.Routers {
+			if d.Routers[i].ID != id {
+				continue
+			}
+			d.Routers[i].Local = true
+			for k := range d.Routers[i].Routes {
+				rt := &d.Routers[i].Routes[k]
+				rt.Local, rt.LocalWhy = local[rt.ID].State, local[rt.ID].Why
+			}
+		}
+	}
 	for i := range d.Routers {
 		for j := range d.Routers[i].Gateways {
 			g := &d.Routers[i].Gateways[j]
@@ -469,11 +482,6 @@ func (m *Module) postCloudGatewayAction(w http.ResponseWriter, r *http.Request) 
 	m.queued(w, r, j, err, cloudPath+"#gw-"+id)
 }
 
-func (m *Module) postCloudOSPF(w http.ResponseWriter, r *http.Request) {
-	j, err := m.CloudSetOSPF(r.Context(), m.actor(r), r.PathValue("id"), r.PostFormValue("area"), formInt(r, "version", 2), formInt(r, "cost", 1))
-	m.queued(w, r, j, err, cloudPath+"#gw-"+r.PathValue("id"))
-}
-
 // formPeer liest das Formular eines Peers. full: alle Felder des Formulars zaehlen (auch leere und der Schalter).
 func formPeer(r *http.Request, full bool) (PeerInput, error) {
 	var in PeerInput
@@ -578,17 +586,29 @@ func (m *Module) postCloudIPAction(w http.ResponseWriter, r *http.Request) {
 	m.queued(w, r, j, err, cloudPath+"#cr-"+id)
 }
 
-func (m *Module) postCloudForward(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	j, err := m.CloudAddForward(r.Context(), m.actor(r), id, ForwardInput{Name: r.PostFormValue("name"), Destination: r.PostFormValue("destination"),
-		Port: formInt(r, "port", 0), Protocol: r.PostFormValue("protocol"), OwnIP: r.PostFormValue("own_ip") != ""})
-	m.queued(w, r, j, err, cloudPath+"#gw-"+id)
-}
-
-func (m *Module) postCloudForwardAction(w http.ResponseWriter, r *http.Request) {
-	id := r.PathValue("id")
-	j, err := m.CloudForwardAction(r.Context(), m.actor(r), id, rowOf(r), r.PathValue("action"))
-	m.queued(w, r, j, err, cloudPath+"#gw-"+id)
+// postCloudLocal schaltet die lokale Route zu einem Netz hinter der Cloud-Verbindung an oder aus bzw. bestaetigt ein
+// Netz mit oeffentlichen Adressen (confirm=1).
+func (m *Module) postCloudLocal(w http.ResponseWriter, r *http.Request) {
+	net, on := strings.TrimSpace(r.PostFormValue("network")), r.PostFormValue("on") == "1"
+	back := cloudPath
+	if id := r.PostFormValue("router"); id != "" {
+		back += "#rt-" + id
+	}
+	var err error
+	what := "local_route=" + onOff(on)
+	if r.PostFormValue("confirm") == "1" {
+		what = "local_route_confirm=" + onOff(on)
+		err = m.ConfirmNet(r.Context(), net, on)
+	} else {
+		err = m.SetLocalRoute(r.Context(), net, on)
+	}
+	if err != nil {
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+	} else {
+		m.audit(r, "vpn64.cloud_change", net, what)
+		m.g.Flash(w, r, "success", m.g.T(r, map[bool]string{true: "vpn64.cloud.flash.local_on", false: "vpn64.cloud.flash.local_off"}[on], "net", net))
+	}
+	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
 func (m *Module) postCloudJob(w http.ResponseWriter, r *http.Request) {

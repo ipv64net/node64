@@ -389,7 +389,9 @@ tr.ipam-hit > * { --bs-table-bg-state: var(--bs-primary-bg-subtle); }
 .vpn-col { display: flex; flex-direction: column; gap: .75rem; position: relative; z-index: 1; min-width: 0; }
 .vpn-colh { font-size: .8rem; color: var(--bs-secondary-color); display: flex; align-items: center; gap: .4rem; min-height: 1.5rem; }
 .vpn-card { text-align: left; font: inherit; color: var(--bs-body-color); text-decoration: none; background: var(--bs-body-bg); border: 1px solid var(--n64-border, var(--bs-border-color)); border-radius: .75rem; padding: .6rem .75rem; display: flex; flex-direction: column; gap: .15rem; box-shadow: var(--n64-shadow, none); min-width: 0; width: 100%; }
-a.vpn-card:hover { border-color: var(--n64-border-strong, var(--bs-secondary-color)); color: var(--bs-body-color); }
+a.vpn-card { transition: border-color .15s ease, box-shadow .15s ease, background-color .15s ease; }
+a.vpn-card:hover, a.vpn-card:focus-visible { color: var(--bs-body-color); text-decoration: none; border-color: var(--n64-accent, var(--bs-primary)); box-shadow: 0 0 0 .2rem rgba(var(--bs-primary-rgb), .14); outline: 0; }
+a.vpn-card:hover .vpn-cn, a.vpn-card:hover .vpn-cs { text-decoration: none; }
 .vpn-card.node { border-color: var(--n64-accent, var(--bs-primary)); }
 .vpn-ct { display: flex; align-items: center; gap: .45rem; font-weight: 600; min-width: 0; }
 .vpn-cn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }

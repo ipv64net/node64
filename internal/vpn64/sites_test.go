@@ -3,6 +3,7 @@ package vpn64
 import (
 	"context"
 	"errors"
+	"net/http"
 	"net/netip"
 	"net/url"
 	"strings"
@@ -13,7 +14,7 @@ import (
 	"github.com/ipv64net/node64/internal/ipv64api/crfake"
 )
 
-// siteRoute legt fuer den Peer eines anderen Standorts eine Route am nachgebauten Cloud Router an.
+// siteRoute legt fuer den Peer eines anderen Standorts eine Route am nachgebauten CloudRouter an.
 func (c *cloudTest) siteRoute(router, peer, gw, dst string) *ipv64api.CRRoute {
 	c.t.Helper()
 	rt, err := c.key.c.CreateRoute(context.Background(), crfake.Key, router, ipv64api.CRRouteInput{Destination: dst, Gateway: gw, Peer: peer})
@@ -23,7 +24,7 @@ func (c *cloudTest) siteRoute(router, peer, gw, dst string) *ipv64api.CRRoute {
 	return rt
 }
 
-// settle: der Cloud Router wird fertig, Node64 liest neu und zieht die Cloud-Verbindung nach.
+// settle: der CloudRouter wird fertig, Node64 liest neu und zieht die Cloud-Verbindung nach.
 func (c *cloudTest) settle() {
 	c.t.Helper()
 	ctx := context.Background()
@@ -256,8 +257,9 @@ func TestSites(t *testing.T) {
 	}
 }
 
-// TestSitesPages: Reiter "Standorte" ueber den echten Webserver.
-func TestSitesPages(t *testing.T) {
+// TestLocalRoutesPage: lokale Routen im Reiter CloudRouter64 ueber den echten Webserver - welche Netze hinter Peers
+// diese Node in die Cloud-Verbindung schickt, je Route an- und abschalten, oeffentliche Netze bestaetigen.
+func TestLocalRoutesPage(t *testing.T) {
 	c := cloudModule(t)
 	m := c.m
 	c.srv.Fast(0)
@@ -276,10 +278,17 @@ func TestSitesPages(t *testing.T) {
 		}
 	}
 	w.post("/vpn64/servers", url.Values{"name": {"Familie"}, "node_endpoint": {"vpn.example.org"}})
-	w.page("/vpn64/servers", `<option value="sites"`, "Heimnetz und alle Standorte")
+	w.page("/vpn64/servers", `<option value="sites"`, "Heimnetz und Netze am CloudRouter")
 
-	// ohne Cloud-Verbindung: Erklaerung und der Weg dorthin
-	w.page("/vpn64/sites", `id="vpn64-sites-none"`, "Standorte über den Cloud Router", `href="/vpn64/cloud#vpn64-uplink"`, `id="vpn64-direct"`, "Noch kein Standort direkt verbunden", `id="vpn64-join-form"`, `href="/vpn64/sites"><i class="bi bi-buildings"></i> Standorte`)
+	// den Reiter Standorte gibt es nicht mehr; ohne Cloud-Verbindung: Knopf oben rechts, Dialog zum Verbinden
+	if resp, _ := w.do("GET", "/vpn64/sites", nil); resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("Reiter Standorte: %d", resp.StatusCode)
+	}
+	body := w.page("/vpn64/cloud", `id="vpn64-cloud-actions"`, `id="vpn64-up-btn"`, "Node64 verbinden", `id="vpn64-cloud-new-btn"`, "Neuer CloudRouter",
+		`class="modal fade" id="vpn64-uplink"`, `class="modal fade" id="vpn64-cloud-new"`, `action="/vpn64/cloud/uplink"`, `action="/vpn64/cloud/routers"`)
+	if strings.Contains(body, "/vpn64/sites") || strings.Contains(body, "Standorte</a>") || strings.Contains(body, `<div class="card mb-3" id="vpn64-uplink"`) {
+		t.Fatal("Reiter Standorte bzw. Karte der Cloud-Verbindung noch auf der Seite")
+	}
 
 	w.post("/vpn64/cloud/uplink", url.Values{"gateway": {""}, "name": {"Zuhause"}})
 	wait()
@@ -288,9 +297,15 @@ func TestSitesPages(t *testing.T) {
 		t.Fatal("keine Cloud-Verbindung")
 	}
 	m.Cloud(ctx, true)
-	w.page("/vpn64/sites", `id="vpn64-sites"`, "Noch kein anderer Standort", "Diese Node meldet", "192.168.178.0/24", "Routen im Router zu Hause", "10.7.0.0/24", "FRITZ!Box")
+	// verbunden: Knopf mit Zustand; die eigenen Routen sind gekennzeichnet, die Standardrouten des CloudRouters bleiben ohne Angabe
+	body = w.page("/vpn64/cloud", `id="vpn64-up-btn-dot"`, "Cloud-Verbindung", `id="rt-`+up.Router+`"`, "Diese Node64", `data-local="self"`, "meldet diese Node64",
+		`data-local=""`, `id="vpn64-local-hint"`, `href="/vpn64/settings#vpn64-home-routes"`, `id="vpn64-up-nat"`, `action="/vpn64/cloud/uplink/disconnect"`)
+	if strings.Contains(body, "Node64 verbinden") || strings.Contains(body, "OSPF Area") || strings.Contains(body, "/forwards") || strings.Contains(body, "/ospf") {
+		t.Fatal("Knopf zum Verbinden trotz Verbindung bzw. OSPF oder Portmapping noch auf der Seite")
+	}
+	w.page("/vpn64/settings", `id="vpn64-home-routes"`, `data-route="10.7.0.0/24"`, "Netze hinter der Cloud-Verbindung", "FRITZ!Box")
 
-	other, _ := c.key.c.CreatePeer(ctx, crfake.Key, up.Gateway, "Node64 Eltern")
+	other, _ := c.key.c.CreatePeer(ctx, crfake.Key, up.Gateway, "Laptop Eltern")
 	c.siteRoute(up.Router, other.ID, "10.7.0.3", "192.168.50.0/24")
 	c.siteRoute(up.Router, other.ID, "10.7.0.3", "8.8.8.0/24")
 	c.siteRoute(up.Router, other.ID, "10.7.0.3", "10.8.0.0/16")
@@ -298,50 +313,92 @@ func TestSitesPages(t *testing.T) {
 	m.uplinkDrift(ctx)
 	wait()
 	m.Cloud(ctx, true)
-	body := w.page("/vpn64/sites", `data-site="`+other.ID+`"`, "Node64 Eltern", `<span class="badge text-bg-success font-monospace">192.168.50.0/24</span>`,
-		`<span class="badge text-bg-warning font-monospace">8.8.8.0/24</span>`, "Trotzdem annehmen", "öffentliche Adressen",
-		`<span class="badge text-bg-danger font-monospace">10.8.0.0/16</span>`, "gehört dieser Node", "Abwählen",
-		`data-route="192.168.50.0/24"`)
+	row := func(body, net string) string { // die Zeile der Routen-Tabelle zu einem Netz
+		i := strings.Index(body, `<td class="font-monospace ps-3">`+net+`</td>`)
+		if i < 0 {
+			t.Fatalf("Route %s fehlt", net)
+		}
+		j := strings.Index(body[i:], "</tr>")
+		return body[i : i+j]
+	}
+	body = w.page("/vpn64/cloud", "Laptop Eltern")
+	if r := row(body, "192.168.50.0/24"); !strings.Contains(r, `data-local="on"`) || !strings.Contains(r, "routet dorthin") || !strings.Contains(r, `name="on" value="0"`) {
+		t.Fatalf("privates Netz: %s", r)
+	}
+	if r := row(body, "8.8.8.0/24"); !strings.Contains(r, `data-local="confirm"`) || !strings.Contains(r, "Trotzdem routen") || !strings.Contains(r, `name="confirm" value="1"`) {
+		t.Fatalf("oeffentliches Netz: %s", r)
+	}
+	if r := row(body, "10.8.0.0/16"); !strings.Contains(r, `data-local="rejected"`) || !strings.Contains(r, "gehört dieser Node") || strings.Contains(r, `action="/vpn64/cloud/local"`) {
+		t.Fatalf("eigenes Netz: %s", r)
+	}
+	if allowed := c.uplinkAllowed(); !strings.Contains(allowed, "192.168.50.0/24") || strings.Contains(allowed, "8.8.8.0/24") {
+		t.Fatalf("Cloud-Verbindung: %s", allowed)
+	}
+	body = w.page("/vpn64/settings", `data-route="192.168.50.0/24"`)
 	if strings.Contains(body, `data-route="8.8.8.0/24"`) {
 		t.Fatal("unbestaetigtes Netz in der Liste fuer den Router")
 	}
-	// Uebersicht: der andere Standort als Karte mit seinen Netzen, weiter zum Reiter "Standorte"
-	w.page("/vpn64", `id="vpn64-c-`+other.ID+`"`, "192.168.50.0/24 &#43;2", `href="/vpn64/sites"`)
+	// Uebersicht: der Peer mit Netzen dahinter als Karte, weiter zu seiner Seite
+	w.page("/vpn64", `id="vpn64-c-`+other.ID+`"`, "192.168.50.0/24 &#43;2", `href="/vpn64/cloud/peers/`+other.ID+`"`)
 
-	// bestaetigen und abwaehlen ueber die Formulare
-	if loc := w.post("/vpn64/sites/nets", url.Values{"network": {"8.8.8.0/24"}, "on": {"1"}}); loc != sitesPath {
+	// bestaetigen, abschalten und wieder anschalten ueber die Formulare
+	if loc := w.post("/vpn64/cloud/local", url.Values{"router": {up.Router}, "network": {"8.8.8.0/24"}, "on": {"1"}, "confirm": {"1"}}); loc != cloudPath+"#rt-"+up.Router {
 		t.Fatalf("bestaetigen: %s", loc)
 	}
 	wait()
 	m.Cloud(ctx, true)
-	w.page("/vpn64/sites", `<span class="badge text-bg-success font-monospace">8.8.8.0/24</span>`, `data-route="8.8.8.0/24"`)
-	w.post("/vpn64/sites/nets", url.Values{"network": {"kaputt"}, "on": {"1"}})
-	w.page("/vpn64/sites", "alert-danger", "Das Ziel muss ein Netz sein")
-	w.post("/vpn64/sites/"+other.ID+"/toggle", url.Values{"name": {"Node64 Eltern"}, "on": {"0"}})
+	if r := row(w.page("/vpn64/cloud", "routet jetzt nach 8.8.8.0/24"), "8.8.8.0/24"); !strings.Contains(r, `data-local="on"`) {
+		t.Fatalf("bestaetigtes Netz: %s", r)
+	}
+	w.page("/vpn64/settings", `data-route="8.8.8.0/24"`)
+	w.post("/vpn64/cloud/local", url.Values{"network": {"kaputt"}, "on": {"1"}})
+	w.page("/vpn64/cloud", "alert-danger", "Das Ziel muss ein Netz sein")
+	w.post("/vpn64/cloud/local", url.Values{"router": {up.Router}, "network": {"192.168.50.0/24"}, "on": {"0"}})
 	wait()
 	m.Cloud(ctx, true)
-	body = w.page("/vpn64/sites", "ist abgewählt", `<span class="badge text-bg-light border font-monospace">192.168.50.0/24</span>`, ">Annehmen</button>")
-	if strings.Contains(body, `data-route="192.168.50.0/24"`) {
-		t.Fatal("abgewaehlter Standort in der Liste fuer den Router")
+	if r := row(w.page("/vpn64/cloud", "routet nicht mehr nach 192.168.50.0/24"), "192.168.50.0/24"); !strings.Contains(r, `data-local="off"`) || !strings.Contains(r, `name="on" value="1"`) {
+		t.Fatalf("abgeschaltete Route: %s", r)
+	}
+	if allowed := c.uplinkAllowed(); strings.Contains(allowed, "192.168.50.0/24") || !strings.Contains(allowed, "8.8.8.0/24") {
+		t.Fatalf("Cloud-Verbindung nach dem Abschalten: %s", allowed)
+	}
+	if body = w.page("/vpn64/settings"); strings.Contains(body, `data-route="192.168.50.0/24"`) {
+		t.Fatal("abgeschaltete Route in der Liste fuer den Router")
 	}
 
+	// die Standardroute des CloudRouters (System-Route) ist keine lokale Route dieser Node
+	if _, local := m.LocalRoutes(ctx); len(local) == 0 {
+		t.Fatal("keine lokalen Routen")
+	} else {
+		for _, l := range local {
+			if l.Net.Bits() == 0 {
+				t.Fatalf("Standardroute eingeordnet: %+v", l)
+			}
+		}
+	}
 	// API
-	_, body = w.do("GET", "/api/vpn64/sites", nil)
-	for _, want := range []string{`"known":true`, `"peer":"` + other.ID + `"`, `"enabled":false`, `"network":"192.168.50.0/24"`, `"state":"off"`} {
+	_, body = w.do("GET", "/api/vpn64/uplink/networks", nil)
+	for _, want := range []string{`"known":true`, `"peer":"` + other.ID + `"`, `"network":"192.168.50.0/24"`, `"local":"off"`, `"local":"self"`, `"local":"rejected"`, `"reason":"own"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("API ohne %s: %s", want, body)
 		}
 	}
+	w.post("/vpn64/cloud/local", url.Values{"router": {up.Router}, "network": {"192.168.50.0/24"}, "on": {"1"}})
+	wait()
+	m.Cloud(ctx, true)
+	if allowed := c.uplinkAllowed(); !strings.Contains(allowed, "192.168.50.0/24") {
+		t.Fatalf("Cloud-Verbindung nach dem Anschalten: %s", allowed)
+	}
 
-	// neu verbinden, waehrend der andere Standort 10.8.0.0/16 meldet: das eigene VPN-Netz bleibt ungemeldet, mit Hinweis
+	// neu verbinden, waehrend ein anderer Peer 10.8.0.0/16 meldet: das eigene VPN-Netz bleibt ungemeldet, mit Hinweis
 	w.post("/vpn64/cloud/uplink/disconnect", url.Values{})
 	wait()
 	m.Cloud(ctx, true)
 	w.post("/vpn64/cloud/uplink", url.Values{"gateway": {up.Gateway}})
 	wait()
 	m.Cloud(ctx, true)
-	w.page("/vpn64/sites", "10.8.0.0/24", "meldet schon ein anderer Standort", "anderes Netz geben")
-	if sel := m.siteSel(ctx); len(sel.Off) != 0 || len(sel.OK) != 0 {
+	w.page("/vpn64/cloud", "10.8.0.0/24", "meldet schon ein anderer Peer")
+	if sel := m.siteSel(ctx); len(sel.Off) != 0 || len(sel.OK) != 0 || len(sel.OffNet) != 0 {
 		t.Fatalf("Auswahl ueberlebt das Trennen: %+v", sel)
 	}
 }

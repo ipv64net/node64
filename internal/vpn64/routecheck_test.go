@@ -168,7 +168,7 @@ func TestCheckRoutes(t *testing.T) {
 	}
 }
 
-// TestRoutesPage: Liste und Pruefung im Reiter Standorte, Verweis am VPN-Server, API.
+// TestRoutesPage: Liste und Pruefung im Reiter Einstellungen, Verweis am VPN-Server, API.
 func TestRoutesPage(t *testing.T) {
 	m, _ := testModule(t)
 	ctx := context.Background()
@@ -178,7 +178,7 @@ func TestRoutesPage(t *testing.T) {
 	m.running = false
 	w := newWeb(t, m)
 	w.post("/vpn64/servers", url.Values{"name": {"Familie"}, "node_endpoint": {"vpn.example.org"}})
-	if body := w.page("/vpn64/sites"); strings.Contains(body, `id="vpn64-sites-router"`) || strings.Contains(w.page("/vpn64/servers"), "#vpn64-sites-router") {
+	if body := w.page("/vpn64/settings"); strings.Contains(body, `id="vpn64-home-routes"`) || strings.Contains(w.page("/vpn64/servers"), "#vpn64-home-routes") {
 		t.Fatal("mit NAT braucht der Router keine Route")
 	}
 	servers, _ := m.st.Servers(ctx)
@@ -187,30 +187,30 @@ func TestRoutesPage(t *testing.T) {
 	if _, err := m.SaveServer(ctx, s); err != nil {
 		t.Fatal(err)
 	}
-	w.page("/vpn64/servers", `href="/vpn64/sites#vpn64-sites-router"`, "Route im Router ansehen und prüfen")
-	body := w.page("/vpn64/sites", `id="vpn64-sites-router"`, `data-route="10.8.0.0/24" data-route-state=""`, "VPN-Server „Familie“ (NAT aus)", `<span class="font-monospace">192.168.178.10</span>`,
+	w.page("/vpn64/servers", `href="/vpn64/settings#vpn64-home-routes"`, "Route im Router ansehen und prüfen")
+	body := w.page("/vpn64/settings", `id="vpn64-home-routes"`, `data-route="10.8.0.0/24" data-route-state=""`, "VPN-Server „Familie“ (NAT aus)", `<span class="font-monospace">192.168.178.10</span>`,
 		`id="vpn64-routes-check"`, "Ändert nichts", "ohne „NAT ins Heimnetz“")
 	if strings.Contains(body, "Damit auch Geräte im Heimnetz sie erreichen") || strings.Contains(body, `id="vpn64-routes-missing"`) {
 		t.Fatal("Hinweis zu Standorten bzw. fehlender Route ohne Anlass")
 	}
 
 	// pruefen: der Router kennt die Route nicht
-	if loc := w.post("/vpn64/sites/routes/check", url.Values{}); loc != routesPath {
+	if loc := w.post("/vpn64/routes/check", url.Values{}); loc != routesPath {
 		t.Fatalf("pruefen: %s", loc)
 	}
-	w.page("/vpn64/sites", `data-route="10.8.0.0/24" data-route-state="missing"`, "keine Antwort", `id="vpn64-routes-missing"`, "am Router 192.168.178.1 (TCP-Port 53)", "IPv6 wird nicht geprüft")
+	w.page("/vpn64/settings", `data-route="10.8.0.0/24" data-route-state="missing"`, "keine Antwort", `id="vpn64-routes-missing"`, "am Router 192.168.178.1 (TCP-Port 53)", "IPv6 wird nicht geprüft")
 	// Route eingetragen, noch einmal
 	router.mu.Lock()
 	router.routes[probeMark+1] = true
 	router.mu.Unlock()
-	w.post("/vpn64/sites/routes/check", url.Values{})
-	body = w.page("/vpn64/sites", `data-route="10.8.0.0/24" data-route-state="ok"`, "Route sitzt")
+	w.post("/vpn64/routes/check", url.Values{})
+	body = w.page("/vpn64/settings", `data-route="10.8.0.0/24" data-route-state="ok"`, "Route sitzt")
 	if strings.Contains(body, `id="vpn64-routes-missing"`) {
 		t.Fatal("Hinweis auf eine fehlende Route, obwohl sie sitzt")
 	}
 
 	// API: Liste mit dem letzten Ergebnis, pruefen
-	_, body = w.do("GET", "/api/vpn64/sites/routes", nil)
+	_, body = w.do("GET", "/api/vpn64/routes", nil)
 	for _, want := range []string{`"network":"10.8.0.0/24"`, `"gateway":"192.168.178.10"`, `"server":"Familie"`, `"state":"ok"`, `"router":"192.168.178.1"`, `"port":53`, `"reason":"v6"`, `"checked":"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("API ohne %s: %s", want, body)
@@ -219,10 +219,10 @@ func TestRoutesPage(t *testing.T) {
 	router.mu.Lock()
 	router.port = 0
 	router.mu.Unlock()
-	if resp, body := w.do("POST", "/api/vpn64/sites/routes/check", url.Values{}); resp.StatusCode != 200 || !strings.Contains(body, `"reason":"silent"`) || strings.Contains(body, `"port"`) {
+	if resp, body := w.do("POST", "/api/vpn64/routes/check", url.Values{}); resp.StatusCode != 200 || !strings.Contains(body, `"reason":"silent"`) || strings.Contains(body, `"port"`) {
 		t.Fatalf("API pruefen: %d %s", resp.StatusCode, body)
 	}
-	w.page("/vpn64/sites", "der Router antwortet auf keine Probe", "ohne Ergebnis")
+	w.page("/vpn64/settings", "der Router antwortet auf keine Probe", "ohne Ergebnis")
 }
 
 // TestOverviewLinks: eine Node, die sich selbst mit einem anderen Standort verbindet, zeigt Standort und Verbindung
@@ -245,8 +245,8 @@ func TestOverviewLinks(t *testing.T) {
 	if body := wb.page("/vpn64", `id="vpn64-setup"`); strings.Contains(body, `id="vpn64-topo"`) {
 		t.Fatal("Uebersicht ohne Server und ohne Verbindung zeigt Karten")
 	}
-	if loc := wb.post("/vpn64/sites/direct/join", url.Values{"invite": {text}}); loc != directPath {
-		t.Fatalf("einfuegen: %s", loc)
+	if _, err := b.SiteJoin(ctx, text); err != nil { // das Verbinden hat zurzeit keine Oberflaeche
+		t.Fatal(err)
 	}
 	links, _ := b.st.Links(ctx)
 	uid := links[0].UID

@@ -171,8 +171,8 @@ func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudStat
 				if p.S2S {
 					tp.Icon = "bi-buildings"
 				}
-				if n := siteNets[p.ID]; len(n) > 0 { // Standort: seine Netze zeigen, weiter zum Reiter "Standorte"
-					tp.Icon, tp.Href, tp.Sub = "bi-buildings", sitesPath, n[0]
+				if n := siteNets[p.ID]; len(n) > 0 { // Peer mit Netzen dahinter: seine Netze zeigen
+					tp.Icon, tp.Sub = "bi-buildings", n[0]
 					if len(n) > 1 {
 						tp.Sub += " +" + strconv.Itoa(len(n)-1)
 					}
@@ -225,21 +225,21 @@ func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudStat
 func (m *Module) postUplink(w http.ResponseWriter, r *http.Request) {
 	in := UplinkInput{Gateway: r.PostFormValue("gateway"), NewRouter: r.PostFormValue("name"), NodeName: m.nodeName(r.Context())}
 	j, err := m.UplinkConnect(r.Context(), m.actor(r), in)
-	m.queued(w, r, j, err, cloudPath+"#vpn64-uplink")
+	m.queued(w, r, j, err, cloudPath)
 }
 
 func (m *Module) postUplinkDisconnect(w http.ResponseWriter, r *http.Request) {
 	j, err := m.UplinkDisconnect(r.Context(), m.actor(r))
-	m.queued(w, r, j, err, cloudPath+"#vpn64-uplink")
+	m.queued(w, r, j, err, cloudPath)
 }
 
 func (m *Module) postUplinkNAT(w http.ResponseWriter, r *http.Request) {
 	on := r.PostFormValue("nat") != ""
 	if err := m.UplinkSetNAT(r.Context(), on); err != nil {
-		m.queued(w, r, Job{}, err, cloudPath+"#vpn64-uplink")
+		m.queued(w, r, Job{}, err, cloudPath)
 		return
 	}
 	m.audit(r, "vpn64.uplink_save", UplinkName, "nat="+onOff(on))
 	m.g.Flash(w, r, "success", m.g.T(r, "vpn64.flash.settings_saved"))
-	http.Redirect(w, r, cloudPath+"#vpn64-uplink", http.StatusSeeOther)
+	http.Redirect(w, r, cloudPath, http.StatusSeeOther)
 }

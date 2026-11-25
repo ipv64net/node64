@@ -35,7 +35,7 @@ func TestHybridPages(t *testing.T) {
 	srv := servers[0]
 
 	// noch nicht verbunden: Formular mit Vorschau; ohne Cloud-Verbindung keine Auswahl der Wege
-	w.page("/vpn64/cloud", `id="vpn64-uplink"`, `action="/vpn64/cloud/uplink"`, "Neuer Cloud Router", "192.168.178.0/24", "10.8.0.0/24", "No-Log-Policy")
+	w.page("/vpn64/cloud", `class="modal fade" id="vpn64-uplink"`, `id="vpn64-up-btn"`, "Node64 verbinden", `action="/vpn64/cloud/uplink"`, "Neuer CloudRouter", "192.168.178.0/24", "10.8.0.0/24", "No-Log-Policy")
 	if body := w.page("/vpn64/servers"); strings.Contains(body, `name="way"`) || strings.Contains(body, "Wege</th>") {
 		t.Fatal("Wege ohne Cloud-Verbindung")
 	}
@@ -43,7 +43,7 @@ func TestHybridPages(t *testing.T) {
 	w.page("/vpn64/servers", "alert-danger", "braucht die Cloud-Verbindung")
 
 	// verbinden
-	if loc := w.post("/vpn64/cloud/uplink", url.Values{"gateway": {""}, "name": {"Zuhause"}}); loc != cloudPath+"#vpn64-uplink" {
+	if loc := w.post("/vpn64/cloud/uplink", url.Values{"gateway": {""}, "name": {"Zuhause"}}); loc != cloudPath {
 		t.Fatalf("verbinden: %s", loc)
 	}
 	wait()
@@ -61,15 +61,15 @@ func TestHybridPages(t *testing.T) {
 		t.Fatal("Verbinden trotz Verbindung angeboten bzw. der eigene Peer laesst sich in der Liste loeschen")
 	}
 	w.post("/vpn64/cloud/uplink", url.Values{"name": {"Zwei"}})
-	w.page("/vpn64/cloud", "alert-danger", "schon mit einem Cloud Router verbunden")
+	w.page("/vpn64/cloud", "alert-danger", "schon mit einem CloudRouter verbunden")
 	w.post("/vpn64/cloud/uplink/nat", url.Values{})
 	if up, _, _ = m.Uplink(ctx); up.NAT {
 		t.Fatal("NAT nicht ausgeschaltet")
 	}
 
 	// Uebersicht: vier Spalten, Cloud-Verbindung und Gateway verbunden; keine Spalte "Erreichbar" mehr
-	body = w.page("/vpn64", "vpn-topo4", `id="vpn64-n-up"`, `id="vpn64-n-gw"`, "Über den Cloud Router", "Direkt verbunden",
-		`&#34;a&#34;:&#34;vpn64-n-up&#34;,&#34;b&#34;:&#34;vpn64-n-gw&#34;,&#34;st&#34;:&#34;on&#34;`, "Noch nichts über den Cloud Router verbunden")
+	body = w.page("/vpn64", "vpn-topo4", `id="vpn64-n-up"`, `id="vpn64-n-gw"`, "Über den CloudRouter", "Direkt verbunden",
+		`&#34;a&#34;:&#34;vpn64-n-up&#34;,&#34;b&#34;:&#34;vpn64-n-gw&#34;,&#34;st&#34;:&#34;on&#34;`, "Noch nichts über den CloudRouter verbunden")
 	if strings.Contains(body, `id="vpn64-t-home"`) || strings.Contains(body, `id="vpn64-cloud-card"`) {
 		t.Fatal("alte Spalten trotz Cloud-Verbindung")
 	}
@@ -105,16 +105,16 @@ func TestHybridPages(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Disposition") != `attachment; filename="cloud-Handy.conf"` || !strings.Contains(body, "Address = 10.7.0.3/32") {
 		t.Fatalf("Datei Cloud-Profil: %d %v", resp.StatusCode, resp.Header.Get("Content-Disposition"))
 	}
-	w.page("/vpn64/servers", "Cloud Router</span>", "Direkt</span>")
+	w.page("/vpn64/servers", "CloudRouter</span>", "Direkt</span>")
 	w.page("/vpn64/cloud", "Gerät von Node64", `href="/vpn64/devices/`+d.UID+`"`, "Cloud-Profil für „Handy“ anlegen")
 
-	// verbunden ueber den Cloud Router: das Geraet steht rechts, mit Linie vom Gateway
+	// verbunden ueber den CloudRouter: das Geraet steht rechts, mit Linie vom Gateway
 	c.srv.Connect(d.CloudPeer, "203.0.113.9:4711", 1024, 2048)
 	m.Cloud(ctx, true)
 	w.page("/vpn64", `id="vpn64-c-`+d.UID+`"`, `&#34;a&#34;:&#34;vpn64-n-gw&#34;,&#34;b&#34;:&#34;vpn64-c-`+d.UID+`&#34;,&#34;st&#34;:&#34;on&#34;`, "Kein Gerät mit direktem Weg")
-	w.page(dpath, "verbunden über den Cloud Router")
+	w.page(dpath, "verbunden über den CloudRouter")
 
-	// Gaeste nicht ueber den Cloud Router; zurueck auf direkt: das Cloud-Profil verschwindet
+	// Gaeste nicht ueber den CloudRouter; zurueck auf direkt: das Cloud-Profil verschwindet
 	w.post(dpath, url.Values{"name": {"Handy"}, "access": {"inet"}, "way": {"both"}, "enabled": {"1"}})
 	w.page(dpath, "alert-danger", "kein Ausgang ins Internet")
 	if loc = w.post(dpath, url.Values{"name": {"Handy"}, "access": {"home"}, "way": {"direct"}, "enabled": {"1"}}); loc != dpath {
@@ -129,7 +129,7 @@ func TestHybridPages(t *testing.T) {
 	}
 
 	// trennen: Formular zum Verbinden ist wieder da, die Uebersicht hat wieder drei Spalten
-	if loc = w.post("/vpn64/cloud/uplink/disconnect", url.Values{}); loc != cloudPath+"#vpn64-uplink" {
+	if loc = w.post("/vpn64/cloud/uplink/disconnect", url.Values{}); loc != cloudPath {
 		t.Fatalf("trennen: %s", loc)
 	}
 	wait()

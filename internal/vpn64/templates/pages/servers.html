@@ -43,7 +43,7 @@
 				<div class="form-check form-switch mb-2">
 					<input class="form-check-input" type="checkbox" role="switch" id="vpn64-nat-{{.UID}}" name="nat" value="1"{{if .NAT}} checked{{end}}>
 					<label class="form-check-label" for="vpn64-nat-{{.UID}}">{{$.T "vpn64.form.nat"}}</label>
-					<div class="form-text">{{$.T "vpn64.form.nat_hint"}}{{if and .Enabled (not .NAT)}} <a href="/vpn64/sites#vpn64-sites-router">{{$.T "vpn64.routes.link"}}</a>{{end}}</div>
+					<div class="form-text">{{$.T "vpn64.form.nat_hint"}}{{if and .Enabled (not .NAT)}} <a href="/vpn64/settings#vpn64-home-routes">{{$.T "vpn64.routes.link"}}</a>{{end}}</div>
 				</div>
 				<div class="d-flex flex-wrap gap-1 mb-2">
 					<span class="badge text-bg-success"><i class="bi bi-check-lg"></i> {{$.T "vpn64.form.badge_psk"}}</span>
@@ -83,7 +83,7 @@
 				<td>{{if .Connected}}{{$.T "vpn64.state.now"}}{{else if .Last.IsZero}}{{$.T "common.never"}}{{else}}{{$.Ago .Last}}{{end}}</td>
 				<td class="font-monospace text-nowrap"><span title="{{$.T "vpn64.servers.traffic_down"}}"><i class="bi bi-arrow-down"></i> {{$.Bytes .Tx}}</span> <span title="{{$.T "vpn64.servers.traffic_up"}}"><i class="bi bi-arrow-up"></i> {{$.Bytes .Rx}}</span></td>
 				<td class="text-end text-nowrap pe-3">
-					{{if .Site}}<a class="btn btn-sm btn-outline-secondary" href="/vpn64/sites#vpn64-direct"><i class="bi bi-buildings"></i> {{$.T "vpn64.tabs.sites"}}</a>
+					{{if .Site}}<span class="badge text-bg-light border">{{$.T "vpn64.direct.badge"}}</span>
 					{{else}}<a class="btn btn-sm btn-outline-secondary" href="/vpn64/devices/{{.UID}}"><i class="bi bi-qr-code"></i> {{$.T "vpn64.servers.qr"}}</a>{{end}}
 					{{if not $d.ReadOnly}}
 					<form method="post" action="/vpn64/devices/{{.UID}}/toggle" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">

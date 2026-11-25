@@ -11,7 +11,7 @@ import (
 )
 
 // TestCloudLive laeuft nur auf Wunsch gegen ein echtes ipv64-Konto (Testkonto!): VPN64_LIVE_KEY_FILE nennt eine Datei
-// mit dem API-Key. Der Test legt einen Cloud Router an, stellt einen Peer ein, meldet eine Route, prueft den Stand und
+// mit dem API-Key. Der Test legt einen CloudRouter an, stellt einen Peer ein, meldet eine Route, prueft den Stand und
 // loescht alles wieder. Er gibt nie Schluessel aus.
 //
 //	docker run --rm -v /tmp/n64vt:/src -v /root/vpn64/ipv64-test.key:/key:ro -e VPN64_LIVE_KEY_FILE=/key -w /src golang:1.27 \
@@ -60,11 +60,11 @@ func TestCloudLive(t *testing.T) {
 	if !before.Linked || before.Err != "" {
 		t.Fatalf("Konto nicht lesbar: %s", before.Err)
 	}
-	t.Logf("Konto: Klasse %s, Cloud Router %d/%d, Gateways %d/%d, Peers %d/%d, Traffic %.1f von %.0f GB, Bandbreite %d Mbit/s, Stand gezaehlt von der API: %v",
+	t.Logf("Konto: Klasse %s, CloudRouter %d/%d, Gateways %d/%d, Peers %d/%d, Traffic %.1f von %.0f GB, Bandbreite %d Mbit/s, Stand gezaehlt von der API: %v",
 		before.Account.Plan, before.Account.Routers.Used, before.Account.Routers.Limit, before.Account.Gateways.Used, before.Account.Gateways.Limit,
 		before.Account.Peers.Used, before.Account.Peers.Limit, before.Account.TrafficUsedGB, before.Account.TrafficLimitGB, before.BandwidthMbit, before.Account.Counted)
 
-	done := run("Cloud Router anlegen", func() (Job, error) { return m.CloudAddRouter(ctx, "test", "Node64 VPN64 Test") })
+	done := run("CloudRouter anlegen", func() (Job, error) { return m.CloudAddRouter(ctx, "test", "Node64 VPN64 Test") })
 	rid, gid, first := done.Vars["router"], done.Vars["gateway"], done.Vars["peer"]
 	defer func() { // immer aufraeumen, auch wenn unterwegs etwas scheitert
 		if _, g := m.Cloud(ctx, true).Gateway(gid); g != nil {
@@ -84,7 +84,7 @@ func TestCloudLive(t *testing.T) {
 	s := m.Cloud(ctx, false)
 	r, g := s.Gateway(gid)
 	if r == nil || g == nil || len(g.Peers) != 1 {
-		t.Fatalf("neuer Cloud Router: %+v", s.Routers)
+		t.Fatalf("neuer CloudRouter: %+v", s.Routers)
 	}
 	p0 := g.Peers[0]
 	t.Logf("Gateway: Zustand %s, Netze %s %s, Server %v, Port %d | erster Peer: %s %s, Keepalive %q, DNS %s, Standort %v | System-Routen: %d",
@@ -151,6 +151,6 @@ func TestCloudLive(t *testing.T) {
 	run("Gateway loeschen", func() (Job, error) { return m.CloudGatewayAction(ctx, "test", gid, "delete") })
 	after := m.Cloud(ctx, true)
 	if after.Router(rid) != nil || after.Account.Routers.Used != before.Account.Routers.Used || after.Account.Peers.Used != before.Account.Peers.Used {
-		t.Errorf("Konto nicht wie vorher: Cloud Router %d, Peers %d", after.Account.Routers.Used, after.Account.Peers.Used)
+		t.Errorf("Konto nicht wie vorher: CloudRouter %d, Peers %d", after.Account.Routers.Used, after.Account.Peers.Used)
 	}
 }

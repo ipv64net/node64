@@ -5,7 +5,7 @@
 {{template "vpn64-head" (dict "V" . "Tab" "servers")}}
 <div data-vpn64-live="/vpn64/devices/{{$dv.UID}}?live=1" data-vpn64-shape="{{$d.Shape}}">
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-	{{if $dv.Site}}<a class="btn btn-sm btn-outline-secondary" href="/vpn64/sites#vpn64-direct"><i class="bi bi-arrow-left"></i> {{.T "vpn64.tabs.sites"}}</a>
+	{{if $dv.Site}}<a class="btn btn-sm btn-outline-secondary" href="/vpn64/servers"><i class="bi bi-arrow-left"></i> {{.T "vpn64.tabs.servers"}}</a>
 	{{else}}<a class="btn btn-sm btn-outline-secondary" href="/vpn64/servers#srv-{{$s.UID}}"><i class="bi bi-arrow-left"></i> {{$s.Name}}</a>{{end}}
 	<h2 class="h5 mb-0"><i class="bi {{$dv.Icon}} text-body-secondary"></i> {{$dv.Name}}</h2>
 	<span class="small text-body-secondary d-inline-flex align-items-center gap-2" id="vpn64-dev-state" data-live><span class="vpn-dot {{$dv.Dot}}"></span> {{template "vpn64-devstate" (dict "V" . "D" $dv)}}</span>

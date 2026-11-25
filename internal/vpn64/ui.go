@@ -170,6 +170,7 @@ type pageData struct {
 	CloudBusy    bool              // am Cloud Router laeuft ein Auftrag
 	Uplink       *uplinkView       // Cloud-Verbindung dieser Node (nil = keine): dann gibt es den Weg ueber den Cloud Router
 	Ways         []string
+	HomeRoutes   homeRoutesView // Routen im Router zu Hause (nur Reiter Einstellungen)
 }
 
 // Crumb liefert die letzte Stufe der Brotkrumen.
@@ -451,6 +452,9 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 	}
 	if direct, err := m.DirectSites(ctx); err == nil {
 		directTopo(&d.Topo, direct)
+	}
+	if tab == "settings" {
+		d.HomeRoutes = m.homeRoutesView(ctx)
 	}
 	if cs := m.CloudPeek(ctx); cs != nil {
 		for _, cr := range cs.Routers {

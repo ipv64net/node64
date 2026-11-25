@@ -380,9 +380,9 @@ Das Modul *VPN64* (in den Einstellungen einschalten, standardmäßig aus) macht 
 - **Mehrere VPN-Server** mit eigenem Netz und Port, z. B. *Familie* und *Gäste*. Vorschlag `10.8.0.0/24`, frei änderbar; Überschneidungen mit dem Heimnetz erkennt Node64.
 - **Wer darf was:** je Gerät Heimnetz, alles über Zuhause, nur Internet (Gäste) oder nur das VPN-Netz – durchgesetzt auf der Node, optional mit Ablaufdatum.
 - **Übersicht mit verbundenen Karten:** Geräte, VPN-Server und Ziele mit Zustand in Echtzeit.
-- **Cloud Router 64 verwalten:** VPN Gateways, Peers (mit QR-Code), Routen, Portmapping, öffentliche IPs und OSPF des Cloud Routers von ipv64.net direkt in Node64 – nur mit dem ipv64-API-Key, auch ohne lokalen VPN-Server. Änderungen laufen als Aufträge mit Fortschritt.
-- **Hybrid:** Node64 verbindet sich von innen mit dem Cloud Router und meldet Heimnetz und VPN-Netze – ohne Portweiterleitung, auch hinter DS-Lite oder CGNAT. Geräte bekommen wahlweise zwei Wege nach Hause (direkt und über den Cloud Router), mit je einem QR-Code.
-- **Standorte verbinden:** Mehrere Node64 am selben Cloud Router erreichen gegenseitig ihre Netze – jede meldet ihre Netze und nimmt die der anderen an, ohne Portweiterleitung und ohne Routen von Hand. Oder direkt, ohne Cloud Router: Einladung an der erreichbaren Node64 erstellen, an der anderen einfügen.
+- **CloudRouter64 verwalten:** VPN Gateways, Peers (mit QR-Code), Routen und öffentliche IPs des CloudRouters von ipv64.net direkt in Node64 – Änderungen laufen als Aufträge mit Fortschritt, die Grenzen der Account-Klasse werden angezeigt.
+- **Hybrid:** Node64 verbindet sich von innen mit dem CloudRouter und meldet Heimnetz und VPN-Netze – ohne Portweiterleitung, auch hinter DS-Lite oder CGNAT. Geräte bekommen wahlweise zwei Wege nach Hause (direkt und über den CloudRouter), mit je einem QR-Code.
+- **Routen in beide Richtungen:** Zu Netzen hinter einem Peer des CloudRouters schickt Node64 Verkehr selbst in die Cloud-Verbindung (lokale Routen); welche Routen der Router zu Hause dafür braucht, zeigt und prüft Node64.
 - **Voraussetzung:** Linux mit WireGuard im Kernel und das Recht `NET_ADMIN` (`cap_add: [NET_ADMIN]`); im Bridge-Netz je VPN-Server ein UDP-Port (`-p 51820:51820/udp`).
 
 Einzelheiten: [docs/VPN64.md](docs/VPN64.md).
