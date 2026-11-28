@@ -14,9 +14,12 @@ import (
 	"log/slog"
 	"math/big"
 	"net"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -208,4 +211,70 @@ func hexColon(b []byte) string {
 		out = append(out, h[x>>4], h[x&15])
 	}
 	return string(out)
+}
+
+// #287: Wildcard-Zertifikat aus der Verwaltung (*.srv.lan): Geraete und Profil nutzen den eingestellten Namen
+// (node64.srv.lan), nicht "*.srv.lan"; ein neu hochgeladenes Zertifikat mit denselben Namen liefert DoT sofort aus.
+func TestCentralWildcardReplace(t *testing.T) {
+	m, _ := testModule(t)
+	ctx := context.Background()
+	mgr := centralMgr(t, m)
+	m.SetCerts(mgr)
+	mk := func(serial int64, days int) (string, string) {
+		key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		tpl := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "*.srv.lan"}, DNSNames: []string{"*.srv.lan"},
+			NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Duration(days) * 24 * time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+		der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		kd, _ := x509.MarshalECPrivateKey(key)
+		return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})), string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: kd}))
+	}
+	cp, kp := mk(101, 100)
+	a, err := mgr.Upload(ctx, cp, kp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := m.loadConfig(ctx)
+	c.DoT, c.DoTPort, c.Names, c.CertMode, c.CertID = true, freePort(t), []string{"node64.srv.lan"}, certCentral, a.ID
+	if err := m.saveConfig(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Start(ctx); err != nil || m.running() == nil {
+		t.Fatalf("start: %v %s", err, m.startError())
+	}
+	if dotLeaf(t, c.DoTPort).SerialNumber.Int64() != 101 {
+		t.Fatal("not serving the uploaded certificate")
+	}
+	c = m.loadConfig(ctx)
+	v := m.encView(httptest.NewRequest("GET", "/dns64/encrypted", nil), c)
+	if v.Host != "node64.srv.lan" || v.DoHURL != "https://node64.srv.lan/dns-query" || slices.Contains(v.Hosts, "*.srv.lan") || !slices.Contains(v.Hosts, "node64.srv.lan") || v.Over825 {
+		t.Fatalf("host %q doh %q hosts %v over825 %v", v.Host, v.DoHURL, v.Hosts, v.Over825)
+	}
+	// Auswahl per ?host= mit einem abgedeckten Namen bleibt, "*.srv.lan" wird ersetzt
+	if v := m.encView(httptest.NewRequest("GET", "/dns64/encrypted?host=other.srv.lan", nil), c); v.Host != "other.srv.lan" {
+		t.Fatalf("covered ?host: %q", v.Host)
+	}
+	if v := m.encView(httptest.NewRequest("GET", "/dns64/encrypted?host=*.srv.lan", nil), c); v.Host != "node64.srv.lan" {
+		t.Fatalf("wildcard ?host: %q", v.Host)
+	}
+	rec := httptest.NewRecorder()
+	m.pageProfile(rec, httptest.NewRequest("GET", "/dns64/dns64.mobileconfig?proto=dot&host=*.srv.lan", nil))
+	if body := rec.Body.String(); !strings.Contains(body, "<key>ServerName</key><string>node64.srv.lan</string>") || strings.Contains(body, "*.srv.lan") {
+		t.Fatalf("profile: %s", body)
+	}
+	// Ersatz hochgeladen (neue Kennung, gleiche Namen, spaeterer Ablauf): DoT liefert ihn ohne erneutes Speichern
+	cp, kp = mk(102, 200)
+	b, err := mgr.Upload(ctx, cp, kp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 200; i++ {
+		if dotLeaf(t, c.DoTPort).SerialNumber.Int64() == 102 && m.loadConfig(ctx).CertID == b.ID && m.certInUse.Load() == b.ID {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("replacement not picked up: serial %v, cert id %d (want %d)", dotLeaf(t, c.DoTPort).SerialNumber, m.loadConfig(ctx).CertID, b.ID)
 }

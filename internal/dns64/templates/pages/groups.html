@@ -127,7 +127,7 @@
 					<div class="col-sm-2 d-grid"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-plus"></i> {{$.T "dns64.groups.member_add"}}</button></div>
 				</form>
 			</div>
-			<details class="card-footer bg-body"{{if or $g.Domains $g.Cats (eq $g.ListsMode "custom") $g.SafeSearch $g.Bypass $g.Schedules}} open{{end}}>
+			<details class="card-footer bg-body" data-remember="dns64-rules-{{$g.ID}}">
 				<summary class="small fw-semibold">{{$.T "dns64.groups.rules"}}{{$.Doc "dns64#gruppen-regeln"}}
 					{{if eq $g.ListsMode "custom"}}<span class="badge text-bg-light fw-normal">{{$.T "dns64.groups.lists_custom_n" "n" (len $g.Lists)}}</span>{{end}}
 					{{range $g.CatKeys}}<span class="badge text-bg-warning fw-normal">{{$.T (print "dns64.groups.cat." .)}}</span> {{end}}

@@ -4,6 +4,12 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- PROXY64: URLs with a semicolon in the query (e.g. Znuny/OTRS) reach the target in full again (forum 5298); likewise via CDN64 (mode 3 and TLS at the CDN server, with the next update of the CDN64 servers).
+- IPAM64: sorting the address list by name etc. sorts the whole list, by IP numerically correct (#295).
+- Healthchecks: the hourly aggregation no longer reads the whole retention every hour – no more minutes of disk load (#294).
+- DNS64: encryption with a wildcard certificate uses the configured name for devices and profile; a newly uploaded certificate applies right away; profile with the node’s addresses; note on Apple’s 825-day limit (#287). Group rules stay collapsed or as last left (#291).
+- Web UI: `/favicon.ico` is reachable without sign-in, e.g. for the icon in Bitwarden (#297).
+
 ## 1.7.13 – 2026-11-25
 
 - PROXY64: the PROXY64 page and Settings › Ports load instantly again instead of waiting up to 3 s every minute (#276).

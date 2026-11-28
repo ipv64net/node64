@@ -1,5 +1,10 @@
 # Changes – PROXY64
 
+## 1.58.2 – 2026-11-28
+
+### Fixed
+- URLs with a semicolon in the query (e.g. Znuny/OTRS: `index.pl?Action=AgentTicketZoom;TicketID=1`) reach the target in full again; that part used to be dropped and you ended up on the start page (forum 5298). Also applies to sign-in via an upstream service (forward auth).
+
 ## 1.58.1 – 2026-11-25
 
 ### Fixed

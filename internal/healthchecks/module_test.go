@@ -382,3 +382,62 @@ func TestAggregationBoundaryDay(t *testing.T) {
 		t.Fatalf("raw=%d hours=%d sum=%d daily=%d", raw, hours, sum, dayCount())
 	}
 }
+
+// #294: Die stuendliche Verdichtung rechnet nur die letzten Tage neu (aeltere stehen schon in hc_daily), verdichtet aber
+// Tage, deren Rohpunkte gleich geloescht werden; der volle Lauf beim Start rechnet alle Tage.
+func TestAggregateRecent(t *testing.T) {
+	dir := t.TempDir()
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	core, err := store.Open(context.Background(), filepath.Join(dir, "node64.db"), filepath.Join(dir, "backups"), log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { core.Close() })
+	cm, _ := store.CoreMigrations()
+	if err := core.Migrate(context.Background(), "core", cm); err != nil {
+		t.Fatal(err)
+	}
+	if err := core.Migrate(context.Background(), Name, New(core, log, nil, nil, "test").Migrations()); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	st := NewStore(core)
+	c := &Check{Token: NewToken(), Type: checks.TypeHTTP, Name: "a", Target: "http://x/", Params: json.RawMessage("{}"), Interval: time.Minute, RetryInterval: 20 * time.Second,
+		ConnectTimeout: time.Second, TotalTimeout: 2 * time.Second, Stabilize: 1, IPMode: checks.IPAuto}
+	if err := st.Insert(ctx, c); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	at := func(days int) time.Time { return now.Truncate(24*time.Hour).AddDate(0, 0, -days).Add(10 * time.Hour) }
+	for _, d := range []int{40, 5, 1} { // 40: gleich geloescht, 5: schon "alt", 1: gestern
+		if err := st.SaveMeasurement(ctx, scheduler.Measurement{Token: c.Token, Time: at(d), Status: checks.Up, Latency: 5 * time.Millisecond}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	days := func() string {
+		rows, err := st.r.Query(`SELECT day FROM hc_daily ORDER BY day`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var d string
+			rows.Scan(&d)
+			out = append(out, d)
+		}
+		return strings.Join(out, ",")
+	}
+	if err := st.AggregateRecent(ctx, now, 2); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := days(), at(40).Format("2006-01-02")+","+at(1).Format("2006-01-02"); got != want {
+		t.Fatalf("recent: days %q, want %q (5 days ago must not be recomputed)", got, want)
+	}
+	if err := st.Aggregate(ctx, now); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := days(), at(40).Format("2006-01-02")+","+at(5).Format("2006-01-02")+","+at(1).Format("2006-01-02"); got != want {
+		t.Fatalf("full: days %q, want %q", got, want)
+	}
+}

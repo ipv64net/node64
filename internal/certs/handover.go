@@ -130,6 +130,7 @@ func (m *Manager) ImportIssued(ctx context.Context, req ImportRequest) (*Cert, e
 	}
 	m.refreshHold(ctx)
 	m.changed(ctx, ItemCertificates, id)
+	m.issued(id)
 	return m.Get(ctx, id)
 }
 

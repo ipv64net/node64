@@ -4697,7 +4697,8 @@
       "valid_until": "valid until {date}",
       "cert_central": "From the certificate management",
       "cert_id": "Certificate",
-      "cert_central_hint": "Certificates (Let's Encrypt, own CA) are managed in the certificate management; it renews them and DNS64 picks them up without a restart.",
+      "cert_central_hint": "Certificates (Let's Encrypt, own CA) are managed in the certificate management; it renews them and DNS64 picks them up without a restart – also a newly uploaded certificate with the same names.",
+      "apple_825": "This certificate is valid for more than 825 days. iPhone, iPad and Mac reject it for encrypted DNS (DoH/DoT), even from your own CA – browsers do not show this. For Apple devices use a certificate valid for at most 825 days.",
       "cert_manage": "Manage certificates",
       "central_have": "Certificate from the certificate management: {name} ({issuer}), valid until {date}.",
       "cert_acme": "Let's Encrypt (ipv64 domain)"

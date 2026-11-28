@@ -28,6 +28,9 @@ func TestDirect(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		switch r.URL.Path {
+		case "/q": // Forum 5298: Abfrage mit ";" unveraendert
+			_, _ = io.WriteString(w, "q="+r.URL.RawQuery)
+			return
 		case "/static.css":
 			w.Header().Set("Cache-Control", "public, max-age=60")
 		case "/cookie":
@@ -97,6 +100,9 @@ func TestDirect(t *testing.T) {
 	}
 	if code, body, _ := get(https, "https://d.test/x", "X-Forwarded-For", "6.6.6.6"); code != 200 || !strings.HasPrefix(body, "target d.test xff=127.0.0.1 real=127.0.0.1 proto=https") {
 		t.Fatalf("https -> http target: %d %q", code, body)
+	}
+	if code, body, _ := get(https, "https://d.test/q?Action=AgentTicketZoom;TicketID=1&x=2"); code != 200 || body != "q=Action=AgentTicketZoom;TicketID=1&x=2" {
+		t.Fatalf("query with semicolon: %d %q", code, body)
 	}
 	if code, _, h := get(plain, "http://d.test/a?b=1"); code != 301 || h.Get("Location") != "https://d.test/a?b=1" {
 		t.Fatalf("frontend 2 port 80: %d", code)

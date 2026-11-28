@@ -1,5 +1,10 @@
 # IPAM64 – Änderungen
 
+## 0.6.5 – 2026-11-28
+
+- Adressliste eines Präfixes: Sortieren nach einer Spalte (z. B. Name) sortiert die ganze Liste; die Zeilen mit freien Bereichen trennten sie bisher in Abschnitte und werden beim Sortieren jetzt ausgeblendet (#295).
+- Sortieren nach IP-Adresse ordnet numerisch richtig (192.168.1.20 vor 192.168.10.1).
+
 ## 0.6.4 – 2026-11-22
 
 - Übernahme aus DNS64: Der Name einer DHCP-Reservierung von Hand (z. B. „Tablet Lea“) bleibt erhalten, wenn die Adresse keinen Rechnernamen hat.

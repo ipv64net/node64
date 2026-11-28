@@ -190,6 +190,7 @@ func (s *Server) directInit() *httputil.ReverseProxy {
 			}
 			// Pool je Name und Stand des Ziels (die Adresse waehlt der Dial)
 			pr.Out.URL.Scheme, pr.Out.URL.Host, pr.Out.Host = scheme, gen+"."+hostOnly(pr.In.Host), pr.In.Host
+			pr.Out.URL.RawQuery = pr.In.URL.RawQuery // Go entfernt vor Rewrite Parameter mit ";" (Znuny/OTRS), unveraendert weiter
 			pr.SetXForwarded()
 			if ap, err := netip.ParseAddrPort(pr.In.RemoteAddr); err == nil {
 				pr.Out.Header.Set("X-Real-IP", ap.Addr().Unmap().String())

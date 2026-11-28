@@ -1,5 +1,10 @@
 # IPAM64 – Changes
 
+## 0.6.5 – 2026-11-28
+
+- Address list of a prefix: sorting by a column (e.g. name) sorts the whole list; the rows with free ranges used to split it into sections and are now hidden while sorted (#295).
+- Sorting by IP address orders numerically (192.168.1.20 before 192.168.10.1).
+
 ## 0.6.4 – 2026-11-22
 
 - Takeover from DNS64: the name of a manual DHCP reservation (e.g. “Tablet Lea”) is kept when the address has no host name.

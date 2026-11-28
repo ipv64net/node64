@@ -1,5 +1,10 @@
 # Änderungen – PROXY64
 
+## 1.58.2 – 2026-11-28
+
+### Behoben
+- Adressen mit Semikolon in der Abfrage (z. B. Znuny/OTRS: `index.pl?Action=AgentTicketZoom;TicketID=1`) kommen wieder vollständig beim Ziel an; bisher ging dieser Teil verloren und man landete auf der Startseite (Forum 5298). Gilt auch für die Anmeldung über einen vorgeschalteten Dienst (Forward-Auth).
+
 ## 1.58.1 – 2026-11-25
 
 ### Behoben

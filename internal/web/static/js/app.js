@@ -400,6 +400,13 @@
 		setTimeout(poll, 5000);
 	}
 
+	// <details data-remember="schluessel">: auf/zu je Browser merken (z. B. Regeln der DNS64-Gruppen, #291)
+	document.querySelectorAll("details[data-remember]").forEach(function (d) {
+		var key = "details:" + d.getAttribute("data-remember");
+		try { var v = localStorage.getItem(key); if (v !== null) { d.open = v === "1"; } } catch (e) {}
+		d.addEventListener("toggle", function () { try { localStorage.setItem(key, d.open ? "1" : "0"); } catch (e) {} });
+	});
+
 	// Rolle „Nur lesen“ (data-readonly am body): Formulare, die etwas aendern, ausgrauen - ausser dem eigenen Konto
 	// (wie selfService in roles.go). Sicher ist es auch ohne: der Server antwortet mit 403.
 	if (document.body.getAttribute("data-readonly") === "1") {

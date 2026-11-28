@@ -70,6 +70,7 @@ func (s *Server) termInit() {
 		ModifyResponse: originErrorPage, // 5xx der Node: Fehlerseite fuer Browser (errorpage.go)
 		Rewrite: func(pr *httputil.ProxyRequest) { // X-Forwarded-* und Forwarded entfernt Rewrite schon
 			pr.Out.URL.Scheme, pr.Out.URL.Host, pr.Out.Host = "http", pr.In.Host, pr.In.Host
+			pr.Out.URL.RawQuery = pr.In.URL.RawQuery // Go entfernt vor Rewrite Parameter mit ";" (Znuny/OTRS), unveraendert weiter
 			pr.Out.Header.Del("X-Real-Ip")
 			pr.Out.Header.Set("X-Forwarded-Proto", "https")
 		}}

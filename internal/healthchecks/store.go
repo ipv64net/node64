@@ -836,7 +836,17 @@ func (s *Store) rawRetention() time.Duration {
 // als die Aufbewahrung (Standard 30 Tage) zu Stundenwerten (dann loeschen),
 // Stundenwerte aelter als ihre Aufbewahrung (Standard ein Jahr) loeschen.
 // Idempotent, laeuft stuendlich.
-func (s *Store) Aggregate(ctx context.Context, now time.Time) error {
+// Aggregate verdichtet und raeumt auf; die Tageswerte rechnet es fuer alle Tage mit Rohpunkten neu (beim Start).
+func (s *Store) Aggregate(ctx context.Context, now time.Time) error { return s.aggregate(ctx, now, 0) }
+
+// AggregateRecent wie Aggregate, rechnet die Tageswerte aber nur fuer die letzten days abgeschlossenen Tage neu und fuer
+// Tage, deren Rohpunkte gleich geloescht werden (stuendlich): die aelteren stehen schon in hc_daily. Vorher las jeder
+// Lauf die ganze Aufbewahrung (bei 30 Tagen Millionen Zeilen, Minuten Plattenlast, #294).
+func (s *Store) AggregateRecent(ctx context.Context, now time.Time, days int) error {
+	return s.aggregate(ctx, now, days)
+}
+
+func (s *Store) aggregate(ctx context.Context, now time.Time, recentDays int) error {
 	// Rohpunkte nur tageweise (UTC) loeschen: Tages- und Stundenwerte entstehen so immer aus vollstaendigen
 	// Tagen/Stunden und werden nicht von einem schrumpfenden Rest ueberschrieben
 	rawCut := ft(now.Add(-s.rawRetention()).UTC().Truncate(24 * time.Hour))
@@ -846,11 +856,16 @@ func (s *Store) Aggregate(ctx context.Context, now time.Time) error {
 	if hourlyRet == 0 {
 		hourlyRet = HourlyRetention
 	}
-	// Tageswerte fuer alle abgeschlossenen Tage, die noch Rohpunkte haben
-	dayCut := now.UTC().Truncate(24 * time.Hour).Format(TimeFormat)
+	// Tageswerte fuer abgeschlossene Tage, die noch Rohpunkte haben (alle bzw. die letzten recentDays und die, deren
+	// Rohpunkte gleich geloescht werden; beides nutzt den Index auf time)
+	day := now.UTC().Truncate(24 * time.Hour)
+	dayCut, dayFrom := day.Format(TimeFormat), ""
+	if recentDays > 0 {
+		dayFrom = day.AddDate(0, 0, -recentDays).Format(TimeFormat)
+	}
 	if _, err := s.w.ExecContext(ctx, `INSERT OR REPLACE INTO hc_daily (token, day, count, up_count, min_ms, avg_ms, max_ms)
 		SELECT token, substr(time, 1, 10), count(*), sum(status), min(latency_ms), avg(latency_ms), max(latency_ms)
-		FROM hc_measurements WHERE time < ? AND flags = 0 GROUP BY token, substr(time, 1, 10)`, dayCut); err != nil {
+		FROM hc_measurements WHERE time < ? AND (time >= ? OR time < ?) AND flags = 0 GROUP BY token, substr(time, 1, 10)`, dayCut, dayFrom, rawCut); err != nil {
 		return err
 	}
 	// Stundenwerte fuer Rohpunkte, die gleich geloescht werden

@@ -163,6 +163,7 @@ func (m *Manager) ImportAll(ctx context.Context, b *Backup) (*ImportResult, erro
 		return res, err
 	}
 	m.refreshHold(ctx) // Erneuerung auch auf Nodes, die vor dem Import keine Zertifikate hatten
+	m.issued(0)        // Abnehmer (DNS64): Zertifikate eingespielt, Kennung offen
 	for _, n := range news {
 		m.changed(ctx, n.item, n.id)
 	}

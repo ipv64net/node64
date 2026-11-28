@@ -3,6 +3,7 @@ package dns64
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"os"
 	"path/filepath"
@@ -164,13 +165,55 @@ func (m *Module) centralSelf(ctx context.Context, c config) (*tls.Certificate, i
 	return crt, got.ID, nil
 }
 
-// certChanged: die Verwaltung hat ein Zertifikat neu ausgestellt bzw. erneuert. Ist es das von DNS64, gilt es
-// sofort (m.cur); aendern sich dabei die Namen, startet DNS64 neu (Anmeldung beim Eingang).
+// tlsCert: das Zertifikat fuer DoH/DoT/DoQ, bei jeder Verbindung aus der Verwaltung (wie PROXY64), sonst m.cur.
+func (m *Module) tlsCert() *tls.Certificate {
+	if id := m.certInUse.Load(); id > 0 && m.certs != nil {
+		if c := m.certs.ByID(id); c != nil {
+			return c
+		}
+	}
+	return m.cur.Load()
+}
+
+// curLeaf: das Zertifikat, das DNS64 gerade ausliefert (nil, wenn DNS64 nicht verschluesselt laeuft).
+func (m *Module) curLeaf() *x509.Certificate {
+	c := m.tlsCert()
+	if c == nil || len(c.Certificate) == 0 {
+		return nil
+	}
+	if c.Leaf != nil {
+		return c.Leaf
+	}
+	leaf, err := x509.ParseCertificate(c.Certificate[0])
+	if err != nil {
+		return nil
+	}
+	return leaf
+}
+
+// certChanged: die Verwaltung hat ein Zertifikat ausgestellt, erneuert, hochgeladen oder geloescht (id 0: mehrere, z. B.
+// Sicherung eingespielt). Ist es das von DNS64, gilt es sofort (m.cur). Bei "central" wechselt DNS64 ausserdem auf ein
+// neueres gueltiges Zertifikat mit denselben Namen (z. B. von der eigenen CA neu hochgeladen) und merkt es sich, wie
+// PROXY64 ("passendes"); vorher lieferte DoT bis zum erneuten Speichern das alte (#287). Aendern sich die Namen,
+// startet DNS64 neu (Anmeldung beim Eingang).
 func (m *Module) certChanged(id int64) {
-	if m.certs == nil || id != m.certInUse.Load() {
+	inUse := m.certInUse.Load()
+	if m.certs == nil || inUse == 0 {
 		return
 	}
-	crt := m.certs.ByID(id)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if m.core.SettingOr(ctx, setCertMode, "") == certCentral {
+		if next := m.certSuccessor(ctx, inUse); next != 0 && next != inUse && m.core.SetSetting(ctx, setCertID, strconv.FormatInt(next, 10)) == nil {
+			m.log.Info("dns64 switches to a newer certificate with the same names", "old", inUse, "new", next)
+			m.certInUse.Store(next)
+			inUse, id = next, next
+		}
+	}
+	if id != inUse && id != 0 {
+		return
+	}
+	crt := m.certs.ByID(inUse)
 	if crt == nil {
 		return
 	}
@@ -190,6 +233,39 @@ func (m *Module) certChanged(id int64) {
 	if restart {
 		_ = m.restart(context.Background())
 	}
+}
+
+// certSuccessor: das gueltige Zertifikat der Verwaltung mit denselben Namen wie das von DNS64 und dem spaetesten Ablauf
+// (0: keins). Fehlt das bisherige (geloescht), zaehlen die Namen, die DNS64 gerade ausliefert.
+func (m *Module) certSuccessor(ctx context.Context, cur int64) int64 {
+	var names []string
+	var notAfter time.Time
+	if crt := m.certs.ByID(cur); crt != nil && crt.Leaf != nil {
+		names, notAfter = certNames(crt.Leaf), crt.Leaf.NotAfter
+	} else if leaf := m.curLeaf(); leaf != nil {
+		names = certNames(leaf)
+	}
+	if len(names) == 0 {
+		return 0
+	}
+	want := sorted(names)
+	list, err := m.certs.List(ctx)
+	if err != nil {
+		return 0
+	}
+	owned, _ := m.certs.Owned(ctx, certOwner)
+	best := int64(0)
+	for _, c := range list {
+		if c.Status != certs.StatusValid || (owned != nil && c.ID == owned.ID) || !c.NotAfter.After(notAfter) {
+			continue
+		}
+		crt := m.certs.ByID(c.ID)
+		if crt == nil || crt.Leaf == nil || !slices.Equal(sorted(certNames(crt.Leaf)), want) {
+			continue
+		}
+		best, notAfter = c.ID, c.NotAfter
+	}
+	return best
 }
 
 func sorted(s []string) []string {
@@ -222,7 +298,14 @@ func (m *Module) centralList(ctx context.Context) []centralOpt {
 		if c.Status != certs.StatusValid || (owned != nil && c.ID == owned.ID) {
 			continue
 		}
-		out = append(out, centralOpt{ID: c.ID, Name: firstOr(c.Names, ""), Title: strings.Join(c.Names, ", "), Issuer: c.Issuer, NotAfter: c.NotAfter})
+		name := "" // erster Name ohne Wildcard ("*.srv.lan" ist kein Name fuer Geraete, #287)
+		for _, n := range c.Names {
+			if !strings.HasPrefix(n, "*.") {
+				name = n
+				break
+			}
+		}
+		out = append(out, centralOpt{ID: c.ID, Name: name, Title: strings.Join(c.Names, ", "), Issuer: c.Issuer, NotAfter: c.NotAfter})
 	}
 	return out
 }

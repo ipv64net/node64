@@ -621,7 +621,7 @@ func (m *Manager) storeIssued(ctx context.Context, id int64, names []string, cha
 	return nil
 }
 
-// issued meldet ein neues Zertifikat an die Abnehmer (OnChange).
+// issued meldet ein neues, geaendertes oder geloeschtes Zertifikat an die Abnehmer (OnChange).
 func (m *Manager) issued(id int64) {
 	m.mu.Lock()
 	fs := append([]func(int64){}, m.onChg...)
@@ -631,8 +631,9 @@ func (m *Manager) issued(id int64) {
 	}
 }
 
-// OnChange meldet jede neue Ausstellung bzw. Erneuerung (Kennung) an f, ausserhalb aller Sperren. Abnehmer, die
-// das Zertifikat zwischenspeichern (DNS64: m.cur), tauschen es damit ohne Neustart.
+// OnChange meldet jede neue Ausstellung bzw. Erneuerung, jedes hochgeladene, uebernommene und geloeschte Zertifikat
+// (Kennung; 0 = mehrere, Sicherung eingespielt) an f, ausserhalb aller Sperren. Abnehmer, die das Zertifikat
+// zwischenspeichern (DNS64: m.cur), tauschen es damit ohne Neustart.
 func (m *Manager) OnChange(f func(id int64)) {
 	m.mu.Lock()
 	m.onChg = append(m.onChg, f)

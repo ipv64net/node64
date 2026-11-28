@@ -242,7 +242,7 @@ func (m *Module) SetPushForward(fn func(token string, down bool, msg, from strin
 }
 
 func (m *Module) Info() module.Info {
-	return module.Info{Name: Name, TitleKey: "nav.healthchecks", Icon: "bi-heart-pulse", Image: "health64.svg", Path: "/healthchecks", Available: true, Order: 10, Version: "3.3.3", Changelog: changelog, ChangelogEN: changelogEN}
+	return module.Info{Name: Name, TitleKey: "nav.healthchecks", Icon: "bi-heart-pulse", Image: "health64.svg", Path: "/healthchecks", Available: true, Order: 10, Version: "3.3.4", Changelog: changelog, ChangelogEN: changelogEN}
 }
 
 func (m *Module) Migrations() []store.Migration {
@@ -319,14 +319,14 @@ func (m *Module) housekeeping(ctx context.Context) {
 	defer hourly.Stop()
 	minutely := time.NewTicker(time.Minute)
 	defer minutely.Stop()
-	m.aggregate(ctx)
+	m.aggregate(ctx, true)
 	removed := false
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-hourly.C:
-			m.aggregate(ctx)
+			m.aggregate(ctx, false)
 			m.st.reloadMaintenance(ctx)
 		case <-minutely.C:
 			m.remind(ctx)
@@ -338,10 +338,15 @@ func (m *Module) housekeeping(ctx context.Context) {
 	}
 }
 
-func (m *Module) aggregate(ctx context.Context) {
+// aggregate: beim Start alle Tage neu (Rueckfallebene), stuendlich nur die letzten zwei (#294).
+func (m *Module) aggregate(ctx context.Context, full bool) {
 	start := time.Now()
 	m.st.SetRetention(m.retention())
-	if err := m.st.Aggregate(ctx, time.Now()); err != nil {
+	agg := func(ctx context.Context, now time.Time) error { return m.st.AggregateRecent(ctx, now, 2) }
+	if full {
+		agg = m.st.Aggregate
+	}
+	if err := agg(ctx, time.Now()); err != nil {
 		m.log.Error("aggregation failed", "err", err)
 		return
 	}

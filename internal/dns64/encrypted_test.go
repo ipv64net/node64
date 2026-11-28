@@ -186,7 +186,7 @@ func mustGet(t *testing.T, url string) *http.Request {
 
 func TestMobileconfig(t *testing.T) {
 	for _, proto := range []string{"doh", "dot"} {
-		out := mobileconfig(proto, "dns.home.lan", "https://dns.home.lan/dns-query", []byte{1, 2, 3})
+		out := mobileconfig(proto, "dns.home.lan", "https://dns.home.lan/dns-query", []byte{1, 2, 3}, []string{"192.168.69.63"})
 		d := xml.NewDecoder(strings.NewReader(out))
 		d.Strict = true
 		d.Entity = xml.HTMLEntity
@@ -202,6 +202,14 @@ func TestMobileconfig(t *testing.T) {
 			!strings.Contains(out, "<key>PayloadScope</key><string>System</string>") {
 			t.Fatalf("%s: payloads missing", proto)
 		}
+	}
+	// #287: Adressen der Node als ServerAddresses (Name allein muesste das Geraet erst ueber diesen DNS-Server aufloesen)
+	if out := mobileconfig("dot", "node64.srv.lan", "", nil, []string{"192.168.69.63", "fd00::5"}); !strings.Contains(out,
+		"<key>ServerName</key><string>node64.srv.lan</string><key>ServerAddresses</key><array><string>192.168.69.63</string><string>fd00::5</string></array>") {
+		t.Fatalf("server addresses missing: %s", out)
+	}
+	if out := mobileconfig("dot", "192.168.69.63", "", nil, []string{"192.168.69.63"}); strings.Count(out, "<string>192.168.69.63</string>") != 2 {
+		t.Fatalf("ip host listed twice in ServerAddresses: %s", out) // ServerName und einmal ServerAddresses
 	}
 	if dohURL("192.168.10.30", 443) != "https://192.168.10.30/dns-query" || dohURL("fd00::1", 8443) != "https://[fd00::1]:8443/dns-query" {
 		t.Fatal("doh url")

@@ -1,5 +1,16 @@
 # Änderungen – DNS64
 
+## 1.45.2 – 2026-11-28
+
+### Behoben
+- Verschlüsselung mit einem Wildcard-Zertifikat aus der Zertifikatsverwaltung (z. B. `*.srv.lan`): „Für Geräte“, DoH-Adresse und das iOS-/macOS-Profil nutzen den eingestellten Namen (z. B. `node64.srv.lan`) statt `*.srv.lan`, mit dem Geräte nach der Installation kein DNS mehr hatten (#287).
+- Ein in der Zertifikatsverwaltung neu hochgeladenes Zertifikat mit denselben Namen (z. B. von der eigenen CA verlängert) liefern DoT, DoQ und DoH sofort aus, ohne die Seite Verschlüsselung erneut zu speichern; ebenso nach dem Löschen oder Einspielen einer Sicherung (#287).
+- Gruppen: Die Regeln einer Gruppe sind nach dem Laden zugeklappt; auf- und zugeklappt merkt sich der Browser je Gruppe (#291).
+
+### Neu
+- Das iOS-/macOS-Profil enthält die Adressen der Node (`ServerAddresses`: eingestellte IPs und die Adresse, über die das Gerät die Seite abruft; nicht im Docker-Bridge-Netz). Das Gerät muss den Namen des DNS-Servers so nicht erst über ihn selbst auflösen (#287).
+- Hinweis unter „Für Geräte“, wenn das Zertifikat länger als 825 Tage läuft: Apple-Geräte lehnen es für DoH/DoT ab (#287).
+
 ## 1.45.1 – 2026-11-22
 
 ### Behoben

@@ -750,6 +750,7 @@ func (m *Manager) Upload(ctx context.Context, certPEM, keyPEM string) (*Cert, er
 	}
 	m.refreshHold(ctx)
 	m.changed(ctx, ItemCertificates, id)
+	m.issued(id) // Abnehmer (DNS64): ggf. neueres Zertifikat mit denselben Namen (#287)
 	return m.Get(ctx, id)
 }
 
@@ -841,6 +842,7 @@ func (m *Manager) Delete(ctx context.Context, id int64, force bool) error {
 	m.unload(id)
 	m.refreshHold(ctx)
 	m.changedUID(ctx, ItemCertificates, uid, true)
+	m.issued(id) // Abnehmer (DNS64) suchen einen Nachfolger
 	return nil
 }
 

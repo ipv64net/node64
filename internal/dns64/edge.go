@@ -27,7 +27,7 @@ func (m *Module) dohViaEdge(c config) bool {
 // von CDN64), faellt nur dieser Name weg; ist der Aufruf per IP schon vergeben, entfaellt nur er.
 func (m *Module) startDoHEdge(x *encrypted, names []string, srv *dnsserver.Server) error {
 	rt := edge.Route{Path: "/dns-query", Handler: dohHandler(srv), HTTP3: true, NoHTTP: true, Fallback: true, Allow: srv.Allowed,
-		GetCert: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return m.cur.Load(), nil }}
+		GetCert: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return m.tlsCert(), nil }}
 	for _, n := range names {
 		if net.ParseIP(n) != nil || n == "localhost" {
 			continue // IPs laufen ueber Fallback

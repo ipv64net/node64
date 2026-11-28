@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ipv64net/node64/internal/dns64/localnet"
 )
 
 // Reiter "Verschluesselung": Einstellungen fuer DoH/DoT/DoQ, Zustand, Verbindungsdaten fuer Geraete,
@@ -30,7 +32,9 @@ type encView struct {
 	MigErr   string // Umzug in die Zertifikatsverwaltung steht noch aus: Grund
 	Rows     []encRow
 	Names    []string // im Zertifikat
+	Hosts    []string // Auswahl fuer die Geraete: Namen des Zertifikats ohne Wildcard und eingestellte, die es abdeckt
 	NotAfter time.Time
+	Over825  bool   // Zertifikat laeuft laenger als 825 Tage: Apple lehnt es fuer DoT/DoH ab (#287)
 	Host     string // Name fuer die Geraete
 	DoHURL   string
 	DoQURL   string
@@ -85,10 +89,34 @@ func (m *Module) encView(r *http.Request, c config) encView {
 			v.Names = append(v.Names, n)
 		}
 	}
-	// Name fuer die Geraete: Auswahl (?host=), sonst der erste eingestellte Name, sonst die Adresse im Browser
+	// Name fuer die Geraete: Auswahl (?host=), sonst der erste eingestellte Name, sonst die Adresse im Browser. Ein
+	// Wildcard-Zertifikat (*.srv.lan) deckt eingestellte Namen ab (node64.srv.lan); "*.srv.lan" selbst ist kein Name (#287).
+	leaf := m.curLeaf()
+	covered := func(h string) bool {
+		return h != "" && !strings.HasPrefix(h, "*.") && leaf != nil && leaf.VerifyHostname(h) == nil
+	}
+	for _, n := range v.Names {
+		if !strings.HasPrefix(n, "*.") {
+			v.Hosts = append(v.Hosts, n)
+		}
+	}
+	for _, n := range c.Names {
+		if n = hostName(n); covered(n) && !slices.Contains(v.Hosts, n) {
+			v.Hosts = append(v.Hosts, n)
+		}
+	}
+	if leaf != nil {
+		v.Over825 = leaf.NotAfter.Sub(leaf.NotBefore) > 825*24*time.Hour
+	}
 	v.Host = r.URL.Query().Get("host")
-	if v.Host == "" || (len(v.Names) > 0 && !slices.Contains(v.Names, v.Host)) {
-		v.Host = firstOr(c.Names, "")
+	if v.Host == "" || strings.HasPrefix(v.Host, "*.") || (len(v.Names) > 0 && !slices.Contains(v.Hosts, v.Host) && !covered(v.Host)) {
+		v.Host = ""
+		for _, n := range c.Names { // erster eingestellter Name, den das Zertifikat abdeckt (ohne Zertifikat: der erste)
+			if n = hostName(n); n != "" && !strings.HasPrefix(n, "*.") && (leaf == nil || covered(n)) {
+				v.Host = n
+				break
+			}
+		}
 	}
 	if v.Host == "" {
 		v.Host = r.Host
@@ -100,7 +128,7 @@ func (m *Module) encView(r *http.Request, c config) encView {
 	m.mu.Lock()
 	v.MigErr = m.migErr
 	m.mu.Unlock()
-	if c.CertMode == certCentral && v.Current != nil && v.Current.Name != "" {
+	if c.CertMode == certCentral && v.Current != nil && v.Current.Name != "" && !covered(v.Host) {
 		v.Host = v.Current.Name // ein Zertifikat der Verwaltung (z. B. Let's Encrypt) gilt nur fuer seine Namen
 	} else if _, leaf := m.acmeCert(acmeName(c)); c.CertMode == certACME && leaf != nil {
 		v.Host = acmeName(c)
@@ -203,7 +231,7 @@ func (m *Module) pageProfile(w http.ResponseWriter, r *http.Request) {
 	if c.CertMode == certSelf {
 		der = m.caDER()
 	}
-	body := mobileconfig(proto, v.Host, v.DoHURL, der)
+	body := mobileconfig(proto, v.Host, v.DoHURL, der, profileAddrs(r, c))
 	name := "dns64-" + proto + ".mobileconfig"
 	w.Header().Set("Content-Type", "application/x-apple-aspen-config")
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
@@ -216,7 +244,31 @@ func uuid(parts ...string) string {
 	return fmt.Sprintf("%X-%X-%X-%X-%X", h[0:4], h[4:6], h[6:8], h[8:10], h[10:16])
 }
 
-func mobileconfig(proto, host, dohURL string, caDER []byte) string {
+// profileAddrs: Adressen der Node fuer ServerAddresses im Profil, damit das Geraet den Namen des DNS-Servers nicht erst
+// ueber diesen aufloesen muss (#287): eingestellte IPs und die private Adresse, ueber die das Geraet die Seite gerade
+// abruft (im Docker-Bridge-Netz nicht: das waere die des Containers).
+func profileAddrs(r *http.Request, c config) []string {
+	var out []string
+	add := func(ip net.IP) {
+		if ip == nil || ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() {
+			return
+		}
+		if s := ip.String(); !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	for _, n := range c.Names {
+		add(net.ParseIP(hostName(n)))
+	}
+	if la, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok && !localnet.Bridge() {
+		if ta, ok := la.(*net.TCPAddr); ok && (ta.IP.IsPrivate() || isCGNAT(ta.IP)) {
+			add(ta.IP)
+		}
+	}
+	return out
+}
+
+func mobileconfig(proto, host, dohURL string, caDER []byte, addrs []string) string {
 	x := html.EscapeString
 	var b strings.Builder
 	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>
@@ -245,7 +297,16 @@ func mobileconfig(proto, host, dohURL string, caDER []byte) string {
 		settings = `<key>DNSProtocol</key><string>TLS</string><key>ServerName</key><string>` + x(host) + `</string>`
 	}
 	if ip := net.ParseIP(host); ip != nil {
-		settings += `<key>ServerAddresses</key><array><string>` + x(ip.String()) + `</string></array>`
+		addrs = append([]string{ip.String()}, addrs...)
+	}
+	if len(addrs) > 0 {
+		settings += `<key>ServerAddresses</key><array>`
+		for i, a := range addrs {
+			if !slices.Contains(addrs[:i], a) {
+				settings += `<string>` + x(a) + `</string>`
+			}
+		}
+		settings += `</array>`
 	}
 	fmt.Fprintf(&b, `		<dict>
 			<key>DNSSettings</key><dict>%s</dict>

@@ -1,5 +1,16 @@
 # Changes – DNS64
 
+## 1.45.2 – 2026-11-28
+
+### Fixed
+- Encryption with a wildcard certificate from the certificate management (e.g. `*.srv.lan`): “For devices”, the DoH URL and the iOS/macOS profile use the configured name (e.g. `node64.srv.lan`) instead of `*.srv.lan`, which left devices without DNS after installing the profile (#287).
+- A certificate newly uploaded to the certificate management with the same names (e.g. renewed by your own CA) is served by DoT, DoQ and DoH right away, without saving the encryption page again; likewise after deleting a certificate or restoring a backup (#287).
+- Groups: a group’s rules are collapsed after loading; the browser remembers expanded or collapsed per group (#291).
+
+### New
+- The iOS/macOS profile contains the node’s addresses (`ServerAddresses`: configured IPs and the address the device uses to open the page; not in the Docker bridge network), so the device does not have to resolve the DNS server’s name through the server itself (#287).
+- Note under “For devices” when the certificate is valid for more than 825 days: Apple devices reject it for DoH/DoT (#287).
+
 ## 1.45.1 – 2026-11-22
 
 ### Fixed

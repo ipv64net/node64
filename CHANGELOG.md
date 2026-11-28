@@ -4,6 +4,12 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- PROXY64: Adressen mit Semikolon in der Abfrage (z. B. Znuny/OTRS) kommen wieder vollständig beim Ziel an (Forum 5298); ebenso über CDN64 (Modus 3 und TLS am CDN-Server, mit dem nächsten Update der CDN64-Server).
+- IPAM64: Sortieren der Adressliste nach Name & Co. sortiert die ganze Liste, nach IP numerisch richtig (#295).
+- Healthchecks: Die stündliche Verdichtung liest nicht mehr jede Stunde die ganze Aufbewahrung – keine minutenlange Plattenlast mehr (#294).
+- DNS64: Verschlüsselung mit Wildcard-Zertifikat nutzt den eingestellten Namen für Geräte und Profil; ein neu hochgeladenes Zertifikat gilt sofort; Profil mit Adressen der Node; Hinweis auf Apples 825-Tage-Grenze (#287). Gruppen-Regeln bleiben zugeklappt bzw. wie zuletzt (#291).
+- Oberfläche: `/favicon.ico` ist ohne Anmeldung erreichbar, z. B. für das Icon in Bitwarden (#297).
+
 ## 1.7.13 – 2026-11-25
 
 - PROXY64: Die PROXY64-Seite und Einstellungen › Ports laden wieder sofort, statt jede Minute bis zu 3 s zu warten (#276).

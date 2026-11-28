@@ -1,5 +1,10 @@
 # Änderungen – Healthchecks
 
+## 3.3.4 – 2026-11-28
+
+### Behoben
+- Die stündliche Verdichtung rechnet die Tageswerte nur noch für die letzten zwei Tage neu statt für die ganze Aufbewahrung der Einzelmessungen. Bei vielen Checks las sie bisher jede Stunde Millionen Zeilen; die Platte war minutenlang ausgelastet, Cluster-Abgleich und Monitor64 liefen in Zeitüberschreitungen (#294). Beim Start der Node wird wie bisher alles neu gerechnet.
+
 ## 3.3.3 – 2026-11-25
 
 ### Behoben

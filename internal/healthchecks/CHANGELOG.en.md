@@ -1,5 +1,10 @@
 # Changes – Healthchecks
 
+## 3.3.4 – 2026-11-28
+
+### Fixed
+- The hourly aggregation recomputes the daily values only for the last two days instead of the whole retention of raw measurements. With many checks it read millions of rows every hour; the disk was busy for minutes and cluster sync and Monitor64 ran into timeouts (#294). On node start everything is recomputed as before.
+
 ## 3.3.3 – 2026-11-25
 
 ### Fixed
