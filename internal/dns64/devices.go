@@ -246,7 +246,8 @@ func uuid(parts ...string) string {
 
 // profileAddrs: Adressen der Node fuer ServerAddresses im Profil, damit das Geraet den Namen des DNS-Servers nicht erst
 // ueber diesen aufloesen muss (#287): eingestellte IPs und die private Adresse, ueber die das Geraet die Seite gerade
-// abruft (im Docker-Bridge-Netz nicht: das waere die des Containers).
+// abruft - nur, wenn sie auf einer echten Netzwerkkarte der Node liegt (nicht im Docker-Bridge-Netz, nicht die
+// Adresse einer Docker-Bruecke oder eines VPN, ueber die ein Reverse Proxy auf demselben Host anfragt).
 func profileAddrs(r *http.Request, c config) []string {
 	var out []string
 	add := func(ip net.IP) {
@@ -261,11 +262,41 @@ func profileAddrs(r *http.Request, c config) []string {
 		add(net.ParseIP(hostName(n)))
 	}
 	if la, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr); ok && !localnet.Bridge() {
-		if ta, ok := la.(*net.TCPAddr); ok && (ta.IP.IsPrivate() || isCGNAT(ta.IP)) {
+		if ta, ok := la.(*net.TCPAddr); ok && (ta.IP.IsPrivate() || isCGNAT(ta.IP)) && lanIface(ifaceOf(ta.IP)) {
 			add(ta.IP)
 		}
 	}
 	return out
+}
+
+// ifaceOf: Name der Schnittstelle, auf der ip liegt ("" = keine eigene Adresse).
+func ifaceOf(ip net.IP) string {
+	ifs, err := net.Interfaces()
+	if err != nil {
+		return ""
+	}
+	for _, f := range ifs {
+		addrs, _ := f.Addrs()
+		for _, a := range addrs {
+			if n, ok := a.(*net.IPNet); ok && n.IP.Equal(ip) {
+				return f.Name
+			}
+		}
+	}
+	return ""
+}
+
+// lanIface: Schnittstelle im Heimnetz, keine Docker-/Podman-/LXC-Bruecke, kein veth und kein VPN-Tunnel.
+func lanIface(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, p := range []string{"docker", "br-", "veth", "virbr", "lxcbr", "cni", "podman", "flannel", "cali", "tailscale", "wg", "tun", "zt"} {
+		if strings.HasPrefix(name, p) {
+			return false
+		}
+	}
+	return true
 }
 
 func mobileconfig(proto, host, dohURL string, caDER []byte, addrs []string) string {

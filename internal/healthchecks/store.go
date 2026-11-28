@@ -836,6 +836,11 @@ func (s *Store) rawRetention() time.Duration {
 // als die Aufbewahrung (Standard 30 Tage) zu Stundenwerten (dann loeschen),
 // Stundenwerte aelter als ihre Aufbewahrung (Standard ein Jahr) loeschen.
 // Idempotent, laeuft stuendlich.
+// dailySelect: Tageswerte der eigenen Messungen (flags 0) eines Zeitbereichs [von, bis); der Bereich auf time nutzt den
+// Index (TestAggregateRecent prueft den Plan).
+const dailySelect = `SELECT token, substr(time, 1, 10), count(*), sum(status), min(latency_ms), avg(latency_ms), max(latency_ms)
+		FROM hc_measurements WHERE time >= ? AND time < ? AND flags = 0 GROUP BY token, substr(time, 1, 10)`
+
 // Aggregate verdichtet und raeumt auf; die Tageswerte rechnet es fuer alle Tage mit Rohpunkten neu (beim Start).
 func (s *Store) Aggregate(ctx context.Context, now time.Time) error { return s.aggregate(ctx, now, 0) }
 
@@ -863,10 +868,15 @@ func (s *Store) aggregate(ctx context.Context, now time.Time, recentDays int) er
 	if recentDays > 0 {
 		dayFrom = day.AddDate(0, 0, -recentDays).Format(TimeFormat)
 	}
-	if _, err := s.w.ExecContext(ctx, `INSERT OR REPLACE INTO hc_daily (token, day, count, up_count, min_ms, avg_ms, max_ms)
-		SELECT token, substr(time, 1, 10), count(*), sum(status), min(latency_ms), avg(latency_ms), max(latency_ms)
-		FROM hc_measurements WHERE time < ? AND (time >= ? OR time < ?) AND flags = 0 GROUP BY token, substr(time, 1, 10)`, dayCut, dayFrom, rawCut); err != nil {
-		return err
+	// je ein einfacher Bereich: ein OR (time >= ? OR time < ?) nimmt SQLite nicht als Bereich, es liest dann alles
+	ranges := [][2]string{{dayFrom, dayCut}}
+	if recentDays > 0 { // dazu die Tage vor dem Fenster, deren Rohpunkte gleich geloescht werden
+		ranges = append(ranges, [2]string{"", min(rawCut, dayFrom)})
+	}
+	for _, r := range ranges {
+		if _, err := s.w.ExecContext(ctx, `INSERT OR REPLACE INTO hc_daily (token, day, count, up_count, min_ms, avg_ms, max_ms) `+dailySelect, r[0], r[1]); err != nil {
+			return err
+		}
 	}
 	// Stundenwerte fuer Rohpunkte, die gleich geloescht werden
 	if _, err := s.w.ExecContext(ctx, `INSERT OR REPLACE INTO hc_hourly (token, hour, count, up_count, min_ms, avg_ms, max_ms)

@@ -211,6 +211,11 @@ func TestMobileconfig(t *testing.T) {
 	if out := mobileconfig("dot", "192.168.69.63", "", nil, []string{"192.168.69.63"}); strings.Count(out, "<string>192.168.69.63</string>") != 2 {
 		t.Fatalf("ip host listed twice in ServerAddresses: %s", out) // ServerName und einmal ServerAddresses
 	}
+	for name, want := range map[string]bool{"eth0": true, "ens18": true, "vmbr0": true, "docker0": false, "br-1a2b3c": false, "veth12": false, "tailscale0": false, "wg0": false, "": false} {
+		if lanIface(name) != want {
+			t.Errorf("lanIface(%q) = %v", name, !want)
+		}
+	}
 	if dohURL("192.168.10.30", 443) != "https://192.168.10.30/dns-query" || dohURL("fd00::1", 8443) != "https://[fd00::1]:8443/dns-query" {
 		t.Fatal("doh url")
 	}

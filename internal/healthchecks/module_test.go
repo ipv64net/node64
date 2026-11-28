@@ -440,4 +440,24 @@ func TestAggregateRecent(t *testing.T) {
 	if got, want := days(), at(40).Format("2006-01-02")+","+at(5).Format("2006-01-02")+","+at(1).Format("2006-01-02"); got != want {
 		t.Fatalf("full: days %q, want %q", got, want)
 	}
+	// Plan je Bereich: Suche ueber time (SEARCH), kein Lesen der ganzen Tabelle (SCAN) - sonst kehrt die Last zurueck
+	for _, r := range [][2]string{{at(2).Format(TimeFormat), now.Format(TimeFormat)}, {"", at(30).Format(TimeFormat)}} {
+		rows, err := st.r.Query(`EXPLAIN QUERY PLAN `+dailySelect, r[0], r[1])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var plan []string
+		for rows.Next() {
+			var id, parent, unused int
+			var detail string
+			if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+				t.Fatal(err)
+			}
+			plan = append(plan, detail)
+		}
+		rows.Close()
+		if p := strings.Join(plan, " | "); !strings.Contains(p, "SEARCH hc_measurements") || strings.Contains(p, "SCAN hc_measurements") {
+			t.Fatalf("plan for %v: %s", r, p)
+		}
+	}
 }

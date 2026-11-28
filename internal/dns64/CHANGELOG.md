@@ -4,7 +4,7 @@
 
 ### Behoben
 - Verschlüsselung mit einem Wildcard-Zertifikat aus der Zertifikatsverwaltung (z. B. `*.srv.lan`): „Für Geräte“, DoH-Adresse und das iOS-/macOS-Profil nutzen den eingestellten Namen (z. B. `node64.srv.lan`) statt `*.srv.lan`, mit dem Geräte nach der Installation kein DNS mehr hatten (#287).
-- Ein in der Zertifikatsverwaltung neu hochgeladenes Zertifikat mit denselben Namen (z. B. von der eigenen CA verlängert) liefern DoT, DoQ und DoH sofort aus, ohne die Seite Verschlüsselung erneut zu speichern; ebenso nach dem Löschen oder Einspielen einer Sicherung (#287).
+- Ein in der Zertifikatsverwaltung neu hochgeladenes Zertifikat derselben CA mit denselben Namen (z. B. von der eigenen CA verlängert) liefern DoT, DoQ und DoH sofort aus, ohne die Seite Verschlüsselung erneut zu speichern; ein Zertifikat einer anderen CA ersetzt die Auswahl nicht. Wird das gewählte Zertifikat ohne solchen Nachfolger gelöscht, nimmt DNS64 bis zur neuen Auswahl die Heimnetz-CA, statt das gelöschte weiter auszuliefern (#287).
 - Gruppen: Die Regeln einer Gruppe sind nach dem Laden zugeklappt; auf- und zugeklappt merkt sich der Browser je Gruppe (#291).
 
 ### Neu

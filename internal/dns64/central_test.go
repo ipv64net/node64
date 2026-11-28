@@ -220,9 +220,13 @@ func TestCentralWildcardReplace(t *testing.T) {
 	ctx := context.Background()
 	mgr := centralMgr(t, m)
 	m.SetCerts(mgr)
-	mk := func(serial int64, days int) (string, string) {
+	mk := func(serial int64, days int, issuer ...string) (string, string) {
 		key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		tpl := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: "*.srv.lan"}, DNSNames: []string{"*.srv.lan"},
+		cn := "*.srv.lan" // selbst signiert: Aussteller = Subject
+		if len(issuer) > 0 {
+			cn = issuer[0]
+		}
+		tpl := &x509.Certificate{SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: cn}, DNSNames: []string{"*.srv.lan"},
 			NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Duration(days) * 24 * time.Hour), ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 		der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, &key.PublicKey, key)
 		if err != nil {
@@ -264,17 +268,62 @@ func TestCentralWildcardReplace(t *testing.T) {
 	if body := rec.Body.String(); !strings.Contains(body, "<key>ServerName</key><string>node64.srv.lan</string>") || strings.Contains(body, "*.srv.lan") {
 		t.Fatalf("profile: %s", body)
 	}
-	// Ersatz hochgeladen (neue Kennung, gleiche Namen, spaeterer Ablauf): DoT liefert ihn ohne erneutes Speichern
+	// gleiche Namen, laengerer Ablauf, aber andere CA: kein Nachfolger, die Wahl bleibt
+	cp, kp = mk(103, 300, "Andere CA")
+	if _, err := mgr.Upload(ctx, cp, kp); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if m.loadConfig(ctx).CertID != a.ID || dotLeaf(t, c.DoTPort).SerialNumber.Int64() != 101 {
+		t.Fatalf("switched to a certificate of another CA: id %d", m.loadConfig(ctx).CertID)
+	}
+	// Ersatz derselben CA hochgeladen (neue Kennung, gleiche Namen, spaeterer Ablauf): DoT liefert ihn ohne Speichern
 	cp, kp = mk(102, 200)
 	b, err := mgr.Upload(ctx, cp, kp)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 200; i++ {
-		if dotLeaf(t, c.DoTPort).SerialNumber.Int64() == 102 && m.loadConfig(ctx).CertID == b.ID && m.certInUse.Load() == b.ID {
-			return
-		}
+	ok := false
+	for i := 0; i < 200 && !ok; i++ {
+		ok = dotLeaf(t, c.DoTPort).SerialNumber.Int64() == 102 && m.loadConfig(ctx).CertID == b.ID && m.certInUse.Load() == b.ID
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("replacement not picked up: serial %v, cert id %d (want %d)", dotLeaf(t, c.DoTPort).SerialNumber, m.loadConfig(ctx).CertID, b.ID)
+	if !ok {
+		t.Fatalf("replacement not picked up: serial %v, cert id %d (want %d)", dotLeaf(t, c.DoTPort).SerialNumber, m.loadConfig(ctx).CertID, b.ID)
+	}
+	// waehrend eines Neustarts ist der Port kurz zu: dann nil statt Abbruch
+	try := func() *x509.Certificate {
+		conn, err := tls.Dial("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(c.DoTPort)), &tls.Config{InsecureSkipVerify: true, NextProtos: []string{"dot"}}) //nolint:gosec // nur auslesen
+		if err != nil {
+			return nil
+		}
+		defer conn.Close()
+		return conn.ConnectionState().PeerCertificates[0]
+	}
+	wait := func(what string, ok func(*x509.Certificate) bool) {
+		t.Helper()
+		for i := 0; i < 250; i++ {
+			if l := try(); l != nil && ok(l) {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("%s: served %v", what, try())
+	}
+	// geloescht: das noch gueltige aeltere derselben CA (a) uebernimmt
+	if err := mgr.Delete(ctx, b.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	wait("after deleting the replacement", func(l *x509.Certificate) bool {
+		return l.SerialNumber.Int64() == 101 && m.loadConfig(ctx).CertID == a.ID
+	})
+	// auch a geloescht, kein Nachfolger derselben CA (das der anderen CA zaehlt nicht): Heimnetz-CA statt des geloeschten
+	if err := mgr.Delete(ctx, a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	ca, _, err := m.loadOrCreateCA(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wait("after deleting the last one", func(l *x509.Certificate) bool { return l.CheckSignatureFrom(ca) == nil })
 }

@@ -4697,7 +4697,7 @@
       "valid_until": "gültig bis {date}",
       "cert_central": "Aus der Zertifikatsverwaltung",
       "cert_id": "Zertifikat",
-      "cert_central_hint": "Zertifikate (Let's Encrypt, eigene CA) verwaltet die Zertifikatsverwaltung; erneuert wird dort, DNS64 übernimmt es ohne Neustart – auch ein neu hochgeladenes Zertifikat mit denselben Namen.",
+      "cert_central_hint": "Zertifikate (Let's Encrypt, eigene CA) verwaltet die Zertifikatsverwaltung; erneuert wird dort, DNS64 übernimmt es ohne Neustart – auch ein neu hochgeladenes Zertifikat derselben CA mit denselben Namen.",
       "apple_825": "Dieses Zertifikat läuft länger als 825 Tage. iPhone, iPad und Mac lehnen es für verschlüsseltes DNS (DoH/DoT) ab, auch von einer eigenen CA – im Browser fällt das nicht auf. Für Apple-Geräte ein Zertifikat mit höchstens 825 Tagen Laufzeit verwenden.",
       "cert_manage": "Zertifikate verwalten",
       "central_have": "Zertifikat aus der Zertifikatsverwaltung: {name} ({issuer}), gültig bis {date}.",

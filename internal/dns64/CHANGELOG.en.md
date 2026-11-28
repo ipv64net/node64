@@ -4,7 +4,7 @@
 
 ### Fixed
 - Encryption with a wildcard certificate from the certificate management (e.g. `*.srv.lan`): “For devices”, the DoH URL and the iOS/macOS profile use the configured name (e.g. `node64.srv.lan`) instead of `*.srv.lan`, which left devices without DNS after installing the profile (#287).
-- A certificate newly uploaded to the certificate management with the same names (e.g. renewed by your own CA) is served by DoT, DoQ and DoH right away, without saving the encryption page again; likewise after deleting a certificate or restoring a backup (#287).
+- A certificate newly uploaded to the certificate management from the same CA with the same names (e.g. renewed by your own CA) is served by DoT, DoQ and DoH right away, without saving the encryption page again; a certificate from another CA does not replace the selection. If the selected certificate is deleted without such a successor, DNS64 uses the home network CA until another one is selected instead of serving the deleted one (#287).
 - Groups: a group’s rules are collapsed after loading; the browser remembers expanded or collapsed per group (#291).
 
 ### New
