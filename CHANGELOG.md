@@ -6,7 +6,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## 1.7.14 – 2026-11-28
 
-- PROXY64: Adressen mit Semikolon in der Abfrage (z. B. Znuny/OTRS) kommen wieder vollständig beim Ziel an (Forum 5298); ebenso über CDN64 (Modus 3 und TLS am CDN-Server; CDN64-Server mit cdn64-edge 0.22.7).
+- PROXY64: Adressen mit Semikolon in der Abfrage (z. B. Znuny/OTRS) kommen wieder vollständig beim Ziel an (Forum 5298); ebenso über CDN64 (Modus 3 und TLS am CDN-Server; CDN64-Server mit cdn64-edge 0.22.8).
 - IPAM64: Sortieren der Adressliste nach Name & Co. sortiert die ganze Liste, nach IP numerisch richtig (#295).
 - Healthchecks: Die stündliche Verdichtung liest nicht mehr jede Stunde die ganze Aufbewahrung – keine minutenlange Plattenlast mehr (#294).
 - DNS64: Verschlüsselung mit Wildcard-Zertifikat nutzt den eingestellten Namen für Geräte und Profil; ein neu hochgeladenes Zertifikat gilt sofort; Profil mit Adressen der Node; Hinweis auf Apples 825-Tage-Grenze (#287). Gruppen-Regeln bleiben zugeklappt bzw. wie zuletzt (#291).
