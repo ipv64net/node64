@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- Monitor64: Eigenen SSH-Schlüssel verwenden statt des von Node64 erzeugten (Einstellungen › Agent, Forum 5321).
+
 ## 1.7.14 – 2026-11-28
 
 - PROXY64: Adressen mit Semikolon in der Abfrage (z. B. Znuny/OTRS) kommen wieder vollständig beim Ziel an (Forum 5298); ebenso über CDN64 (Modus 3 und TLS am CDN-Server; CDN64-Server mit cdn64-edge 0.22.8).

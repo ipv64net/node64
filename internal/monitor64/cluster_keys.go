@@ -2,6 +2,7 @@ package monitor64
 
 import (
 	"context"
+	"crypto/rsa"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -617,6 +618,36 @@ func (m *Module) RotateKey(ctx context.Context) error {
 		return err
 	}
 	return m.useKey(ctx, string(pem), signer, m.keyTime(ctx), true)
+}
+
+// UseOwnKey setzt einen selbst erzeugten privaten Schluessel als Schluessel der Node (Forum 5321: wer dem erzeugten
+// nicht traut, nimmt seinen eigenen). OpenSSH- oder PEM-Format ohne Passphrase (gespeichert wird er verschluesselt
+// wie der erzeugte); ed25519, ECDSA oder RSA ab 2048 Bit. Weiter wie ein Wechsel: der bisherige bleibt unter den
+// alten, bis alle Agents umgestellt sind; SSH-Hosts brauchen die neue Zeile in authorized_keys; der Cluster bekommt ihn.
+func (m *Module) UseOwnKey(ctx context.Context, keyPEM string) error {
+	keyPEM = strings.TrimSpace(keyPEM) + "\n"
+	signer, err := transport.ParseKey([]byte(keyPEM))
+	if err != nil {
+		var pp *ssh.PassphraseMissingError
+		if errors.As(err, &pp) {
+			return errBad("key_encrypted")
+		}
+		return errBad("key_invalid")
+	}
+	switch pub := signer.PublicKey(); pub.Type() {
+	case ssh.KeyAlgoED25519, ssh.KeyAlgoECDSA256, ssh.KeyAlgoECDSA384, ssh.KeyAlgoECDSA521:
+	case ssh.KeyAlgoRSA:
+		cp, ok := pub.(ssh.CryptoPublicKey)
+		if !ok {
+			return errBad("key_invalid")
+		}
+		if rk, ok := cp.CryptoPublicKey().(*rsa.PublicKey); !ok || rk.N.BitLen() < 2048 {
+			return errBad("key_weak")
+		}
+	default:
+		return errBad("key_invalid")
+	}
+	return m.importKey(ctx, keyPEM)
 }
 
 // importKey uebernimmt den Schluessel aus einem Konfig-Import wie einen Wechsel (der bisherige bleibt unter den alten,

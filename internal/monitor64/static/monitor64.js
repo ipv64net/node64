@@ -2533,6 +2533,21 @@ function pageSettings() {
 	var clr = $('#m64-trap-clear');
 	if (clr) { clr.onclick = function () { lock(clr, function () { return api('DELETE', '/api/monitor64/traps/unknown').then(function () { renderUnknown([]); }); }).catch(fail); }; }
 	if (D.cluster) { clusterKeys(D.cluster.key || {}); clusterKeyActions(); }
+	// eigener SSH-Schluessel statt des erzeugten (Forum 5321); der private Teil geht nur an die eigene Node
+	var own = $('#m64-key-own');
+	if (own) {
+		own.onclick = function () {
+			modal(L('st.key_own'), '<p class="small">' + esc(L('st.key_own_text')) + '</p><label class="form-label small" for="m64-key-pem">' + esc(L('st.key_own_label')) + '</label>' +
+				'<textarea class="form-control font-monospace small" id="m64-key-pem" rows="8" spellcheck="false" autocomplete="off" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>',
+			[{ label: L('cancel') }, { label: L('st.key_own_use'), cls: 'btn-primary', click: function (close) {
+				return api('POST', '/api/monitor64/cluster/keys/import', { pem: $('#m64-key-pem').value }).then(function () {
+					close();
+					toast(L('st.key_own_toast'));
+					setTimeout(function () { location.reload(); }, 1200);
+				});
+			} }]);
+		};
+	}
 }
 // clusterKeys: Karte Cluster – gemeinsamer Schluessel (Fingerabdruck, Zeile fuer authorized_keys), Schluessel wechseln,
 // offene Umstellungen der Agents bzw. SSH-Hosts, alte Schluessel verwerfen.

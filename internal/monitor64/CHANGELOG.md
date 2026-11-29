@@ -1,5 +1,11 @@
 # Monitor64 – Änderungen
 
+## 0.1.29 – 2026-11-29
+
+Neu:
+
+- Einstellungen › Agent: „Eigenen Schlüssel verwenden“ setzt einen selbst erzeugten privaten Schlüssel (OpenSSH oder PEM ohne Passphrase; ed25519, ECDSA oder RSA ab 2048 Bit) statt des von Node64 erzeugten. Wie beim Schlüsselwechsel werden Agents automatisch umgestellt; SSH-Hosts brauchen die neue Zeile in authorized_keys (Forum 5321).
+
 ## 0.1.28 – 2026-11-25
 
 Behoben:

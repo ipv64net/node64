@@ -20,6 +20,7 @@ func (m *Module) clusterRoutes(mux *http.ServeMux, api func(http.HandlerFunc) ht
 	mux.Handle("POST /api/monitor64/cluster/hosts/{uid}/reach", api(m.apiClusterReach))
 	mux.Handle("GET /api/monitor64/cluster/keys", api(m.apiClusterKeys))
 	mux.Handle("POST /api/monitor64/cluster/keys/rotate", api(m.apiClusterKeyRotate))
+	mux.Handle("POST /api/monitor64/cluster/keys/import", api(m.apiClusterKeyImport))
 	mux.Handle("POST /api/monitor64/cluster/keys/retry", api(m.apiClusterKeyRetry))
 	mux.Handle("POST /api/monitor64/cluster/keys/confirm", api(m.apiClusterKeyConfirm))
 	mux.Handle("POST /api/monitor64/cluster/keys/retire", api(m.apiClusterKeyRetire))
@@ -334,6 +335,35 @@ func (m *Module) apiClusterKeyRotate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	m.audit(r, "key.rotate", k.Fingerprint, "")
+	writeJSON(w, http.StatusOK, k)
+}
+
+// apiClusterKeyImport: POST {"pem": "..."} eigener privater Schluessel statt des erzeugten (UseOwnKey); weiter wie
+// apiClusterKeyRotate. Die Antwort enthaelt nur den oeffentlichen Teil.
+func (m *Module) apiClusterKeyImport(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if m.scheduler() == nil {
+		m.fail(w, r, errNotRunning)
+		return
+	}
+	var in struct {
+		PEM string `json:"pem"`
+	}
+	if err := decode(r, &in); err != nil {
+		m.fail(w, r, err)
+		return
+	}
+	if err := m.UseOwnKey(ctx, in.PEM); err != nil {
+		m.fail(w, r, err)
+		return
+	}
+	m.startKeySwitch(context.WithoutCancel(ctx), true)
+	k, err := m.keyInfo(ctx)
+	if err != nil {
+		m.fail(w, r, err)
+		return
+	}
+	m.audit(r, "key.import", k.Fingerprint, "")
 	writeJSON(w, http.StatusOK, k)
 }
 
