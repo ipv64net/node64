@@ -50,6 +50,20 @@ type StatusViewItem struct {
 	State  string          `json:"state"`  // up | down | degraded | maintenance | paused | unknown
 	Uptime float64         `json:"uptime"` // Prozent ueber Days, -1 = keine Daten
 	Bars   []StatusViewDay `json:"bars"`   // aelteste zuerst: Days Tagesbalken, bei Days = 1 (BarUnit hour) 24 Stundenbalken
+
+	// nur Ansicht "Kacheln mit Details" (Layout details) bei Monitor64-Eintraegen mit aktuellem Stand (#218); fehlt =
+	// kein Wert (nicht 0)
+	Meters []StatusViewMeter `json:"meters,omitempty"` // Host: CPU, RAM, Datentraeger in %; Dienst: Messwerte mit Schwelle
+	Spark  []float64         `json:"spark,omitempty"`  // Verlauf 24 Std. (Mittelwerte, aelteste zuerst): Host CPU, Dienst erster Messwert
+}
+
+// StatusViewMeter ist ein Wert eines Monitor64-Eintrags.
+type StatusViewMeter struct {
+	Name  string  `json:"name"`  // cpu | ram | disk bzw. Name des Messwerts
+	Label string  `json:"label"` // Anzeigename
+	Value float64 `json:"value"`
+	Unit  string  `json:"unit"`  // %, °C, B, B/s, Mbit/s oder leer
+	State string  `json:"state"` // ok | warn | crit
 }
 
 // StatusViewDay ist ein Tages- bzw. Stundenbalken.

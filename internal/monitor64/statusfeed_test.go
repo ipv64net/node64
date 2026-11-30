@@ -3,12 +3,15 @@ package monitor64
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/ipv64net/node64/internal/module"
 	"github.com/ipv64net/node64/internal/monitor64/eval"
+	"github.com/ipv64net/node64/internal/monitor64/model"
 )
 
 func TestStatusSourceParse(t *testing.T) {
@@ -580,5 +583,90 @@ func TestStatusTargetsTags(t *testing.T) {
 		if strings.Join(x.Tags, ",") != "keller,prod" {
 			t.Fatalf("%s: tags %v", x.Source, x.Tags)
 		}
+	}
+}
+
+// #218: Werte nur fuer "Kacheln mit Details" - beim Host die Balken der Kachel (CPU, RAM, vollster Datentraeger in %)
+// und der CPU-Verlauf, beim Dienst seine Messwerte mit Schwelle (hoechstens 3); alte Werte und Hosts ohne aktuellen
+// Stand (pausiert, nicht erreichbar) ohne Werte.
+func TestStatusFeedDetails(t *testing.T) {
+	ctx := context.Background()
+	m, _, _ := newTestModule(t)
+	now := time.Now()
+	h := statusTestHost(t, m, "nas01", "", false, now.Add(-48*time.Hour))
+	down := statusTestHost(t, m, "weg", "", false, now.Add(-48*time.Hour))
+	if _, err := m.store.UpsertDiscovered(ctx, h.UID, []Service{{Key: "updates", Name: "Updates", Kind: "updates"}}, map[string]bool{"updates": true}, SystemActor); err != nil {
+		t.Fatal(err)
+	}
+	mv := func(name, unit, rule string, v float64, lv eval.State) MetricView {
+		return MetricView{Metric: model.Metric{Name: name, Value: v, Unit: unit, Rule: rule}, Status: eval.Status{Level: lv}}
+	}
+	stale := mv("used", "%", "fs_used", 99, eval.OK)
+	stale.StaleAt = now
+	svcs := []SvcView{
+		{Key: "cpu", Kind: "cpu", Metrics: []MetricView{mv("util", "%", "cpu_util", 42, eval.OK)}},
+		{Key: "mem", Kind: "mem", Metrics: []MetricView{mv("used", "%", "mem_used", 63, eval.Warn)}},
+		{Key: "fs:/", Kind: "fs", Metrics: []MetricView{mv("used", "%", "fs_used", 71, eval.OK)}},
+		{Key: "fs:/data", Kind: "fs", Metrics: []MetricView{mv("used", "%", "fs_used", 88, eval.Crit)}},
+		{Key: "fs:/alt", Kind: "fs", Metrics: []MetricView{stale}},
+		{Key: "updates", Kind: "updates", Metrics: []MetricView{mv("pending", "", "updates_pending", 5, eval.OK), mv("security", "", "updates_security", 2, eval.Warn),
+			mv("size", "B", "", 1e6, eval.OK)}},
+	}
+	m.rtMu.Lock()
+	m.rts = map[string]*hostRT{}
+	for _, x := range []struct {
+		h    *Host
+		view eval.HostView
+	}{{h, eval.ViewWarn}, {down, eval.ViewUnreachable}} {
+		rt := &hostRT{host: x.h}
+		rt.setView(&HostView{Host: x.h, View: x.view, State: eval.Warn, Services: svcs})
+		m.rts[x.h.UID] = rt
+	}
+	m.rtMu.Unlock()
+	ser, err := openSeries(filepath.Join(t.TempDir(), "series.db"), m.log) // Verlauf ohne Start (der wuerde die Ansichten neu bauen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ser.Close() })
+	m.mu.Lock()
+	m.series = ser
+	m.mu.Unlock()
+	m.appendSeries(h.UID, "cpu", "util", now.Add(-90*time.Minute), 20)
+	m.appendSeries(h.UID, "cpu", "util", now.Add(-time.Minute), 60)
+	_ = ser.Flush(ctx)
+	host, upd, dn := StatusSourceHost(h.UID), StatusSourceService(h.UID, "updates"), StatusSourceHost(down.UID)
+	q := module.StatusQuery{Sources: []string{host, upd, dn}, Now: now}
+	res, err := m.StatusSources(ctx, q)
+	if err != nil || len(res) != 3 {
+		t.Fatal(res, err)
+	}
+	for _, s := range res {
+		if s.Meters != nil || s.Spark != nil {
+			t.Fatalf("values without details: %+v", s)
+		}
+	}
+	q.Details = true
+	if res, err = m.StatusSources(ctx, q); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, mt := range res[host].Meters {
+		got = append(got, mt.Name+"="+strconv.FormatFloat(mt.Value, 'f', -1, 64)+mt.Unit+":"+mt.State)
+	}
+	if strings.Join(got, ",") != "cpu=42%:ok,ram=63%:warn,disk=88%:crit" {
+		t.Fatalf("host meters: %v", got)
+	}
+	if len(res[host].Spark) < 2 {
+		t.Fatalf("host spark: %v", res[host].Spark)
+	}
+	got = nil
+	for _, mt := range res[upd].Meters {
+		got = append(got, mt.Name+"="+strconv.FormatFloat(mt.Value, 'f', -1, 64)+":"+mt.State)
+	}
+	if strings.Join(got, ",") != "pending=5:ok,security=2:warn" { // nur Messwerte mit Schwelle
+		t.Fatalf("service meters: %v", got)
+	}
+	if res[dn].Meters != nil || res[dn].Spark != nil {
+		t.Fatalf("unreachable host with values: %+v", res[dn])
 	}
 }

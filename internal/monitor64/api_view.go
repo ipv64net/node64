@@ -122,6 +122,46 @@ func metricOf(s SvcView, name string) (MetricView, bool) {
 	return MetricView{}, false
 }
 
+// svcMeter: Balken eines Dienstes in der Kachel (CPU, RAM, Datentraeger in %); alte Werte (Host nicht erreichbar)
+// nicht als Balken.
+func svcMeter(s SvcView) (ovMeter, bool) {
+	name, label := "used", ""
+	switch s.Kind {
+	case "cpu":
+		name, label = "util", "cpu"
+	case "mem":
+		label = "ram"
+	case "fs", "zfs", "store", "ds":
+		label = "disk"
+	default:
+		return ovMeter{}, false
+	}
+	mt, ok := metricOf(s, name)
+	if !ok || !mt.StaleAt.IsZero() || (label == "disk" && mt.Unit != "%") {
+		return ovMeter{}, false
+	}
+	return ovMeter{Label: label, Value: mt.Value, State: stateName(mt.Status.Level)}, true
+}
+
+// hostMeters: Balken einer Kachel wie in der Uebersicht (CPU und RAM, dazu der vollste Datentraeger).
+func hostMeters(services []SvcView) []ovMeter {
+	var out []ovMeter
+	var disk *ovMeter
+	for _, s := range services {
+		if mt, ok := svcMeter(s); ok {
+			if mt.Label != "disk" {
+				out = append(out, mt)
+			} else if disk == nil || mt.Value > disk.Value {
+				disk = &mt
+			}
+		}
+	}
+	if disk != nil {
+		out = append(out, *disk)
+	}
+	return out
+}
+
 func unreachText(v *HostView) string {
 	var errs []string
 	for _, a := range v.Accesses {
@@ -187,20 +227,18 @@ func (m *Module) overview(ctx context.Context) ovData {
 					d.Problems = append(d.Problems, p)
 				}
 			}
-			switch s.Kind {
-			case "cpu":
-				if mt, ok := metricOf(s, "util"); ok && mt.StaleAt.IsZero() { // alte Werte (Host nicht erreichbar) nicht als Balken
+			if mt, ok := svcMeter(s); ok {
+				switch mt.Label {
+				case "cpu":
 					o.CPU, o.HasCPU = mt.Value, true
-					o.Meters = append(o.Meters, ovMeter{Label: "cpu", Value: mt.Value, State: stateName(mt.Status.Level)})
-				}
-			case "mem":
-				if mt, ok := metricOf(s, "used"); ok && mt.StaleAt.IsZero() {
+					o.Meters = append(o.Meters, mt)
+				case "ram":
 					o.RAM, o.HasRAM = mt.Value, true
-					o.Meters = append(o.Meters, ovMeter{Label: "ram", Value: mt.Value, State: stateName(mt.Status.Level)})
-				}
-			case "fs", "zfs", "store", "ds":
-				if mt, ok := metricOf(s, "used"); ok && mt.StaleAt.IsZero() && mt.Unit == "%" && (disk == nil || mt.Value > disk.Value) {
-					disk = &ovMeter{Label: "disk", Value: mt.Value, State: stateName(mt.Status.Level)}
+					o.Meters = append(o.Meters, mt)
+				default:
+					if disk == nil || mt.Value > disk.Value {
+						disk = &mt
+					}
 				}
 			}
 			if o.Text == "" && s.Text != "" {

@@ -4,6 +4,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- Statusseiten: neue Ansicht „Kacheln mit Details“ mit CPU, RAM, Datenträger und 24-Stunden-Verlauf der Monitor64-Systeme bzw. den Messwerten einzelner Dienste, auch in status.json (#218).
 - PROXY64: Bei Streams lässt sich die Erreichbarkeitsprüfung des Ziels abschalten, wie bei den Proxy-Hosts.
 - Monitor64: Proxmox-Gäste mit wiederverwendeter VMID zeigen den neuen Namen (#303); kopierte Fingerabdrücke (z. B. „SHA256 Fingerprint=…“) werden als Pin angenommen, Fehler beim Speichern stehen im Dialog (#301).
 - DNS64: Die Suche nach einer IP-Adresse im Abfrage-Log zeigt nur diesen Client (nicht auch 10.0.2.178 bei 10.0.2.17).

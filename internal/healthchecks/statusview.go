@@ -828,6 +828,8 @@ func (m *Module) buildStatusView(ctx context.Context, p *StatusPage, lang string
 		state  string
 		uptime float64
 		bars   []StatusViewDay
+		meters []StatusViewMeter
+		spark  []float64
 	}
 	tv := make(map[string]*tokView, len(tokens))
 	for _, tok := range tokens {
@@ -864,13 +866,17 @@ func (m *Module) buildStatusView(ctx context.Context, p *StatusPage, lang string
 	if p.ShowHistory {
 		m64Hist = now.Add(-statusHistory)
 	}
-	m64 := m.statusM64Sources(ctx, m64src, module.StatusQuery{Lang: lang, Bounds: bounds, History: m64Hist, Ahead: statusMaintAhead, Now: now})
+	m64 := m.statusM64Sources(ctx, m64src, module.StatusQuery{Lang: lang, Bounds: bounds, History: m64Hist, Ahead: statusMaintAhead, Now: now,
+		Details: p.Layout == "details"}) // Werte nur mit dieser Ansicht (die Seite gibt sie damit frei)
 	for _, tok := range m64src {
 		s := m64[tok]
 		if s == nil {
 			continue
 		}
-		x := &tokView{state: statusM64State(s.State), bars: make([]StatusViewDay, n)}
+		x := &tokView{state: statusM64State(s.State), bars: make([]StatusViewDay, n), spark: s.Spark}
+		for _, mt := range s.Meters {
+			x.meters = append(x.meters, StatusViewMeter{Name: mt.Name, Label: mt.Label, Value: mt.Value, Unit: mt.Unit, State: mt.State})
+		}
 		var total statusAgg
 		for i := 0; i < n; i++ {
 			var b module.StatusBar
@@ -952,7 +958,7 @@ func (m *Module) buildStatusView(ctx context.Context, p *StatusPage, lang string
 					label = s.Name
 				}
 			}
-			vg.Items = append(vg.Items, StatusViewItem{ID: it.ID, Label: label, State: x.state, Uptime: x.uptime, Bars: x.bars})
+			vg.Items = append(vg.Items, StatusViewItem{ID: it.ID, Label: label, State: x.state, Uptime: x.uptime, Bars: x.bars, Meters: x.meters, Spark: x.spark})
 			states = append(states, x.state)
 			labelOf[it.Token] = append(labelOf[it.Token], label)
 			incItems = append(incItems, incItem{label, it.Token})

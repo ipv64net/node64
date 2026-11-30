@@ -50,6 +50,9 @@ func (f *fakeM64) StatusSources(_ context.Context, q module.StatusQuery) (map[st
 		}
 		c := src.StatusSource
 		c.Bars = nil
+		if !q.Details { // Werte nur fuer "Kacheln mit Details" (wie Monitor64)
+			c.Meters, c.Spark = nil, nil
+		}
 		for i := 0; i+1 < len(q.Bounds); i++ {
 			b := module.StatusBar{Observed: q.Bounds[i+1].Sub(q.Bounds[i])}
 			if i+2 == len(q.Bounds) {
@@ -537,5 +540,70 @@ func TestStatusM64Cluster(t *testing.T) {
 	hcTransfer(t, b, a, lb.take())
 	if pa, _ := a.st.StatusPage(ctx, p.ID); pa.Title != "Neu" || len(pa.Groups[0].Items) != 1 || pa.Groups[0].Items[0].Token != "m64:host:HOSTUID1" {
 		t.Fatalf("back on A: %+v", pa)
+	}
+}
+
+// #218: Ansicht "Kacheln mit Details" - Werte und Verlauf der Monitor64-Eintraege auf der Seite und in status.json;
+// andere Ansichten fragen sie nicht ab.
+func TestStatusM64Details(t *testing.T) {
+	m, srv := newStatusModule(t)
+	now := time.Now()
+	f := m64Fake(now)
+	nas := f.srcs["m64:host:HOSTUID1"]
+	nas.Meters = []module.StatusMeter{{Name: "cpu", Label: "CPU", Value: 42.4, Unit: "%", State: "ok"}, {Name: "ram", Label: "RAM", Value: 63, Unit: "%", State: "warn"},
+		{Name: "disk", Label: "Disk", Value: 120, Unit: "%", State: "crit"}}
+	nas.Spark = []float64{10, 30, 20, 87}
+	f.srcs["m64:host:HOSTUID1"] = nas
+	svc := f.srcs["m64:svc:HOSTUID1/postgres-geheim"]
+	svc.Meters = []module.StatusMeter{{Name: "pending", Label: "Updates", Value: 5, State: "ok"}, {Name: "size", Label: "Größe", Value: 3.5 * 1024 * 1024 * 1024, Unit: "B", State: "ok"}}
+	svc.Spark = []float64{1, 5}
+	f.srcs["m64:svc:HOSTUID1/postgres-geheim"] = svc
+	m.SetMonitor64Status(func() module.StatusFeed { return f })
+	page := &StatusPage{Slug: "det", Title: "Status", Enabled: true, PublishNode: true, ShowUptime: true, Days: 30, Layout: "details", Lang: "de",
+		Groups: []StatusGroup{{Items: []StatusItem{{Token: "m64:host:HOSTUID1", Label: "Speicher"}, {Token: "m64:svc:HOSTUID1/postgres-geheim", Label: "Datenbank"},
+			{Token: "m64:host:HOSTUID2", Label: "Internet"}}}}}
+	statusSavePage(t, m, page, "")
+	base := srv.URL + "/status/det"
+	_, _, html := statusGet(t, base)
+	if !f.lastQuery().Details {
+		t.Fatal("details not requested")
+	}
+	for _, want := range []string{`class="it xd s-up"`, `<span class="ml">CPU</span>`, `style="width:42.4%"`, `>42 %<`, `class="warn"`, `style="width:100%"`, `>120 %<`,
+		`<svg class="spk"`, `hc.status.pub.spark`, `>5<`, `>3,5 GB<`, `class="bars"`} {
+		if !strings.Contains(html, want) {
+			t.Errorf("html without %q", want)
+		}
+	}
+	if strings.Contains(html, "Größe</span><span class=\"mb\">") { // Bytes: kein Balken
+		t.Error("bar for a non-percent value")
+	}
+	_, _, js := statusGet(t, base+"/status.json")
+	var v StatusView
+	if err := json.Unmarshal([]byte(js), &v); err != nil || v.Layout != "details" {
+		t.Fatal(err, js)
+	}
+	for _, it := range v.Groups[0].Items {
+		switch it.Label {
+		case "Speicher":
+			if len(it.Meters) != 3 || it.Meters[1].Name != "ram" || it.Meters[1].State != "warn" || len(it.Spark) != 4 {
+				t.Fatalf("json meters: %+v", it)
+			}
+		case "Internet": // nicht erreichbar: keine Werte (fehlt statt 0)
+			if it.Meters != nil || it.Spark != nil {
+				t.Fatalf("values for a host without values: %+v", it)
+			}
+		}
+	}
+	for _, s := range []string{"m64:", "HOSTUID", "postgres-geheim", "nas01"} {
+		if strings.Contains(html, s) || strings.Contains(js, s) {
+			t.Errorf("details leak %q", s)
+		}
+	}
+	// andere Ansicht: keine Werte, auch nicht in status.json
+	page.Layout = "tiles"
+	statusSavePage(t, m, page, "")
+	m.statusFlush()
+	if _, _, js = statusGet(t, base+"/status.json"); strings.Contains(js, `"meters"`) || strings.Contains(js, `"spark"`) || f.lastQuery().Details {
+		t.Fatalf("tiles with values: %s", js)
 	}
 }

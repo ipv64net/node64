@@ -27,6 +27,12 @@ import (
 // vor dem Anlegen des Hosts und die Zeit, in der er pausiert war (weder gestoert noch beobachtet). Wiederkehrende
 // Fenster ohne Beginn wirken erst ab ihrer letzten Aenderung (nicht rueckwirkend auf die ganze Historie).
 //
+// Werte nur fuer die Ansicht "Kacheln mit Details" (StatusQuery.Details, die Seite gibt sie damit frei; #218): beim Host
+// die Balken der Kachel (CPU, RAM, vollster Datentraeger) und der CPU-Verlauf der letzten 24 Std., beim Dienst bis zu
+// drei Messwerte mit Schwelle und der Verlauf des ersten - ohne aktuellen Stand (pausiert, nicht erreichbar, im
+// Cluster kein Stand) keine Werte. Verlaeufe fremd ueberwachter Hosts kommen wie in der Uebersicht von der
+// zustaendigen Node (cluster_sparks.go).
+//
 // Ebenso zaehlt die Zeit nicht, in der Monitor64 nicht lief (Modul aus, Node aus, Neustart ab 5 min; Luecken je Node
 // in m64_gaps, uptime.go): ein offenes Problem laeuft in dieser Zeit nicht als Stoerung weiter, und sie gilt nicht als
 // beobachtete gute Zeit. Im Cluster zaehlt fuer einen Host nur die Zeit, in der keine seiner Nodes lief (zustaendige,
@@ -825,6 +831,7 @@ func (m *Module) StatusSources(ctx context.Context, q module.StatusQuery) (map[s
 		return d
 	}
 
+	var sparkItems []sparkItem
 	for _, w := range wants {
 		h := hosts[w.host]
 		if h == nil {
@@ -841,6 +848,11 @@ func (m *Module) StatusSources(ctx context.Context, q module.StatusQuery) (map[s
 		inMaint, _ := eval.InMaintenance(cfg.maint, now, hostRef(h), loc)
 		v := m.statusHostView(h.UID)
 		src.State = statusStateOf(h, v, w.key, inMaint)
+		if q.Details {
+			if sp, ok := m.statusDetails(src, h, v, w.key, q.Lang); ok {
+				sparkItems = append(sparkItems, sparkItem{ID: w.src, Host: h.UID, Svc: sp[0], Metric: sp[1]})
+			}
+		}
 		d := hostData(h)
 		src.Maintenance = append(src.Maintenance, d.list...)
 
@@ -924,5 +936,75 @@ func (m *Module) StatusSources(ctx context.Context, q module.StatusQuery) (map[s
 		}
 		out[w.src] = src
 	}
+	if len(sparkItems) > 0 && m.history() != nil {
+		sp, err := m.sparks(ctx, "status", sparkItems)
+		if err != nil {
+			m.log.Debug("monitor64: status page sparks", "err", err)
+		}
+		for id, vals := range sp {
+			if src := out[id]; src != nil && len(vals) > 1 {
+				src.Spark = vals
+			}
+		}
+	}
 	return out, nil
+}
+
+// statusDetails setzt die Werte eines Eintrags fuer "Kacheln mit Details" (Regeln siehe oben) und liefert Dienst und
+// Messwert des Verlaufs (ok = false: kein Verlauf).
+func (m *Module) statusDetails(src *module.StatusSource, h *Host, v *HostView, key, lang string) ([2]string, bool) {
+	if h.Paused || statusNoState(v) || v.View == eval.ViewUnreachable || v.View == eval.ViewOffline {
+		return [2]string{}, false
+	}
+	if lang == "" {
+		lang = "de"
+	}
+	tr := func(k string) string {
+		if m.g.Translate == nil {
+			return k
+		}
+		return m.g.Translate(lang, k)
+	}
+	if key == "" {
+		for _, mt := range hostMeters(v.Services) {
+			src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Label, Label: tr("monitor64.ov.m_" + mt.Label), Value: mt.Value, Unit: "%", State: mt.State})
+		}
+		for _, s := range v.Services {
+			if s.Kind == "cpu" {
+				return [2]string{s.Key, "util"}, true
+			}
+		}
+		return [2]string{}, false
+	}
+	for _, s := range v.Services {
+		if s.Key != key {
+			continue
+		}
+		var pick []MetricView
+		for _, mt := range s.Metrics { // Messwerte mit Schwelle, ohne solche alle
+			if mt.Rule != "" {
+				pick = append(pick, mt)
+			}
+		}
+		if len(pick) == 0 {
+			pick = s.Metrics
+		}
+		for _, mt := range pick {
+			if len(src.Meters) >= 3 {
+				break
+			}
+			if !mt.StaleAt.IsZero() {
+				continue
+			}
+			label := mt.Name
+			if k := firstNonEmpty(mt.RuleKind, mt.Rule); k != "" {
+				label = tr("monitor64.kind." + kindKey(k))
+			}
+			src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Name, Label: label, Value: mt.Value, Unit: mt.Unit, State: stateName(mt.Status.Level)})
+		}
+		if len(pick) > 0 {
+			return [2]string{s.Key, pick[0].Name}, true
+		}
+	}
+	return [2]string{}, false
 }

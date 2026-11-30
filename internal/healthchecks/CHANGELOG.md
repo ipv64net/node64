@@ -1,5 +1,10 @@
 # Änderungen – Healthchecks
 
+## 3.4.0 – 2026-11-30
+
+### Neu
+- Statusseiten: neue Ansicht „Kacheln mit Details“. Monitor64-Systeme erscheinen als Kachel wie in der Monitor64-Übersicht: Balken für CPU, RAM und den vollsten Datenträger, dazu der CPU-Verlauf der letzten 24 Stunden. Einzeln aufgenommene Dienste zeigen ihre Messwerte mit Schwelle (z. B. ausstehende Updates) und deren Verlauf. Die Werte stehen auch in `status.json`; ohne aktuellen Stand fehlen sie (kein Wert statt 0). Nur diese Ansicht gibt die Werte frei, Liste, Kacheln und Kompakt zeigen weiter nur den Zustand (#218).
+
 ## 3.3.4 – 2026-11-28
 
 ### Behoben

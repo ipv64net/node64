@@ -3073,7 +3073,9 @@
         "nodata": "No data",
         "section_checks": "Services",
         "section_systems": "Systems",
-        "group_other": "Other"
+        "group_other": "Other",
+        "spark": "{name}, last 24 h",
+        "spark_max": "max {value}"
       },
       "hint": "Public status pages from your health checks: only names, state, uptime, incidents, maintenance and announcements – never targets, IPs or error messages.",
       "empty": "No status page yet. Status pages are off until you create one and switch it on.",
@@ -3104,6 +3106,8 @@
       "layout_list": "List",
       "layout_tiles": "Tiles (monitor/TV)",
       "layout_compact": "Compact (for embedding)",
+      "layout_details": "Tiles with details (Monitor64 values)",
+      "layout_hint": "“Tiles with details” shows CPU, RAM, disk and the CPU history of the last 24 hours for Monitor64 systems and the measured values of single services – publicly on the page and in status.json.",
       "lang": "Language",
       "lang_auto": "like browser",
       "accent": "Accent colour",

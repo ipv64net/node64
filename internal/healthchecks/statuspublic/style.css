@@ -73,6 +73,29 @@ details .its{border-top:1px solid var(--ln)}
 .tl.s-down .up,.tl.s-degraded .up{color:#fff}
 .tl.s-down .st,.tl.s-degraded .st{font-weight:700}
 .l-tiles .det{grid-column:1/-1;border-radius:10px}
+.l-details .w{max-width:none}
+.l-details .its{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,17em),1fr));gap:.7em}
+.l-details .it+.it{border-top:0}
+.l-details .grp+.grp{margin-top:1.4em}
+.l-details .det{grid-column:1/-1;border-radius:10px}
+.xd{background:var(--card);border:1px solid var(--ln);border-left:5px solid var(--c);border-radius:10px;overflow:hidden}
+.xd .row{display:flex;flex-direction:column;align-items:stretch;gap:.35em;padding:.75em .9em;height:100%}
+.xd.s-down>.row,.xd.s-degraded>.row{background:color-mix(in srgb,var(--c) 8%,transparent)}
+.xh{display:flex;align-items:center;gap:.5em;min-width:0}
+.xh .lb{flex:1;font-weight:600}
+.xd .up{text-align:left}
+.mt{display:grid;grid-template-columns:minmax(3.2em,auto) 1fr auto;align-items:center;gap:.5em;font-size:.85em}
+.ml{color:var(--mu);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:9em}
+.mv{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.mb{height:.45em;border-radius:1em;background:var(--bg2);overflow:hidden}
+.mb>span{display:block;height:100%;border-radius:1em;background:#22a559}.mb>.warn{background:#e3b307}.mb>.crit{background:#e5484d}
+.spk{display:block;width:100%;height:2.2em;margin-top:.2em}
+.spk polyline{fill:none;stroke:var(--ac);stroke-width:1.5;vector-effect:non-scaling-stroke}
+.spk polygon{fill:color-mix(in srgb,var(--ac) 12%,transparent);stroke:none}
+.sp.s-down .spk polyline{stroke:var(--c)}.sp.s-down .spk polygon,.sp.s-degraded .spk polygon{fill:color-mix(in srgb,var(--c) 14%,transparent)}.sp.s-degraded .spk polyline{stroke:var(--c)}
+.spc{display:flex;justify-content:space-between;gap:.5em;font-size:.75em;color:var(--mu)}
+.xd .bars{height:1em;margin-top:auto}
+.xd .bars>:nth-last-child(n+31){display:none}
 .cg{list-style:none;margin:0;padding:0}
 .cg li{display:flex;align-items:center;gap:.6em;padding:.5em .9em}
 .cg li+li{border-top:1px solid var(--ln)}

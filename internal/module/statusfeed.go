@@ -9,7 +9,8 @@ import (
 // StatusFeed liefert Eintraege einer anderen Quelle als der Healthchecks fuer die Statusseiten (Monitor64: Hosts und
 // einzeln aufgenommene Dienste). Die Quelle eines Eintrags ist ein Text mit eigenem Praefix (Monitor64:
 // "m64:host:<uid>" bzw. "m64:svc:<uid>/<key>"), der statt des Check-Tokens am Eintrag steht. Die Statusseite zeigt
-// davon nur Name und Zustand; die Quelle liefert deshalb keine Werte, Adressen oder Fehlertexte.
+// davon Name und Zustand; Werte (Auslastung, Messwerte, 24-Std.-Verlauf) nur, wenn die Seite die Ansicht "Kacheln mit
+// Details" gewaehlt hat (StatusQuery.Details) - nie Adressen oder Fehlertexte.
 type StatusFeed interface {
 	// StatusTargets liefert die Auswahl fuer den Editor (je Host der Host, danach seine Dienste).
 	StatusTargets(ctx context.Context) ([]StatusTarget, error)
@@ -36,6 +37,7 @@ type StatusQuery struct {
 	History time.Time     // Stoerungen, die nach diesem Zeitpunkt noch liefen (leer = keine)
 	Ahead   time.Duration // Wartungen: laufende und die bis Now+Ahead beginnenden
 	Now     time.Time
+	Details bool // Ansicht "Kacheln mit Details": StatusSource.Meters und Spark mitliefern
 }
 
 // Zustaende einer Quelle (StatusSource.State).
@@ -58,6 +60,19 @@ type StatusSource struct {
 	Bars        []StatusBar      // je Balken der Anfrage
 	Incidents   []StatusIncident // Stoerungen (kritisch bzw. nicht erreichbar, ohne Wartung und Pause), neueste zuerst
 	Maintenance []StatusMaint    // laufende und geplante Wartungen (je Fenster der naechste Termin)
+
+	// nur bei StatusQuery.Details und aktuellem Stand (sonst leer; fehlt = kein Wert, nicht 0)
+	Meters []StatusMeter // Host: CPU, RAM, vollster Datentraeger in %; Dienst: seine Messwerte mit Schwelle (hoechstens 3)
+	Spark  []float64     // Verlauf der letzten 24 Std. (Mittelwerte): Host CPU, Dienst sein erster Messwert
+}
+
+// StatusMeter ist ein Wert fuer die Ansicht "Kacheln mit Details".
+type StatusMeter struct {
+	Name  string  // cpu | ram | disk (Host) bzw. Name des Messwerts (Dienst)
+	Label string  // Anzeigename in der Sprache der Anfrage
+	Value float64 //
+	Unit  string  // %, °C, B, B/s, Mbit/s oder leer (Anzahl)
+	State string  // ok | warn | crit (Schwelle)
 }
 
 // StatusBar sind die Zeiten eines Balkens.

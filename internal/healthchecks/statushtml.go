@@ -142,6 +142,20 @@ type stItem struct {
 	FirstDay  string
 	FirstHour string // Stundenbalken (Zeitraum 24 h): erste Stunde (statusHourLabel) in der Zeitzone der Node
 	NoData    string // title fuer "–" (keine Daten)
+
+	// Ansicht "Kacheln mit Details": Werte und Verlauf (Monitor64)
+	Meters   []stMeter
+	Spark    template.HTML
+	SparkCap string
+	SparkMax string
+}
+
+// stMeter ist ein Wert in einer Kachel mit Details (Balken nur bei Prozent).
+type stMeter struct {
+	Label string
+	Text  string
+	State string       // ok | warn | crit
+	Width template.CSS // Breite des Balkens ("" = kein Balken)
 }
 
 type stMaint struct {
@@ -289,7 +303,7 @@ func stBuildPage(v *StatusView, o statusRenderOpts) *stPage {
 		p.Title = p.T("hc.status.pub.title")
 	}
 	p.Layout = v.Layout
-	if p.Layout != "tiles" && p.Layout != "compact" {
+	if p.Layout != "tiles" && p.Layout != "details" && p.Layout != "compact" {
 		p.Layout = "list"
 	}
 	p.Scheme = "light dark"
@@ -469,7 +483,10 @@ func (p *stPage) group(g StatusViewGroup, total int) stGroup {
 		if it.Uptime < 0 {
 			si.NoData = p.T("hc.status.pub.nodata")
 		}
-		if p.Layout == "list" && len(it.Bars) > 0 {
+		if p.Layout == "details" {
+			p.details(&si, it)
+		}
+		if (p.Layout == "list" || p.Layout == "details") && len(it.Bars) > 0 {
 			si.Bars, si.BarsLabel = p.bars(it.Bars)
 			if stHourly(it.Bars) {
 				si.FirstHour = it.Bars[0].Day
@@ -492,6 +509,94 @@ func (p *stPage) group(g StatusViewGroup, total int) stGroup {
 	}
 	sg.Open = flag || total <= stOpenAllMax
 	return sg
+}
+
+// details setzt Werte und Verlauf einer Kachel mit Details (Monitor64; Beschriftungen kommen fertig aus dem Modul).
+func (p *stPage) details(si *stItem, it StatusViewItem) {
+	for _, mt := range it.Meters {
+		st := mt.State
+		if st != "warn" && st != "crit" {
+			st = "ok"
+		}
+		m := stMeter{Label: mt.Label, Text: p.value(mt.Value, mt.Unit), State: st}
+		if mt.Unit == "%" {
+			m.Width = template.CSS("width:" + strconv.FormatFloat(math.Round(min(max(mt.Value, 0), 100)*10)/10, 'f', -1, 64) + "%")
+		}
+		si.Meters = append(si.Meters, m)
+	}
+	if len(it.Spark) < 2 {
+		return
+	}
+	unit, name := "%", "CPU" // Host: CPU-Verlauf; Dienst: Verlauf des ersten Messwerts
+	if len(it.Meters) > 0 && it.Meters[0].Name != "cpu" && it.Meters[0].Name != "ram" && it.Meters[0].Name != "disk" {
+		unit, name = it.Meters[0].Unit, it.Meters[0].Label
+	}
+	lo, hi := it.Spark[0], it.Spark[0]
+	for _, v := range it.Spark {
+		lo, hi = min(lo, v), max(hi, v)
+	}
+	rg := hi - lo
+	if rg == 0 {
+		rg = 1
+	}
+	pts := make([]string, len(it.Spark))
+	for i, v := range it.Spark {
+		pts[i] = strconv.FormatFloat(float64(i)/float64(len(it.Spark)-1)*100, 'f', 1, 64) + "," + strconv.FormatFloat(26-(v-lo)/rg*24, 'f', 1, 64)
+	}
+	line := strings.Join(pts, " ")
+	// nur Zahlen aus dem Server, keine Eingaben: als HTML sicher
+	si.Spark = template.HTML(`<svg class="spk" viewBox="0 0 100 28" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,28 ` + line +
+		` 100,28"/><polyline points="` + line + `"/></svg>`)
+	si.SparkCap = p.T("hc.status.pub.spark", "name", name)
+	si.SparkMax = p.T("hc.status.pub.spark_max", "value", p.value(hi, unit))
+}
+
+// value formatiert einen Messwert (Einheiten wie Monitor64).
+func (p *stPage) value(v float64, unit string) string {
+	num := func(x float64, dec int) string {
+		s := strconv.FormatFloat(x, 'f', dec, 64)
+		if p.Lang == "de" {
+			s = strings.Replace(s, ".", ",", 1)
+		}
+		return s
+	}
+	bytes := func(x float64) string {
+		units := []string{"B", "KB", "MB", "GB", "TB", "PB"}
+		i := 0
+		for math.Abs(x) >= 1024 && i < len(units)-1 {
+			x /= 1024
+			i++
+		}
+		dec := 0
+		if i > 0 && math.Abs(x) < 10 {
+			dec = 1
+		}
+		return num(x, dec) + " " + units[i]
+	}
+	switch unit {
+	case "%":
+		return num(v, 0) + " %"
+	case "°C":
+		return num(v, 1) + " °C"
+	case "B":
+		return bytes(v)
+	case "B/s":
+		return bytes(v) + "/s"
+	case "Mbit/s":
+		if v >= 1000 {
+			return num(v/1000, 1) + " Gbit/s"
+		}
+		if v < 10 {
+			return num(v, 1) + " Mbit/s"
+		}
+		return num(v, 0) + " Mbit/s"
+	case "":
+		if v == math.Trunc(v) {
+			return num(v, 0)
+		}
+		return num(v, 1)
+	}
+	return num(v, 1) + " " + unit
 }
 
 func stValidItemState(s string) bool {

@@ -4,6 +4,7 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- Status pages: new view “Tiles with details” with CPU, RAM, disk and 24-hour history of Monitor64 systems or the measured values of single services, also in status.json (#218).
 - PROXY64: the reachability check of the target can be turned off for streams, as for proxy hosts.
 - Monitor64: Proxmox guests with a reused VMID show the new name (#303); copied fingerprints (e.g. “SHA256 Fingerprint=…”) are accepted as pin, save errors show in the dialog (#301).
 - DNS64: searching the query log for an IP address shows only that client (not also 10.0.2.178 for 10.0.2.17).

@@ -4177,8 +4177,10 @@
             "enum": [
               "list",
               "tiles",
+              "details",
               "compact"
-            ]
+            ],
+            "description": "details = Kacheln mit Details: zeigt bei Monitor64-Eintraegen Auslastung, Messwerte und den 24-Std.-Verlauf (oeffentlich, auch in status.json)"
           },
           "theme": {
             "type": "string",

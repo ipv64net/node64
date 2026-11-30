@@ -3073,7 +3073,9 @@
         "nodata": "Keine Daten",
         "section_checks": "Dienste",
         "section_systems": "Systeme",
-        "group_other": "Weitere"
+        "group_other": "Weitere",
+        "spark": "{name}, letzte 24 Std.",
+        "spark_max": "max. {value}"
       },
       "hint": "Öffentliche Statusseiten aus deinen Healthchecks: nur Namen, Zustand, Verfügbarkeit, Störungen, Wartungen und Ankündigungen – nie Ziele, IPs oder Fehlermeldungen.",
       "empty": "Noch keine Statusseite. Statusseiten sind aus, bis du eine anlegst und einschaltest.",
@@ -3104,6 +3106,8 @@
       "layout_list": "Liste",
       "layout_tiles": "Kacheln (Monitor/TV)",
       "layout_compact": "Kompakt (zum Einbetten)",
+      "layout_details": "Kacheln mit Details (Monitor64-Werte)",
+      "layout_hint": "„Kacheln mit Details“ zeigt bei Monitor64-Systemen CPU, RAM, Datenträger und den CPU-Verlauf der letzten 24 Stunden, bei einzelnen Diensten ihre Messwerte – öffentlich auf der Seite und in status.json.",
       "lang": "Sprache",
       "lang_auto": "wie Browser",
       "accent": "Akzentfarbe",
