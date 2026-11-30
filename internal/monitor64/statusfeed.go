@@ -996,9 +996,11 @@ func (m *Module) statusDetails(src *module.StatusSource, h *Host, v *HostView, k
 			if !mt.StaleAt.IsZero() {
 				continue
 			}
-			label := mt.Name
+			label := mt.Name // ohne Schwelle: bekannte Messwerte mit Namen (monitor64.metric.*), sonst der Name
 			if k := firstNonEmpty(mt.RuleKind, mt.Rule); k != "" {
 				label = tr("monitor64.kind." + kindKey(k))
+			} else if mk := "monitor64.metric." + mt.Name; tr(mk) != mk {
+				label = tr(mk)
 			}
 			src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Name, Label: label, Value: mt.Value, Unit: mt.Unit, State: stateName(mt.Status.Level)})
 		}

@@ -8020,6 +8020,7 @@
         "crc_errors": "CRC-Fehler der Verbindung"
       }
     },
+    "metric": {"pending": "Ausstehende Updates", "security": "Sicherheitsupdates"},
     "sel": {
       "toggle": "Auswählen",
       "filter": "Dienste filtern …",

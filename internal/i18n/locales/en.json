@@ -8020,6 +8020,7 @@
         "crc_errors": "Interface CRC errors"
       }
     },
+    "metric": {"pending": "Pending updates", "security": "Security updates"},
     "sel": {
       "toggle": "Select",
       "filter": "Filter services …",
