@@ -1,6 +1,11 @@
 # Monitor64 – Änderungen
 
-## 0.1.29 – 2026-11-29
+## 0.1.29 – 2026-11-30
+
+Behoben:
+
+- Proxmox: Wird eine VMID mit einem neuen Gast (anderer Name) wiederverwendet, übernimmt Monitor64 den neuen Namen. Selbst umbenannte Dienste behalten ihren Namen. Einen schon vorher veralteten Namen einmal von Hand anpassen; danach zieht er mit (#303).
+- Zugang bearbeiten: Kopierte Fingerabdrücke wie „SHA256 Fingerprint=AB:CD:…“ (openssl) oder „Fingerprint (sha256): …“ werden als Pin angenommen, auch mit Leerzeichen. Scheitert das Speichern, steht der Grund jetzt im Dialog statt nur kurz als Meldung (#301).
 
 Neu:
 

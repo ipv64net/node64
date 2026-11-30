@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"fmt"
 	"log/slog"
+	"net/netip"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -476,8 +477,14 @@ func (s *Store) Recent(ctx context.Context, f LogFilter) ([]LogRow, int64, error
 	}
 	if f.Search != "" {
 		like := "%" + escapeLike(strings.ToLower(f.Search)) + "%"
-		where = append(where, `(domain LIKE ? ESCAPE '\' OR client LIKE ? ESCAPE '\')`)
-		args = append(args, like, like)
+		if ip, err := netip.ParseAddr(strings.TrimSpace(f.Search)); err == nil {
+			// vollstaendige IP: Client genau diese (10.0.2.17 nicht auch 10.0.2.178), Domains weiter als Teilstring
+			where = append(where, `(domain LIKE ? ESCAPE '\' OR client = ?)`)
+			args = append(args, like, ip.Unmap().String())
+		} else {
+			where = append(where, `(domain LIKE ? ESCAPE '\' OR client LIKE ? ESCAPE '\')`)
+			args = append(args, like, like)
+		}
 	}
 	cond := ""
 	if len(where) > 0 {

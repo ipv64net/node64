@@ -1,5 +1,10 @@
 # Änderungen – DNS64
 
+## 1.45.3 – 2026-11-30
+
+### Behoben
+- Abfrage-Log: Die Suche nach einer vollständigen IP-Adresse zeigt nur diesen Client; bisher erschienen bei 10.0.2.17 auch 10.0.2.178, 10.0.2.179 usw. Teile einer Adresse und Domains werden weiter als Teil gesucht (Forum).
+
 ## 1.45.2 – 2026-11-28
 
 ### Behoben

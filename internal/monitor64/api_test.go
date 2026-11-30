@@ -631,3 +631,67 @@ func TestAPITestConnection(t *testing.T) {
 		t.Fatal("hostkey reset not audited")
 	}
 }
+
+// #303: Aendert sich der erkannte Name (Proxmox-VMID mit neuem Gast), zieht der Anzeigename mit - ausser der Nutzer hat
+// den Dienst umbenannt. Ohne gemerkten erkannten Namen (Dienste von vor dem Update) wird er erst gemerkt.
+func TestDiscoveredNameUpdate(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	by := Actor{Kind: "user", Name: "x"}
+	h := &Host{Name: "pve", Address: "192.0.2.21", Kind: "pve", IntervalSec: 60, Paused: true}
+	if err := e.m.store.SaveHost(ctx, h, by); err != nil {
+		t.Fatal(err)
+	}
+	up := func(name string) {
+		t.Helper()
+		if _, err := e.m.store.UpsertDiscovered(ctx, h.UID, []model.Service{{Key: "guest:101", Name: name, Kind: "guest", Default: true}, {Key: "guest:102", Name: "db-" + name, Kind: "guest", Default: true}}, nil, SystemActor); err != nil {
+			t.Fatal(err)
+		}
+	}
+	name := func(key string) string {
+		return e.col(`SELECT name FROM m64_services WHERE host_uid = ? AND key = ?`, h.UID, key)
+	}
+	up("ct-alt")
+	up("ct-neu") // Gast 101 neu angelegt, gleiche VMID
+	if name("guest:101") != "ct-neu" || name("guest:102") != "db-ct-neu" {
+		t.Fatalf("renamed guest not taken over: %q %q", name("guest:101"), name("guest:102"))
+	}
+	if err := e.m.store.UpdateService(ctx, h.UID, "guest:102", svcPatch{Name: func() *string { v := "Datenbank"; return &v }()}, by); err != nil {
+		t.Fatal(err)
+	}
+	up("ct-drei")
+	if name("guest:101") != "ct-drei" || name("guest:102") != "Datenbank" {
+		t.Fatalf("user name must stay: %q %q", name("guest:101"), name("guest:102"))
+	}
+	// Dienst von vor dem Update (found_name leer): erst merken, nicht ueberschreiben
+	if _, err := e.m.st.Writer().ExecContext(ctx, `UPDATE m64_services SET found_name = '', name = 'alt-unbekannt' WHERE host_uid = ? AND key = 'guest:101'`, h.UID); err != nil {
+		t.Fatal(err)
+	}
+	up("ct-vier")
+	if name("guest:101") != "alt-unbekannt" || e.col(`SELECT found_name FROM m64_services WHERE host_uid = ? AND key = 'guest:101'`, h.UID) != "ct-vier" {
+		t.Fatalf("legacy row: %q", name("guest:101"))
+	}
+	up("ct-fuenf")
+	if name("guest:101") != "alt-unbekannt" {
+		t.Fatal("legacy name differs from the remembered one: treated as renamed, stays")
+	}
+}
+
+// #301: kopierte Fingerabdruecke (openssl, Proxmox, mit Leerzeichen) werden als Pin angenommen.
+func TestNormPin(t *testing.T) {
+	hex := "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89"
+	for in, want := range map[string]string{
+		hex:                                 "" + hex,
+		"SHA256 Fingerprint=" + hex:         hex,
+		"sha256 Fingerprint=" + hex:         hex,
+		"Fingerprint (sha256): " + hex:      hex,
+		"  " + hex + "  ":                   hex,
+		"ab cd ef 01":                       "abcdef01",
+		"SHA256:" + strings.Repeat("A", 43): "SHA256:" + strings.Repeat("A", 43),
+		"kein pin":                          "kein pin",
+	} {
+		if got := normPin(in); got != want {
+			t.Errorf("normPin(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

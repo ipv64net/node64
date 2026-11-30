@@ -7,6 +7,29 @@ import (
 	"time"
 )
 
+// Forum ToDo #90: Suche nach einer vollstaendigen IP zeigt nur diesen Client, nicht 10.0.2.178 bei 10.0.2.17;
+// Teile einer Adresse und Domains bleiben Teilstring-Suche.
+func TestRecentSearchExactIP(t *testing.T) {
+	s := aggStore(t)
+	now := time.Now()
+	s.write([]Entry{
+		{Time: now, Client: "10.0.2.17", Domain: "a.example", QType: "A", Status: StatusAllowed},
+		{Time: now, Client: "10.0.2.178", Domain: "b.example", QType: "A", Status: StatusAllowed},
+		{Time: now, Client: "10.0.2.179", Domain: "c.example", QType: "A", Status: StatusAllowed},
+	})
+	ctx := context.Background()
+	rows, total, err := s.Recent(ctx, LogFilter{Search: "10.0.2.17", Limit: 50})
+	if err != nil || total != 1 || len(rows) != 1 || rows[0].Client != "10.0.2.17" {
+		t.Fatalf("exact ip: %+v total=%d err=%v", rows, total, err)
+	}
+	if _, total, _ = s.Recent(ctx, LogFilter{Search: "10.0.2.", Limit: 50}); total != 3 {
+		t.Fatalf("partial address must stay a substring search: %d", total)
+	}
+	if _, total, _ = s.Recent(ctx, LogFilter{Search: "b.exam", Limit: 50}); total != 1 {
+		t.Fatalf("domain search: %d", total)
+	}
+}
+
 // TopPage: Seiten, Gesamtzahl, Suche und Sortierung der vollstaendigen Top-Liste (Seite "Alle anzeigen").
 func TestTopPage(t *testing.T) {
 	s := aggStore(t)

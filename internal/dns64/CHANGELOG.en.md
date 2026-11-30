@@ -1,5 +1,10 @@
 # Changes – DNS64
 
+## 1.45.3 – 2026-11-30
+
+### Fixed
+- Query log: searching for a complete IP address shows only that client; previously 10.0.2.17 also listed 10.0.2.178, 10.0.2.179 and so on. Parts of an address and domains are still searched as substrings (forum).
+
 ## 1.45.2 – 2026-11-28
 
 ### Fixed

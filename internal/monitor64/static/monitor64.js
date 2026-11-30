@@ -1723,7 +1723,11 @@ function pageHost() {
 			var acc = accessFromForm(body, a);
 			if (hk && acc.type === 'ssh') { acc.hostkey = hk; }
 			if (a) { delete acc.type; }
-			return api(a ? 'PUT' : 'POST', a ? au : '/api/monitor64/hosts/' + encodeURIComponent(uid) + '/access', acc).then(function () { close(); toast(L('acc.saved_toast')); return reload(); });
+			return api(a ? 'PUT' : 'POST', a ? au : '/api/monitor64/hosts/' + encodeURIComponent(uid) + '/access', acc).then(function () { close(); toast(L('acc.saved_toast')); return reload(); }, function (e) {
+				// Fehler auch im Dialog zeigen (nicht nur als Toast): sonst wirkt "Speichern" wie erledigt (#301)
+				$('#m64-af-res', body).innerHTML = '<span class="text-danger">' + esc(tx(e.message)) + '</span>';
+				throw e;
+			});
 		} }], true);
 		body.insertAdjacentHTML('beforeend', '<div class="mt-3 small" id="m64-af-res"></div>');
 		$('#m64-af-type', body).onchange = function () { accessShow(body); $('#m64-af-res', body).innerHTML = ''; };
