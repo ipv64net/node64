@@ -56,6 +56,9 @@ type Stream struct {
 
 	// PROXY-Protokoll zum Ziel (#52, nur TCP): "" = aus, v1, v2 (proxyVersion); aendern startet den Stream nicht neu
 	ProxyProtocol string `json:"proxy_protocol,omitempty"`
+
+	// NoProbe: Ziel nicht jede Minute auf Erreichbarkeit pruefen (wie Advanced.NoProbe bei Proxy-Hosts; Discord)
+	NoProbe bool `json:"no_probe,omitempty"`
 }
 
 func (s *Stream) target() string { return net.JoinHostPort(s.TargetHost, strconv.Itoa(s.TargetPort)) }
@@ -126,13 +129,13 @@ func (s *Stream) claims(active map[string]bool) []ports.Claim {
 // ---------------------------------------------------------------- Datenbank
 
 const streamCols = `id, name, enabled, listen_port, tcp, udp, target_host, target_port, tls_cert_id, created_at, updated_at, geo_mode, geo_countries, online_name,
-	bw_down_mbit, bw_up_mbit, proxy_protocol`
+	bw_down_mbit, bw_up_mbit, proxy_protocol, no_probe`
 
 func scanStream(row interface{ Scan(...any) error }) (*Stream, error) {
 	var s Stream
 	var ca, ua, geo string
 	if err := row.Scan(&s.ID, &s.Name, &s.Enabled, &s.ListenPort, &s.TCP, &s.UDP, &s.TargetHost, &s.TargetPort, &s.TLSCertID, &ca, &ua, &s.GeoMode, &geo, &s.OnlineName,
-		&s.BWDownMbit, &s.BWUpMbit, &s.ProxyProtocol); err != nil {
+		&s.BWDownMbit, &s.BWUpMbit, &s.ProxyProtocol, &s.NoProbe); err != nil {
 		return nil, err
 	}
 	if geo != "" {
@@ -194,17 +197,17 @@ func (m *Module) saveStream(ctx context.Context, s *Stream) error {
 	now := store.Now()
 	w := m.core.Writer()
 	args := []any{s.Name, s.Enabled, s.ListenPort, s.TCP, s.UDP, s.TargetHost, s.TargetPort, s.TLSCertID, s.GeoMode, strings.Join(s.GeoCountries, ","), s.OnlineName,
-		s.BWDownMbit, s.BWUpMbit, s.ProxyProtocol}
+		s.BWDownMbit, s.BWUpMbit, s.ProxyProtocol, s.NoProbe}
 	if s.ID == 0 {
 		res, err := w.ExecContext(ctx, `INSERT INTO cdn_streams (name, enabled, listen_port, tcp, udp, target_host, target_port, tls_cert_id, geo_mode, geo_countries,
-			online_name, bw_down_mbit, bw_up_mbit, proxy_protocol, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, append(args, now, now)...)
+			online_name, bw_down_mbit, bw_up_mbit, proxy_protocol, no_probe, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, append(args, now, now)...)
 		if err != nil {
 			return err
 		}
 		s.ID, _ = res.LastInsertId()
 	} else {
 		res, err := w.ExecContext(ctx, `UPDATE cdn_streams SET name = ?, enabled = ?, listen_port = ?, tcp = ?, udp = ?, target_host = ?, target_port = ?,
-			tls_cert_id = ?, geo_mode = ?, geo_countries = ?, online_name = ?, bw_down_mbit = ?, bw_up_mbit = ?, proxy_protocol = ?, updated_at = ? WHERE id = ?`, append(args, now, s.ID)...)
+			tls_cert_id = ?, geo_mode = ?, geo_countries = ?, online_name = ?, bw_down_mbit = ?, bw_up_mbit = ?, proxy_protocol = ?, no_probe = ?, updated_at = ? WHERE id = ?`, append(args, now, s.ID)...)
 		if err != nil {
 			return err
 		}

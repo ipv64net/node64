@@ -1,5 +1,10 @@
 # Änderungen – PROXY64
 
+## 1.58.3 – 2026-11-30
+
+### Neu
+- Streams: Schalter „Ziel auf Erreichbarkeit prüfen“ wie bei den Proxy-Hosts. Ausgeschaltet baut die Node keine Prüfverbindung mehr zum Ziel auf (bisher bei TCP jede Minute) und zeigt keine Erreichbarkeit an.
+
 ## 1.58.2 – 2026-11-28
 
 ### Behoben

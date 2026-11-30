@@ -847,6 +847,7 @@
         "tls_hint": "Mit Zertifikat nimmt der Stream TLS an und reicht unverschlüsselt an das Ziel weiter.",
         "proxy_protocol": "PROXY-Protokoll zum Ziel (nur TCP)",
         "bw_hint": "Bandbreite für alle Verbindungen dieses Streams zusammen, leer oder 0 = unbegrenzt. Darüber wird gebremst, nicht getrennt. Gilt auch über CDN64.",
+        "probe_hint": "Bei TCP baut die Node jede Minute eine kurze Verbindung zum Ziel auf und zeigt die Erreichbarkeit an (UDP lässt sich nicht prüfen). Aus für Ziele, die solche Verbindungen nicht mögen oder protokollieren: dann keine Anzeige „nicht erreichbar“ und keine Verbindung zum Ziel.",
 
         "bw_title": "Bandbreite des Streams (Download/Upload)"
       },

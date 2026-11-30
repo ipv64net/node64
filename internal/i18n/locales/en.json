@@ -847,6 +847,7 @@
         "tls_hint": "With a certificate the stream accepts TLS and forwards unencrypted to the target.",
         "proxy_protocol": "PROXY protocol to the target (TCP only)",
         "bw_hint": "Bandwidth for all connections of this stream together, empty or 0 = unlimited. Above it traffic is throttled, not cut. Also applies via CDN64.",
+        "probe_hint": "For TCP the node opens a short connection to the target every minute and shows whether it is reachable (UDP cannot be checked). Turn it off for targets that dislike or log such connections: then no “unreachable” badge and no connection to the target.",
 
         "bw_title": "Bandwidth of the stream (download/upload)"
       },

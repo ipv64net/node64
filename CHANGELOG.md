@@ -4,6 +4,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- PROXY64: Bei Streams lässt sich die Erreichbarkeitsprüfung des Ziels abschalten, wie bei den Proxy-Hosts.
 - Monitor64: Proxmox-Gäste mit wiederverwendeter VMID zeigen den neuen Namen (#303); kopierte Fingerabdrücke (z. B. „SHA256 Fingerprint=…“) werden als Pin angenommen, Fehler beim Speichern stehen im Dialog (#301).
 - DNS64: Die Suche nach einer IP-Adresse im Abfrage-Log zeigt nur diesen Client (nicht auch 10.0.2.178 bei 10.0.2.17).
 - Monitor64: Eigenen SSH-Schlüssel verwenden statt des von Node64 erzeugten (Einstellungen › Agent, Forum 5321).

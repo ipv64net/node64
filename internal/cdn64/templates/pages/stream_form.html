@@ -76,6 +76,9 @@
 				</div>
 				{{with index $d.Errors "bw"}}<div class="invalid-feedback d-block">{{.}}</div>{{end}}
 				<div class="form-text mb-3">{{.T "cdn64.streams.f.bw_hint"}}</div>
+				<input type="hidden" name="has_probe" value="1">
+				<div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="probe" id="probe"{{if not $s.NoProbe}} checked{{end}}><label class="form-check-label" for="probe">{{.T "cdn64.f.probe"}}</label></div>
+				<div class="form-text mb-3">{{.T "cdn64.streams.f.probe_hint"}}</div>
 				<div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="enabled" id="enabled"{{if $s.Enabled}} checked{{end}}><label class="form-check-label" for="enabled">{{.T "cdn64.f.enabled"}}</label></div>
 			</div>
 			<div class="card-footer d-flex gap-2">
