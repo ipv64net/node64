@@ -556,7 +556,7 @@ func TestStatusM64Details(t *testing.T) {
 	f.srcs["m64:host:HOSTUID1"] = nas
 	svc := f.srcs["m64:svc:HOSTUID1/postgres-geheim"]
 	svc.Meters = []module.StatusMeter{{Name: "pending", Label: "Updates", Value: 5, State: "ok"}, {Name: "size", Label: "Größe", Value: 3.5 * 1024 * 1024 * 1024, Unit: "B", State: "ok"}}
-	svc.Spark = []float64{1, 5}
+	svc.Spark, svc.SparkLabel = []float64{1, 5}, "Updates"
 	f.srcs["m64:svc:HOSTUID1/postgres-geheim"] = svc
 	m.SetMonitor64Status(func() module.StatusFeed { return f })
 	page := &StatusPage{Slug: "det", Title: "Status", Enabled: true, PublishNode: true, ShowUptime: true, Days: 30, Layout: "details", Lang: "de",
@@ -587,6 +587,10 @@ func TestStatusM64Details(t *testing.T) {
 		case "Speicher":
 			if len(it.Meters) != 3 || it.Meters[1].Name != "ram" || it.Meters[1].State != "warn" || len(it.Spark) != 4 {
 				t.Fatalf("json meters: %+v", it)
+			}
+		case "Datenbank": // Name des Verlaufs aus der Quelle, nicht aus dem ersten Messwert geraten
+			if it.SparkLabel != "Updates" || it.SparkUnit != "" {
+				t.Fatalf("json spark label: %+v", it)
 			}
 		case "Internet": // nicht erreichbar: keine Werte (fehlt statt 0)
 			if it.Meters != nil || it.Spark != nil {

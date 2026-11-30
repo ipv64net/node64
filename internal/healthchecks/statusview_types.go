@@ -55,6 +55,9 @@ type StatusViewItem struct {
 	// kein Wert (nicht 0)
 	Meters []StatusViewMeter `json:"meters,omitempty"` // Host: CPU, RAM, Datentraeger in %; Dienst: Messwerte mit Schwelle
 	Spark  []float64         `json:"spark,omitempty"`  // Verlauf 24 Std. (Mittelwerte, aelteste zuerst): Host CPU, Dienst erster Messwert
+	// Name und Einheit des Verlaufs (nur mit Spark)
+	SparkLabel string `json:"spark_label,omitempty"`
+	SparkUnit  string `json:"spark_unit,omitempty"`
 }
 
 // StatusViewMeter ist ein Wert eines Monitor64-Eintrags.

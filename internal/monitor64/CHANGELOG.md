@@ -4,13 +4,13 @@
 
 Behoben:
 
-- Proxmox: Wird eine VMID mit einem neuen Gast (anderer Name) wiederverwendet, übernimmt Monitor64 den neuen Namen. Selbst umbenannte Dienste behalten ihren Namen. Einen schon vorher veralteten Namen einmal von Hand anpassen; danach zieht er mit (#303).
+- Proxmox: Wird eine VMID mit einem neuen Gast (anderer Name) wiederverwendet, übernimmt Monitor64 den neuen Namen. Selbst umbenannte Dienste behalten ihren Namen. Einen schon vorher veralteten Namen einmal von Hand anpassen; danach zieht er mit – auch nach einem Wechsel der Node im Cluster und nach Export/Import (#303).
 - Zugang bearbeiten: Kopierte Fingerabdrücke wie „SHA256 Fingerprint=AB:CD:…“ (openssl) oder „Fingerprint (sha256): …“ werden als Pin angenommen, auch mit Leerzeichen. Scheitert das Speichern, steht der Grund jetzt im Dialog statt nur kurz als Meldung (#301).
 
 Neu:
 
 - Statusseiten, Ansicht „Kacheln mit Details“: Monitor64 liefert dafür die Balken der Kachel (CPU, RAM, vollster Datenträger), den CPU-Verlauf der letzten 24 Stunden und bei einzeln aufgenommenen Diensten bis zu drei Messwerte mit Schwelle samt Verlauf – auch für Hosts, die eine andere Node im Cluster überwacht (#218).
-- Einstellungen › Agent: „Eigenen Schlüssel verwenden“ setzt einen selbst erzeugten privaten Schlüssel (OpenSSH oder PEM ohne Passphrase; ed25519, ECDSA oder RSA ab 2048 Bit) statt des von Node64 erzeugten. Wie beim Schlüsselwechsel werden Agents automatisch umgestellt; SSH-Hosts brauchen die neue Zeile in authorized_keys (Forum 5321).
+- Einstellungen › Agent: „Eigenen Schlüssel verwenden“ setzt einen selbst erzeugten privaten Schlüssel (OpenSSH oder PEM ohne Passphrase; ed25519, ECDSA oder RSA ab 2048 Bit) statt des von Node64 erzeugten. Wie beim Schlüsselwechsel werden Agents automatisch umgestellt; SSH-Hosts brauchen die neue Zeile in authorized_keys. Passt der Schlüssel nicht, steht der Grund im Dialog (Forum 5321).
 
 ## 0.1.28 – 2026-11-25
 

@@ -3,7 +3,7 @@
 ## 1.58.3 – 2026-11-30
 
 ### New
-- Streams: switch “Check target reachability” as for proxy hosts. When off, the node no longer opens a check connection to the target (so far every minute for TCP) and shows no reachability.
+- Streams: switch “Check target reachability” as for proxy hosts. When off, the node no longer opens a check connection to the target (so far every minute for TCP) and shows no reachability. In the API the field is `no_probe`.
 
 ## 1.58.2 – 2026-11-28
 

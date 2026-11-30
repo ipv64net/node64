@@ -830,6 +830,8 @@ func (m *Module) buildStatusView(ctx context.Context, p *StatusPage, lang string
 		bars   []StatusViewDay
 		meters []StatusViewMeter
 		spark  []float64
+		sparkL string
+		sparkU string
 	}
 	tv := make(map[string]*tokView, len(tokens))
 	for _, tok := range tokens {
@@ -873,7 +875,7 @@ func (m *Module) buildStatusView(ctx context.Context, p *StatusPage, lang string
 		if s == nil {
 			continue
 		}
-		x := &tokView{state: statusM64State(s.State), bars: make([]StatusViewDay, n), spark: s.Spark}
+		x := &tokView{state: statusM64State(s.State), bars: make([]StatusViewDay, n), spark: s.Spark, sparkL: s.SparkLabel, sparkU: s.SparkUnit}
 		for _, mt := range s.Meters {
 			x.meters = append(x.meters, StatusViewMeter{Name: mt.Name, Label: mt.Label, Value: mt.Value, Unit: mt.Unit, State: mt.State})
 		}
@@ -958,7 +960,7 @@ func (m *Module) buildStatusView(ctx context.Context, p *StatusPage, lang string
 					label = s.Name
 				}
 			}
-			vg.Items = append(vg.Items, StatusViewItem{ID: it.ID, Label: label, State: x.state, Uptime: x.uptime, Bars: x.bars, Meters: x.meters, Spark: x.spark})
+			vg.Items = append(vg.Items, StatusViewItem{ID: it.ID, Label: label, State: x.state, Uptime: x.uptime, Bars: x.bars, Meters: x.meters, Spark: x.spark, SparkLabel: x.sparkL, SparkUnit: x.sparkU})
 			states = append(states, x.state)
 			labelOf[it.Token] = append(labelOf[it.Token], label)
 			incItems = append(incItems, incItem{label, it.Token})

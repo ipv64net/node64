@@ -295,10 +295,10 @@ const (
 	maxSecretDocker = 64 << 10
 )
 
-// cleanAccessConfig prueft die Konfiguration eines Zugangs (streng, ohne Geheimnisse) und gibt sie normiert zurueck.
-// normPin: kopierter Fingerabdruck in der Form, die rePin erwartet (#301): "SHA256 Fingerprint=AB:CD:..." (openssl),
-// "Fingerprint (sha256): ab cd ..." oder Hex mit Leerzeichen werden zu Hex mit Doppelpunkten; SSH-Host-Keys
-// ("SHA256:...") und bereits gueltige Angaben bleiben, wie sie sind.
+// normPin: kopierter Fingerabdruck in der Form, die rePin erwartet (#301): bei "SHA256 Fingerprint=AB:CD:..." (openssl)
+// oder "Fingerprint (sha256): ab cd ..." faellt die Vorsilbe weg, Leerzeichen werden entfernt (Doppelpunkte bleiben, Hex
+// mit Leerzeichen wird zu Hex ohne Trennzeichen); SSH-Host-Keys ("SHA256:...") und bereits gueltige Angaben bleiben, wie
+// sie sind.
 func normPin(p string) string {
 	p = strings.TrimSpace(p)
 	if rePin.MatchString(p) {
@@ -311,6 +311,7 @@ func normPin(p string) string {
 	return p
 }
 
+// cleanAccessConfig prueft die Konfiguration eines Zugangs (streng, ohne Geheimnisse) und gibt sie normiert zurueck.
 func cleanAccessConfig(typ string, raw json.RawMessage) (json.RawMessage, error) {
 	var c accessConfig
 	if len(raw) > 0 && string(raw) != "null" {

@@ -656,8 +656,8 @@ func TestStatusFeedDetails(t *testing.T) {
 	if strings.Join(got, ",") != "cpu=42%:ok,ram=63%:warn,disk=88%:crit" {
 		t.Fatalf("host meters: %v", got)
 	}
-	if len(res[host].Spark) < 2 {
-		t.Fatalf("host spark: %v", res[host].Spark)
+	if len(res[host].Spark) < 2 || res[host].SparkLabel == "" || res[host].SparkUnit != "%" {
+		t.Fatalf("host spark: %v %q %q", res[host].Spark, res[host].SparkLabel, res[host].SparkUnit)
 	}
 	got = nil
 	for _, mt := range res[upd].Meters {
@@ -666,7 +666,7 @@ func TestStatusFeedDetails(t *testing.T) {
 	if strings.Join(got, ",") != "pending=5:ok,security=2:warn" { // nur Messwerte mit Schwelle
 		t.Fatalf("service meters: %v", got)
 	}
-	if res[dn].Meters != nil || res[dn].Spark != nil {
+	if res[dn].Meters != nil || res[dn].Spark != nil || res[dn].SparkLabel != "" {
 		t.Fatalf("unreachable host with values: %+v", res[dn])
 	}
 }

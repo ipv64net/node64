@@ -2481,6 +2481,10 @@
               "v2"
             ],
             "description": "nur TCP: PROXY-Protokoll zum Ziel (#52), \"\" = aus, v1 = Text, v2 = binär (wie HAProxy send-proxy/send-proxy-v2). Der Kopf mit der echten Besucher-Adresse (auch über CDN64) geht vor allen Daten an das Ziel; nur einschalten, wenn das Ziel ihn erwartet (z. B. Postfix/Dovecot bei mailcow). Bei reinen UDP-Streams oder unbekannten Werten 422; ändern startet den Stream nicht neu"
+          },
+          "no_probe": {
+            "type": "boolean",
+            "description": "true = Ziel nicht jede Minute auf Erreichbarkeit prüfen (keine Prüfverbindung, keine Anzeige), wie advanced.no_probe bei Hosts; Standard false"
           }
         }
       },
@@ -2525,6 +2529,10 @@
           },
           "running": {
             "type": "boolean"
+          },
+          "no_probe": {
+            "type": "boolean",
+            "description": "Erreichbarkeit des Ziels wird nicht geprüft (dann ohne reach)"
           },
           "reach": {
             "type": "object"

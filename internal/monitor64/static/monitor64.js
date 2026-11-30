@@ -2542,12 +2542,19 @@ function pageSettings() {
 	if (own) {
 		own.onclick = function () {
 			modal(L('st.key_own'), '<p class="small">' + esc(L('st.key_own_text')) + '</p><label class="form-label small" for="m64-key-pem">' + esc(L('st.key_own_label')) + '</label>' +
-				'<textarea class="form-control font-monospace small" id="m64-key-pem" rows="8" spellcheck="false" autocomplete="off" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>',
+				'<textarea class="form-control font-monospace small" id="m64-key-pem" rows="8" spellcheck="false" autocomplete="off" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>' +
+				'<div class="alert alert-danger small py-2 mt-2 mb-0" id="m64-key-err" role="alert" hidden></div>',
 			[{ label: L('cancel') }, { label: L('st.key_own_use'), cls: 'btn-primary', click: function (close) {
+				var err = $('#m64-key-err');
+				err.hidden = true;
 				return api('POST', '/api/monitor64/cluster/keys/import', { pem: $('#m64-key-pem').value }).then(function () {
 					close();
 					toast(L('st.key_own_toast'));
 					setTimeout(function () { location.reload(); }, 1200);
+				}, function (e) { // Fehler im Dialog stehen lassen (Schluessel korrigieren), abgelaufene Sitzung wie sonst
+					if (e && e.session) { throw e; }
+					err.textContent = e && e.message ? tx(e.message) : String(e);
+					err.hidden = false;
 				});
 			} }]);
 		};

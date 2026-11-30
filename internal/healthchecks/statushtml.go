@@ -527,9 +527,9 @@ func (p *stPage) details(si *stItem, it StatusViewItem) {
 	if len(it.Spark) < 2 {
 		return
 	}
-	unit, name := "%", "CPU" // Host: CPU-Verlauf; Dienst: Verlauf des ersten Messwerts
-	if len(it.Meters) > 0 && it.Meters[0].Name != "cpu" && it.Meters[0].Name != "ram" && it.Meters[0].Name != "disk" {
-		unit, name = it.Meters[0].Unit, it.Meters[0].Label
+	unit, name := it.SparkUnit, it.SparkLabel // Host: CPU-Verlauf; Dienst: Verlauf des ersten Messwerts
+	if name == "" {
+		unit, name = "%", "CPU"
 	}
 	lo, hi := it.Spark[0], it.Spark[0]
 	for _, v := range it.Spark {

@@ -675,6 +675,15 @@ func TestDiscoveredNameUpdate(t *testing.T) {
 	if name("guest:101") != "alt-unbekannt" {
 		t.Fatal("legacy name differs from the remembered one: treated as renamed, stays")
 	}
+	// Export bzw. Cluster tragen den erkannten Namen mit (sonst zieht der Name nach Failover/Import nicht mehr mit)
+	ex, err := e.m.Export(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(ex)
+	if !strings.Contains(string(b), `"found_name":"ct-fuenf"`) {
+		t.Fatal("found_name missing in export")
+	}
 }
 
 // #301: kopierte Fingerabdruecke (openssl, Proxmox, mit Leerzeichen) werden als Pin angenommen.

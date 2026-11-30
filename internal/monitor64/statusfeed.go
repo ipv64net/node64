@@ -947,6 +947,11 @@ func (m *Module) StatusSources(ctx context.Context, q module.StatusQuery) (map[s
 			}
 		}
 	}
+	for _, it := range sparkItems { // Name des Verlaufs nur mit Verlauf
+		if src := out[it.ID]; src != nil && src.Spark == nil {
+			src.SparkLabel, src.SparkUnit = "", ""
+		}
+	}
 	return out, nil
 }
 
@@ -971,6 +976,7 @@ func (m *Module) statusDetails(src *module.StatusSource, h *Host, v *HostView, k
 		}
 		for _, s := range v.Services {
 			if s.Kind == "cpu" {
+				src.SparkLabel, src.SparkUnit = tr("monitor64.ov.m_cpu"), "%"
 				return [2]string{s.Key, "util"}, true
 			}
 		}
@@ -989,6 +995,15 @@ func (m *Module) statusDetails(src *module.StatusSource, h *Host, v *HostView, k
 		if len(pick) == 0 {
 			pick = s.Metrics
 		}
+		label := func(mt MetricView) string { // ohne Schwelle: bekannte Messwerte mit Namen (monitor64.metric.*), sonst der Name
+			if k := firstNonEmpty(mt.RuleKind, mt.Rule); k != "" {
+				return tr("monitor64.kind." + kindKey(k))
+			}
+			if mk := "monitor64.metric." + mt.Name; tr(mk) != mk {
+				return tr(mk)
+			}
+			return mt.Name
+		}
 		for _, mt := range pick {
 			if len(src.Meters) >= 3 {
 				break
@@ -996,15 +1011,10 @@ func (m *Module) statusDetails(src *module.StatusSource, h *Host, v *HostView, k
 			if !mt.StaleAt.IsZero() {
 				continue
 			}
-			label := mt.Name // ohne Schwelle: bekannte Messwerte mit Namen (monitor64.metric.*), sonst der Name
-			if k := firstNonEmpty(mt.RuleKind, mt.Rule); k != "" {
-				label = tr("monitor64.kind." + kindKey(k))
-			} else if mk := "monitor64.metric." + mt.Name; tr(mk) != mk {
-				label = tr(mk)
-			}
-			src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Name, Label: label, Value: mt.Value, Unit: mt.Unit, State: stateName(mt.Status.Level)})
+			src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Name, Label: label(mt), Value: mt.Value, Unit: mt.Unit, State: stateName(mt.Status.Level)})
 		}
 		if len(pick) > 0 {
+			src.SparkLabel, src.SparkUnit = label(pick[0]), pick[0].Unit
 			return [2]string{s.Key, pick[0].Name}, true
 		}
 	}

@@ -19,7 +19,7 @@ import (
 
 // colDefaults: spaeter dazugekommene Spalten mit ihrem Wert, wenn ein Export bzw. eine Node einer aelteren Version
 // sie nicht liefert.
-var colDefaults = map[string]any{"offline_ok": int64(0)}
+var colDefaults = map[string]any{"offline_ok": int64(0), "found_name": ""}
 
 // exportTables: Tabellen mit ihren Spalten (ohne id); uid ist der Schluessel beim Import.
 var exportTables = []struct {
@@ -28,7 +28,7 @@ var exportTables = []struct {
 }{
 	{"m64_hosts", []string{"uid", "name", "address", "kind", "group_name", "tags", "interval_sec", "owner_node", "preferred_node", "backup_nodes", "agent_autoupd", "paused", "offline_ok", "notes", "created_at", "created_by", "updated_at", "updated_by", "deleted"}},
 	{"m64_access", []string{"uid", "host_uid", "type", "config", "secret", "hostkey", "enabled", "updated_at", "updated_by", "deleted"}},
-	{"m64_services", []string{"uid", "host_uid", "key", "name", "kind", "adopted", "vanished_at", "via", "host_rule", "soll", "report", "updated_at", "updated_by", "deleted"}},
+	{"m64_services", []string{"uid", "host_uid", "key", "name", "found_name", "kind", "adopted", "vanished_at", "via", "host_rule", "soll", "report", "updated_at", "updated_by", "deleted"}},
 	{"m64_host_rules", []string{"uid", "host_uid", "kind", "rule", "updated_at", "updated_by", "deleted"}},
 	{"m64_overrides", []string{"uid", "scope", "position", "target_type", "target", "kind", "data", "updated_at", "updated_by", "deleted"}},
 	{"m64_maint", []string{"uid", "title", "targets", "start_at", "end_at", "recur", "ended_at", "created_by", "updated_at", "updated_by", "deleted"}},

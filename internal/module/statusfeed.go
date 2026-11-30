@@ -64,6 +64,8 @@ type StatusSource struct {
 	// nur bei StatusQuery.Details und aktuellem Stand (sonst leer; fehlt = kein Wert, nicht 0)
 	Meters []StatusMeter // Host: CPU, RAM, vollster Datentraeger in %; Dienst: seine Messwerte mit Schwelle (hoechstens 3)
 	Spark  []float64     // Verlauf der letzten 24 Std. (Mittelwerte): Host CPU, Dienst sein erster Messwert
+	// Name und Einheit des Verlaufs (nur mit Spark)
+	SparkLabel, SparkUnit string
 }
 
 // StatusMeter ist ein Wert fuer die Ansicht "Kacheln mit Details".
