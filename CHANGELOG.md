@@ -4,7 +4,9 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
-- Healthchecks auf ipv64.net: Ein Check blieb gelegentlich „Gestört“, obwohl alle aktuellen Messstellen OK meldeten (Neubewertung beim Zustandswechsel gescheitert bzw. die gestörte Messstelle misst nicht mehr). Die hubs prüfen das jetzt jede Minute nach und bewerten neu (mit dem nächsten Update der hubs).
+## 1.7.16 – 2026-12-03
+
+- Healthchecks auf ipv64.net: Ein Check blieb gelegentlich „Gestört“, obwohl alle aktuellen Messstellen OK meldeten (Neubewertung beim Zustandswechsel gescheitert bzw. die gestörte Messstelle misst nicht mehr). Das wird jetzt jede Minute nachgeprüft und neu bewertet (seit 2026-12-03 aktiv).
 - PROXY64: Zertifikate „Alias über ipv64“ mit ipv64-Namen und eigener Domain gemischt funktionieren (#307); Proxy-Hosts lassen sich duplizieren (Forum 4974).
 - DNS64: CDN64-Namen im Heimnetz direkt zur Node jetzt abschaltbar und im Abfrage-Log erkennbar (Forum 5361); keine Upstream-Meldungen mehr nach kurzer Zwangstrennung, gleichzeitige Ausfälle in einer Meldung (#289).
 - Monitor64: SNMP-Aussetzer einzelner Werte (QNAP) führen nicht mehr zu „Unbekannt“ (#306); Regel für alle ausstehenden Updates, Standard aus (#302); eigene Werte auf der Kachel der Übersicht, z. B. Toner (Forum 5349).
