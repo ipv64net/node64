@@ -1,5 +1,13 @@
 # Changes – PROXY64
 
+## 1.58.4 – 2026-12-03
+
+### New
+- Duplicate proxy hosts: in the list and in the form, “Duplicate” creates a new host with all settings (target, locations, options, access list …) – just enter the names. A fixed certificate is not copied (forum 4974).
+
+### Fixed
+- Certificates “Alias via ipv64” with mixed names (e.g. `test.ipv64.de` and `externaldomain.de`, each with wildcard): names in the ipv64 account no longer need a CNAME – Node64 sets their record directly. So far the request stopped with “CNAME … missing”. The list of required CNAMEs names each name only once (#307).
+
 ## 1.58.3 – 2026-11-30
 
 ### New

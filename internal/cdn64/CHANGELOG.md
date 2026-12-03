@@ -1,5 +1,13 @@
 # Änderungen – PROXY64
 
+## 1.58.4 – 2026-12-03
+
+### Neu
+- Proxy-Hosts duplizieren: In der Liste und im Formular legt „Duplizieren“ einen neuen Host mit allen Einstellungen an (Ziel, Locations, Optionen, Zugriffsliste …) – nur noch die Namen eintragen. Ein fest gewähltes Zertifikat wird nicht übernommen (Forum 4974).
+
+### Behoben
+- Zertifikate „Alias über ipv64“ mit gemischten Namen (z. B. `test.ipv64.de` und `externedomain.de`, je mit Wildcard): Namen, die im ipv64-Account liegen, brauchen keinen CNAME mehr – Node64 setzt ihren Eintrag direkt. Bisher brach der Abruf mit „CNAME … missing“ ab. Die Liste der nötigen CNAMEs nennt jeden Namen nur noch einmal (#307).
+
 ## 1.58.3 – 2026-11-30
 
 ### Neu

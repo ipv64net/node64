@@ -1,5 +1,13 @@
 # Änderungen – DNS64
 
+## 1.46.0 – 2026-12-03
+
+### Neu
+- Einstellungen: Schalter „CDN64-Namen im Heimnetz direkt zur Node“ (Standard an). Namen, die über CDN64 online laufen (PROXY64-Hosts mit CDN64, auch Statusseiten), beantwortet DNS64 im Heimnetz mit der Adresse der Node. Das ließ sich bisher nicht abschalten und stand im Abfrage-Log nur als „eigener Eintrag“, ohne Eintrag unter „Eigene DNS-Einträge“ – jetzt heißt es dort „CDN64 im Heimnetz“ (Forum 5361).
+
+### Behoben
+- Upstream-Meldungen nach kurzer Zwangstrennung: Gestörte Upstreams werden jetzt in jeder Betriebsart alle 30 Sekunden nachgeprüft. Bisher fragte DNS64 sie nach einem kurzen Ausfall kaum noch, sie blieben minutenlang „gestört“, wurden gemeldet und kamen erst viel später als „antwortet wieder“. Fallen mehrere Upstreams gleichzeitig aus (meist die Internetverbindung), kommt eine Meldung mit allen Namen statt einer je Server (#289).
+
 ## 1.45.3 – 2026-11-30
 
 ### Behoben

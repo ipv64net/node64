@@ -972,6 +972,10 @@ func (m *Module) statusDetails(src *module.StatusSource, h *Host, v *HostView, k
 	}
 	if key == "" {
 		for _, mt := range hostMeters(v.Services) {
+			if mt.Label == "svc" { // fuer die Kachel gewaehlter Dienst (Forum 5349)
+				src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Key, Label: mt.Name, Value: mt.Value, Unit: mt.Unit, State: mt.State})
+				continue
+			}
 			src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Label, Label: tr("monitor64.ov.m_" + mt.Label), Value: mt.Value, Unit: "%", State: mt.State})
 		}
 		for _, s := range v.Services {

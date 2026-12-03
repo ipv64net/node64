@@ -1,5 +1,16 @@
 # Monitor64 – Changes
 
+## 0.1.30 – 2026-12-03
+
+Fixed:
+
+- SNMP (QNAP and other profiles): if the device sometimes does not deliver single values – a whole table or just single columns of a row like a disk's temperature –, the thresholds keep evaluating the last value for up to 10 minutes. So far the values went “Unknown” after three intervals despite the “last state”, with alert and all-clear. Held values do not go into the history (#306).
+
+New:
+
+- Updates: new fixed rule “Updates pending, also without a security update” (off by default, like security updates only after one day). If you want to be told about every update, set it to warning under rules (#302).
+- Overview tile: in the service dialog (Advanced) you can switch on “Show on the overview tile”. The host's tile then shows these services (at most 4) instead of CPU, RAM and disk, e.g. the toner of a printer – with a bar for percentages. Also applies to the status page view “Tiles with details” (forum 5349).
+
 ## 0.1.29 – 2026-11-30
 
 Fixed:

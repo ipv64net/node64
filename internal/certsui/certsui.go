@@ -121,9 +121,8 @@ func (u *UI) pageCerts(w http.ResponseWriter, r *http.Request) {
 	for _, c := range list {
 		row := certRow{Cert: c, Pill: certPill(c)}
 		if c.Source == certs.SourceAlias {
-			for _, n := range c.Names {
-				from, to := certs.AliasCNAME(n, c.AliasZone, c.AliasPrefix)
-				row.CNAMEs = append(row.CNAMEs, cnamePair{From: from, To: to})
+			for _, p := range u.m.AliasCNAMEs(ctx, c) {
+				row.CNAMEs = append(row.CNAMEs, cnamePair{From: p[0], To: p[1]})
 			}
 		}
 		d.Issuing = d.Issuing || c.Step != ""

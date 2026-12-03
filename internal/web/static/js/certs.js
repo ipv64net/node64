@@ -35,10 +35,14 @@
 		var z = (zone.value || "").trim().toLowerCase().replace(/\.$/, "");
 		var p = prefix ? (prefix.value || "").trim().toLowerCase().replace(/^\.+|\.+$/g, "") : "";
 		var to = "_acme-challenge." + (p ? p + "." : "") + z;
-		var out = [];
+		var out = [], seen = {};
+		// Namen im ipv64-Account (Auswahl der Alias-Domain) brauchen keinen CNAME, je Name nur einer (#307)
+		var own = zone.tagName === "SELECT" ? Array.prototype.map.call(zone.options, function (o) { return o.value.toLowerCase(); }) : [];
 		names.value.split(/[\s,;]+/).forEach(function (n) {
 			n = n.trim().toLowerCase().replace(/\.$/, "").replace(/^\*\./, "");
-			if (n && z) { out.push("_acme-challenge." + n + "  CNAME  " + to); }
+			if (!n || !z || seen[n] || own.some(function (d) { return n === d || n.slice(-d.length - 1) === "." + d; })) { return; }
+			seen[n] = true;
+			out.push("_acme-challenge." + n + "  CNAME  " + to);
 		});
 		preview.textContent = out.join("\n");
 		preview.style.whiteSpace = "pre-wrap";

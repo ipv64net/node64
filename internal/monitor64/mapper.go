@@ -164,6 +164,9 @@ func MapReport(prev, cur *m64proto.Report) []Service {
 		if u.Security > 0 {
 			sv.Facts = append(sv.Facts, Fact{Code: "updates_security", Text: fact})
 		}
+		if u.Pending > 0 && u.Manager != "pkg" { // alle Updates (Regel Standard aus, #302); pkg zaehlt Luecken, keine Updates
+			sv.Facts = append(sv.Facts, Fact{Code: "updates_pending", Text: model.T("monitor64.txt.updates_pending", "n", u.Pending)})
+		}
 		out = append(out, sv)
 	}
 	if r := cur.Reboot; r != nil {

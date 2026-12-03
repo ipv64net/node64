@@ -16,6 +16,7 @@ const (
 const (
 	ReasonSafeSearch = "safesearch:" // safesearch:<Ziel>
 	ReasonCanary     = "canary"      // use-application-dns.net (Firefox schaltet sein DoH ab)
+	ReasonSplit      = "split"       // CDN64-online-Name im Heimnetz mit der Adresse der Node beantwortet
 	ReasonBypass     = "bypass:"     // bypass:icloud (iCloud Private Relay aus)
 )
 

@@ -51,6 +51,7 @@ var ruleKinds = []ruleKind{
 	{Kind: eval.KindBondLACP, Group: "fixed", State: true},
 	{Kind: eval.KindUPSOnBattery, Group: "fixed", State: true},
 	{Kind: eval.KindUpdatesSecurity, Group: "fixed", State: true},
+	{Kind: eval.KindUpdatesPending, Group: "fixed", State: true},
 	{Kind: eval.KindRebootRequired, Group: "fixed", State: true},
 	{Kind: eval.KindFirmwareUpdate, Group: "fixed", State: true},
 	{Kind: eval.KindGuestDown, Group: "fixed", State: true},

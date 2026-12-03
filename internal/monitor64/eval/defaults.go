@@ -35,6 +35,7 @@ const (
 	KindBondLACP        = "bond.lacp_mismatch"   // LACP-Partner/Aggregator passt nicht
 	KindUPSOnBattery    = "ups.on_battery"       // USV auf Batterie
 	KindUpdatesSecurity = "updates.security"     // Sicherheitsupdates ausstehend
+	KindUpdatesPending  = "updates.pending"      // Updates ausstehend, auch ohne Sicherheitsupdate (Standard aus, #302)
 	KindRebootRequired  = "reboot.required"      // Neustart noetig
 	KindFirmwareUpdate  = "firmware.update"      // Geraet: Firmware-Update verfuegbar (FRITZ!Box, MikroTik, UniFi)
 	KindGuestDown       = "guest.down"           // Gast/Container laeuft nicht, obwohl er soll
@@ -139,6 +140,7 @@ func Defaults() Table {
 		KindBondLACP:        stateRule(SevWarn, 0),
 		KindUPSOnBattery:    stateRule(SevWarn, 0),
 		KindUpdatesSecurity: stateRule(SevWarn, 24*time.Hour),
+		KindUpdatesPending:  stateRule(SevOff, 24*time.Hour), // wer jedes Update sehen will, stellt sie auf Warnung (#302)
 		KindRebootRequired:  stateRule(SevWarn, 24*time.Hour),
 		// Firmware von Geraeten spielt sich nicht wie apt-Sicherheitsupdates von selbst ein: sofort melden
 		KindFirmwareUpdate:  stateRule(SevWarn, 0),

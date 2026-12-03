@@ -32,12 +32,15 @@ func TestConfigDefaultsAndSave(t *testing.T) {
 	}
 	c.Upstreams[len(c.Upstreams)-1].IPs = []string{"192.0.2.1"}
 	c.AllowNets = []string{"2001:db8:1::5/48", "10.9.0.1"}
-	c.BlockMode, c.Anonymize = blockNX, anonMask
+	if !c.Split { // CDN64 im Heimnetz: Standard an, abschaltbar (Forum 5361)
+		t.Fatal("split must be on by default")
+	}
+	c.BlockMode, c.Anonymize, c.Split = blockNX, anonMask, false
 	if err := m.saveConfig(ctx, c); err != nil {
 		t.Fatal(err)
 	}
 	c2 := m.loadConfig(ctx)
-	if c2.Upstreams[len(c2.Upstreams)-1].Name != "dns.example" || c2.BlockMode != blockNX || c2.AllowNets[0] != "2001:db8:1::/48" || c2.AllowNets[1] != "10.9.0.1/32" {
+	if c2.Split || c2.Upstreams[len(c2.Upstreams)-1].Name != "dns.example" || c2.BlockMode != blockNX || c2.AllowNets[0] != "2001:db8:1::/48" || c2.AllowNets[1] != "10.9.0.1/32" {
 		t.Fatalf("saved config = %+v", c2)
 	}
 	// alle Upstreams aus: abgelehnt

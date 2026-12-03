@@ -133,6 +133,9 @@ func updatesService(list []aptUpdate) model.Service {
 		s.Metrics = append(s.Metrics, model.Metric{Name: "security", Value: float64(sec)})
 		s.Facts = append(s.Facts, model.Fact{Code: "updates_security", Text: model.T("monitor64.txt.security_updates", "n", sec)})
 	}
+	if len(list) > 0 { // alle Updates (Regel Standard aus, #302)
+		s.Facts = append(s.Facts, model.Fact{Code: "updates_pending", Text: model.T("monitor64.txt.updates_pending", "n", len(list))})
+	}
 	return s
 }
 

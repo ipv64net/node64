@@ -101,6 +101,7 @@ type ServiceRow struct {
 	HostRule   string    `json:"host_rule,omitempty"`
 	Soll       string    `json:"soll,omitempty"`
 	Report     string    `json:"report,omitempty"`
+	Tile       bool      `json:"tile,omitempty"` // auf der Kachel der Uebersicht zeigen (Forum 5349)
 }
 
 // Store ist die Datenhaltung des Moduls.
@@ -314,7 +315,7 @@ func (s *Store) DeleteAccess(ctx context.Context, uid string, by Actor) error {
 
 // Services liefert die Dienste eines Hosts (leer = alle).
 func (s *Store) Services(ctx context.Context, hostUID string) ([]*ServiceRow, error) {
-	q := `SELECT uid, host_uid, key, name, kind, adopted, vanished_at, via, host_rule, soll, report FROM m64_services WHERE deleted = 0`
+	q := `SELECT uid, host_uid, key, name, kind, adopted, vanished_at, via, host_rule, soll, report, tile FROM m64_services WHERE deleted = 0`
 	var args []any
 	if hostUID != "" {
 		q += ` AND host_uid = ?`
@@ -329,7 +330,7 @@ func (s *Store) Services(ctx context.Context, hostUID string) ([]*ServiceRow, er
 	for rows.Next() {
 		var r ServiceRow
 		var van string
-		if err := rows.Scan(&r.UID, &r.HostUID, &r.Key, &r.Name, &r.Kind, &r.Adopted, &van, &r.Via, &r.HostRule, &r.Soll, &r.Report); err != nil {
+		if err := rows.Scan(&r.UID, &r.HostUID, &r.Key, &r.Name, &r.Kind, &r.Adopted, &van, &r.Via, &r.HostRule, &r.Soll, &r.Report, &r.Tile); err != nil {
 			return nil, err
 		}
 		r.VanishedAt = parseTS(van)

@@ -408,7 +408,15 @@ func (m *Manager) present(ctx context.Context, cl *acme.Client, c *Cert, z *acme
 			return "", nil, nil, err
 		}
 		zone, prefix, fqdn := "", "", ""
-		if c.Source == SourceAlias {
+		direct := c.Source != SourceAlias
+		if !direct { // Namen im ipv64-Account auch bei Alias direkt (#307)
+			domains, err := m.d.DNS.Domains(ctx)
+			if err != nil {
+				return "", nil, nil, fmt.Errorf("ipv64 domains: %w", err)
+			}
+			direct = inAccount(domains, name)
+		}
+		if !direct {
 			zone = c.AliasZone
 			prefix, fqdn = aliasTarget(c.AliasZone, c.AliasPrefix)
 		} else {

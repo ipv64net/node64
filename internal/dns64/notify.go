@@ -3,6 +3,7 @@ package dns64
 import (
 	"context"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ipv64net/node64/internal/dns64/filter"
@@ -44,8 +45,11 @@ func upName(s upstream.Stats) string {
 	return s.Name
 }
 
-// check vergleicht den aktuellen Zustand mit dem gemeldeten. upOn/listsOn: Meldungen eingeschaltet.
+// check vergleicht den aktuellen Zustand mit dem gemeldeten. upOn/listsOn: Meldungen eingeschaltet. Was in derselben
+// Pruefung faellig wird, geht als eine Meldung (#289: faellt das Internet aus, sind alle Upstreams gleichzeitig weg -
+// eine Meldung mit allen Namen statt einer je Server).
 func (x *monitor) check(now time.Time, ups []upstream.Stats, lists []filter.ListStatus, upOn, listsOn bool) {
+	var down, back []upstream.Stats
 	for _, s := range ups {
 		bad := s.Requests > 0 && !s.Healthy
 		switch {
@@ -53,16 +57,18 @@ func (x *monitor) check(now time.Time, ups []upstream.Stats, lists []filter.List
 			x.badSince[s.URL] = now
 		case bad && !x.upSent[s.URL] && now.Sub(x.badSince[s.URL]) >= upstreamGrace:
 			x.upSent[s.URL] = true
-			if upOn {
-				x.send(notify.KindDNS64Down, upName(s), s.LastError, s.URL)
-			}
+			down = append(down, s)
 		case !bad:
-			if x.upSent[s.URL] && upOn {
-				x.send(notify.KindDNS64Up, upName(s), "", s.URL)
+			if x.upSent[s.URL] {
+				back = append(back, s)
 			}
 			delete(x.badSince, s.URL)
 			delete(x.upSent, s.URL)
 		}
+	}
+	if upOn {
+		x.sendUps(notify.KindDNS64Down, down)
+		x.sendUps(notify.KindDNS64Up, back)
 	}
 	for _, l := range lists {
 		switch {
@@ -75,6 +81,22 @@ func (x *monitor) check(now time.Time, ups []upstream.Stats, lists []filter.List
 			delete(x.listSent, l.URL)
 		}
 	}
+}
+
+// sendUps meldet Upstreams gemeinsam: Namen mit Komma, Grund des ersten, Adressen zeilenweise.
+func (x *monitor) sendUps(kind notify.Kind, list []upstream.Stats) {
+	if len(list) == 0 {
+		return
+	}
+	names, urls := make([]string, len(list)), make([]string, len(list))
+	for i, s := range list {
+		names[i], urls[i] = upName(s), s.URL
+	}
+	reason := ""
+	if kind == notify.KindDNS64Down {
+		reason = list[0].LastError
+	}
+	x.send(kind, strings.Join(names, ", "), reason, strings.Join(urls, "\n"))
 }
 
 // runMonitor prueft alle 30 s die Upstreams und Blocklisten des laufenden Resolvers.

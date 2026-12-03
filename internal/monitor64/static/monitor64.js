@@ -578,7 +578,12 @@ function pageOverview() {
 	}
 	function meter(m) {
 		var cls = m.state === 'crit' ? 'crit' : m.state === 'warn' ? 'warn' : '';
-		return '<div class="meter"><span class="meter-label">' + esc(m.label === 'cpu' ? L('ov.m_cpu') : m.label === 'ram' ? L('ov.m_ram') : L('ov.m_disk')) + '</span><div class="bar"><span class="' + cls + '" style="width:' + Math.max(0, Math.min(100, m.value)) + '%"></span></div><span class="meter-val">' + fmtNum(m.value, 0) + ' %</span></div>';
+		// svc: fuer die Kachel gewaehlter Dienst (Forum 5349) - Name des Dienstes, Balken nur bei Prozent
+		var svc = m.label === 'svc', pct = !svc || m.unit === '%';
+		var lab = svc ? tx(m.name || '') : m.label === 'cpu' ? L('ov.m_cpu') : m.label === 'ram' ? L('ov.m_ram') : L('ov.m_disk');
+		return '<div class="meter' + (svc ? ' meter-svc' : '') + '"><span class="meter-label text-truncate" title="' + esc(lab) + '">' + esc(lab) + '</span>' +
+			(pct ? '<div class="bar"><span class="' + cls + '" style="width:' + Math.max(0, Math.min(100, m.value)) + '%"></span></div>' : '<div></div>') +
+			'<span class="meter-val' + (svc && !pct && cls ? ' text-' + (cls === 'crit' ? 'danger' : 'warning') + '-emphasis' : '') + '">' + esc(pct ? fmtNum(m.value, 0) + ' %' : fmtVal(m.value, m.unit)) + '</span></div>';
 	}
 	function hostState(h) { return h.view === 'unreachable' || h.view === 'offline' ? 'unknown' : h.state; }
 	function tile(h) {
@@ -1354,6 +1359,7 @@ function pageHost() {
 		}
 		html += '<details class="mt-3"><summary class="small text-body-secondary">' + esc(L('advanced')) + '</summary><div class="pt-2">' +
 			'<div class="mb-2"><label class="form-label small mb-0" for="m64-sd-name">' + esc(L('sd.display_name')) + '</label><input class="form-control form-control-sm" id="m64-sd-name" maxlength="200" value="' + esc(tx(s.custom_name || '')) + '" placeholder="' + esc(svcName(s)) + '"></div>' +
+			(s.kind !== 'access' ? '<div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="m64-sd-tile"' + (s.tile ? ' checked' : '') + '><label class="form-check-label small" for="m64-sd-tile">' + esc(L('sd.tile')) + '</label><div class="form-text mt-0">' + esc(L('sd.tile_hint')) + '</div></div>' : '') +
 			'<div class="small text-body-secondary mt-1">' + esc(L('sd.access_info', { a: tx(s.via || '') || '–', i: fmtDur(H.host.interval_sec) })) + '</div><div class="small text-body-tertiary">' + esc(s.key) + '</div></div></details>';
 		var canAck = st !== 'ok' && s.since;
 		html += '<div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary btn-sm" type="button" data-sd="save">' + esc(L('save')) + '</button>' +
@@ -1396,6 +1402,8 @@ function pageHost() {
 			if (nm !== tx(s.custom_name || '')) { req.name = nm; } // angezeigt wird der uebersetzte Name: unveraendert = nicht senden
 			var so = $('[name=m64-sd-soll]:checked', body);
 			if (so && so.value !== (s.soll || '')) { req.soll = so.value; }
+			var tl = $('#m64-sd-tile', body); // auf der Kachel zeigen (Forum 5349)
+			if (tl && tl.checked !== !!s.tile) { req.tile = tl.checked; }
 			var changes = {}, bad = false;
 			blocks.forEach(function (b) {
 				if (snapshot(b.el) === b.snap) { return; } // unveraendert: nicht senden

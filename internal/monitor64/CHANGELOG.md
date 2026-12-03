@@ -1,5 +1,16 @@
 # Monitor64 – Änderungen
 
+## 0.1.30 – 2026-12-03
+
+Behoben:
+
+- SNMP (QNAP und andere Profile): Liefert das Gerät einzelne Werte zeitweise nicht – eine ganze Tabelle oder nur einzelne Spalten einer Zeile wie die Temperatur einer Platte –, bewerten die Schwellen bis zu 10 Minuten den letzten Wert weiter. Bisher standen die Werte trotz „letztem Stand“ nach drei Intervallen auf „Unbekannt“, mit Meldung und Entwarnung. Gehaltene Werte kommen nicht in den Verlauf (#306).
+
+Neu:
+
+- Updates: neue feste Regel „Updates ausstehend, auch ohne Sicherheitsupdate“ (Standard aus, wie die Sicherheitsupdates erst nach einem Tag). Wer auf jedes Update hingewiesen werden möchte, stellt sie unter Regeln auf Warnung (#302).
+- Kachel der Übersicht: Im Dienst-Dialog (Erweitert) lässt sich „Auf der Kachel der Übersicht zeigen“ einschalten. Die Kachel des Hosts zeigt dann diese Dienste (höchstens 4) statt CPU, RAM und Datenträger, z. B. den Toner beim Drucker – mit Balken bei Prozentwerten. Gilt auch für die Statusseiten-Ansicht „Kacheln mit Details“ (Forum 5349).
+
 ## 0.1.29 – 2026-11-30
 
 Behoben:

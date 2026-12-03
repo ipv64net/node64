@@ -1,5 +1,13 @@
 # Changes – DNS64
 
+## 1.46.0 – 2026-12-03
+
+### New
+- Settings: switch “CDN64 names in the home network straight to the node” (on by default). Names served via CDN64 online (PROXY64 hosts with CDN64, also status pages) are answered by DNS64 in the home network with the node's address. So far this could not be turned off and the query log only showed “own record”, without an entry under “Own DNS records” – now it says “CDN64 in the home network” (forum 5361).
+
+### Fixed
+- Upstream alerts after a short forced reconnect: failed upstreams are now rechecked every 30 seconds in every mode. So far DNS64 hardly asked them after a short outage, they stayed “failed” for minutes, were reported and only much later came back as “answering again”. If several upstreams fail at once (usually the internet connection), one alert with all names comes instead of one per server (#289).
+
 ## 1.45.3 – 2026-11-30
 
 ### Fixed

@@ -35,6 +35,7 @@ const (
 	setCanary    = "dns64.firefox_canary" // 1 = use-application-dns.net -> NXDOMAIN (Firefox schaltet sein DoH ab)
 	setRebind    = "dns64.rebind"         // 1 = Schutz vor DNS-Rebinding (Standard an)
 	setRebindOK  = "dns64.rebind_allow"   // Endungen ohne Rebinding-Schutz, eine je Zeile
+	setSplit     = "dns64.split"          // 1 = CDN64-online-Namen im Heimnetz mit der Adresse der Node beantworten (Standard an)
 	setMDNS      = "dns64.mdns"           // 1 = .local und unbekannte Geraete per mDNS im eigenen Netz fragen (je Node)
 	setMDNSDoms  = "dns64.mdns_domains"   // gelernte Endungen des Routers (je Node, JSON Endung -> zuletzt gesehen)
 	setDoH       = "dns64.doh"            // 1 = DoH fuer Geraete
@@ -94,6 +95,7 @@ type config struct {
 	Canary        bool              `json:"firefox_canary"` // Firefox nutzt DNS64 statt seines eigenen DoH
 	Rebind        bool              `json:"rebind"`         // Schutz vor DNS-Rebinding (rebind.go)
 	RebindAllow   []string          `json:"rebind_allow"`   // Endungen ohne Rebinding-Schutz (zusaetzlich zu den festen)
+	Split         bool              `json:"split"`          // CDN64-online-Namen im Heimnetz direkt zur Node (split.go, Forum 5361)
 	MDNS          bool              `json:"mdns"`           // mDNS-Bruecke: .local und Geraetenamen aus dem eigenen Netz
 	Docker        bool              `json:"docker"`         // Eintraege aus Docker-Labels node64.dns.* (docker.go, je Node)
 	DockerIP      string            `json:"docker_ip"`      // Adressen fuer Docker-Eintraege ohne Label node64.dns.ip ("" = LAN-Adresse)
@@ -149,6 +151,7 @@ func (m *Module) loadConfig(ctx context.Context) config {
 		Canary:        m.core.SettingOr(ctx, setCanary, "1") == "1",
 		Rebind:        m.core.SettingOr(ctx, setRebind, "1") == "1",
 		RebindAllow:   splitLines(m.core.SettingOr(ctx, setRebindOK, "")),
+		Split:         m.core.SettingOr(ctx, setSplit, "1") == "1",
 		MDNS:          m.core.SettingOr(ctx, setMDNS, "") == "1",
 		Docker:        m.core.SettingOr(ctx, setDocker, "") == "1",
 		DockerIP:      m.core.SettingOr(ctx, setDockerIP, ""),
@@ -341,7 +344,7 @@ func (m *Module) saveConfig(ctx context.Context, c config) error {
 		setPort:     strconv.Itoa(c.Port), setBind: c.Bind, setRouter: c.Router, setRetention: strconv.Itoa(c.Retention),
 		setUpMode: c.UpMode, setUpCount: strconv.Itoa(c.UpCount), setUpstreams: string(ups), setLists: string(lists), setListHours: strconv.Itoa(c.ListHours),
 		setBlockMode: c.BlockMode, setCacheSize: strconv.Itoa(c.CacheSize), setAnonymize: c.Anonymize,
-		setAllowNets: strings.Join(c.AllowNets, "\n"), setCanary: b2s(c.Canary), setRebind: b2s(c.Rebind), setRebindOK: strings.Join(c.RebindAllow, "\n"), setMDNS: b2s(c.MDNS), setDocker: b2s(c.Docker), setDockerIP: c.DockerIP, setDockerDomains: c.DockerDomains,
+		setAllowNets: strings.Join(c.AllowNets, "\n"), setCanary: b2s(c.Canary), setRebind: b2s(c.Rebind), setRebindOK: strings.Join(c.RebindAllow, "\n"), setSplit: b2s(c.Split), setMDNS: b2s(c.MDNS), setDocker: b2s(c.Docker), setDockerIP: c.DockerIP, setDockerDomains: c.DockerDomains,
 		setDoH: b2s(c.DoH), setDoT: b2s(c.DoT), setDoQ: b2s(c.DoQ), setDoHPort: strconv.Itoa(c.DoHPort), setDoTPort: strconv.Itoa(c.DoTPort),
 		setNames: strings.Join(c.Names, "\n"), setCertMode: c.CertMode, setCertID: strconv.FormatInt(c.CertID, 10), setNotifyUpstream: b2s(c.NotifyUp), setNotifyLists: b2s(c.NotifyLst),
 		setACMEDom: c.ACMEDomain, setACMEPre: c.ACMEPrefix, setACMEMail: c.ACMEEmail, setACMEStage: b2s(c.ACMEStaging),

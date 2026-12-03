@@ -91,6 +91,52 @@ func AliasCNAME(name, zone, prefix string) (from, to string) {
 	return "_acme-challenge." + strings.TrimPrefix(strings.ToLower(name), "*."), to
 }
 
+// Gemischte Zertifikate bei "Alias ueber ipv64" (#307): Namen, die in einer Domain des ipv64-Accounts liegen (z. B.
+// test.ipv64.de neben externedomain.de), brauchen keinen CNAME - ihr TXT-Record kommt wie bei "ipv64" direkt dorthin.
+// Nur die uebrigen (fremden) Namen gehen ueber den CNAME auf die Alias-Domain.
+
+// inAccount: liegt der Name (Wildcard wie sein Elternname) in einer der Domains?
+func inAccount(domains []string, name string) bool {
+	base := strings.ToLower(strings.TrimPrefix(name, "*."))
+	for _, d := range domains {
+		if base == d || strings.HasSuffix(base, "."+d) {
+			return true
+		}
+	}
+	return false
+}
+
+// aliasNames: die Namen eines Alias-Zertifikats, die einen CNAME brauchen - je Name einmal (Name und *.Name teilen
+// sich einen), ohne Namen im ipv64-Account (domains nil: alle).
+func aliasNames(names, domains []string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, n := range names {
+		b := strings.ToLower(strings.TrimPrefix(n, "*."))
+		if seen[b] || inAccount(domains, n) {
+			continue
+		}
+		seen[b] = true
+		out = append(out, n)
+	}
+	return out
+}
+
+// AliasCNAMEs: die CNAMEs (von, nach), die der Nutzer fuer ein Alias-Zertifikat anlegen muss (fuer die Oberflaeche);
+// sind die Domains des Accounts nicht abrufbar, alle Namen.
+func (m *Manager) AliasCNAMEs(ctx context.Context, c *Cert) [][2]string {
+	var domains []string
+	if m.d.DNS != nil {
+		domains, _ = m.d.DNS.Domains(ctx)
+	}
+	var out [][2]string
+	for _, n := range aliasNames(c.Names, domains) {
+		from, to := AliasCNAME(n, c.AliasZone, c.AliasPrefix)
+		out = append(out, [2]string{from, to})
+	}
+	return out
+}
+
 // challengeFQDN: wo der TXT-Record fuer base liegt - _acme-challenge.<base>, CNAMEs gefolgt (wie lego beim Setzen).
 func (m *Manager) challengeFQDN(ctx context.Context, base string) string {
 	fqdn := "_acme-challenge." + base
@@ -164,7 +210,11 @@ func isWildcardCNAME(ctx context.Context, name, target string, cname func(ctx co
 // checkAlias: der CNAME fuer jeden Namen ist gesetzt.
 func (m *Manager) checkAlias(ctx context.Context, c *Cert) error {
 	_, want := aliasTarget(c.AliasZone, c.AliasPrefix)
-	for _, n := range c.Names {
+	domains, err := m.d.DNS.Domains(ctx)
+	if err != nil {
+		return fmt.Errorf("ipv64 domains: %w", err)
+	}
+	for _, n := range aliasNames(c.Names, domains) {
 		from, _ := AliasCNAME(n, c.AliasZone, c.AliasPrefix)
 		got, err := m.cnameOf(ctx, from)
 		got = strings.TrimSuffix(strings.ToLower(got), ".")

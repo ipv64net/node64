@@ -253,7 +253,7 @@ func TestDefaultsTable(t *testing.T) {
 	}{
 		KindSmartFailed: {SevCrit, 0}, KindSmartSectors: {SevWarn, 0}, KindSmartSectorsUp: {SevCrit, 0},
 		KindRAIDDegraded: {SevCrit, 0}, KindBondMemberDown: {SevWarn, 0}, KindBondLACP: {SevWarn, 0},
-		KindUPSOnBattery: {SevWarn, 0}, KindUpdatesSecurity: {SevWarn, 24 * time.Hour},
+		KindUPSOnBattery: {SevWarn, 0}, KindUpdatesSecurity: {SevWarn, 24 * time.Hour}, KindUpdatesPending: {SevOff, 24 * time.Hour},
 		KindRebootRequired: {SevWarn, 24 * time.Hour}, KindFirmwareUpdate: {SevWarn, 0}, KindGuestDown: {SevCrit, 0}, KindSystemdFailed: {SevWarn, 0}, KindWinSvcStopped: {SevWarn, 5 * time.Minute},
 		KindUPSLowBattery: {SevCrit, 0}, KindUPSReplace: {SevWarn, 0}, KindUPSOverload: {SevWarn, 0},
 		KindDeviceWarn: {SevWarn, 0}, KindDeviceCrit: {SevCrit, 0}, KindParityErrors: {SevWarn, 0},

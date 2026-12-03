@@ -112,7 +112,7 @@ var collectorTexts = []string{
 	"txt.uf_st_provisioning", "txt.uf_st_upgrading", "txt.uf_starting", "txt.uf_summary", "txt.uf_update_app",
 	"txt.uf_update_fw", "txt.uf_version", "txt.uf_wan_down", "txt.uf_wan_line_down", "txt.uf_wan_warn",
 	"txt.uf_wans_online", "txt.unit_unknown", "txt.unknown", "txt.unread", "txt.up_since", "txt.update_available",
-	"txt.updates", "txt.updates_forbidden", "txt.updates_vuln", "txt.ups_boost", "txt.ups_calibrating",
+	"txt.updates", "txt.updates_forbidden", "txt.updates_pending", "txt.updates_vuln", "txt.ups_boost", "txt.ups_calibrating",
 	"txt.ups_charging", "txt.ups_count",
 	"txt.ups_depleted", "txt.ups_discharging", "txt.ups_fsd", "txt.ups_fsd_short", "txt.ups_high_battery",
 	"txt.ups_low_battery", "txt.ups_name_invalid", "txt.ups_name_skipped", "txt.ups_off", "txt.ups_on_battery",

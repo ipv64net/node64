@@ -516,7 +516,16 @@ func (m *Module) pageNew(w http.ResponseWriter, r *http.Request) {
 	if !validKind(kind) {
 		kind = KindProxy
 	}
-	m.g.Render(w, r, http.StatusOK, Name+"/host_form", "cdn64.new", m.form(r.Context(), newHostKind(kind), true))
+	h := newHostKind(kind)
+	if id, err := strconv.ParseInt(r.URL.Query().Get("copy"), 10, 64); err == nil { // Duplizieren (Forum 4974)
+		if src, err := m.host(r.Context(), id); err == nil {
+			if m.g.IsReadOnly(r) {
+				src = src.redactSecrets()
+			}
+			h = src.duplicate()
+		}
+	}
+	m.g.Render(w, r, http.StatusOK, Name+"/host_form", "cdn64.new", m.form(r.Context(), h, true))
 }
 
 func (m *Module) pageEdit(w http.ResponseWriter, r *http.Request) {

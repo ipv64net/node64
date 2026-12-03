@@ -230,7 +230,7 @@ func (s *Server) Answer(r *dns.Msg, clientIP netip.Addr, proto string) *dns.Msg 
 	fromRouter := s.Local != nil && s.Local.IsRouter(clientIP)
 	if s.Split != nil {
 		if rrs, ok := s.Split(name, q.Qtype, clientIP); ok {
-			entry.Status = querylog.StatusCustom
+			entry.Status, entry.Reason = querylog.StatusCustom, ReasonSplit
 			resp = s.custom(r, rrs, fromRouter, 0)
 		}
 	}

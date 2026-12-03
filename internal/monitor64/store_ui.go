@@ -21,6 +21,7 @@ type svcPatch struct {
 	Soll     *string
 	Report   *string
 	HostRule *string
+	Tile     *bool
 }
 
 // UpdateService aendert Anzeigename, Soll-Zustand, Melden/Nur anzeigen bzw. die Schwellen "nur dieser Dienst"
@@ -38,6 +39,10 @@ func (s *Store) UpdateService(ctx context.Context, hostUID, key string, p svcPat
 	add("soll", p.Soll)
 	add("report", p.Report)
 	add("host_rule", p.HostRule)
+	if p.Tile != nil {
+		sets = append(sets, "tile = ?")
+		args = append(args, *p.Tile)
+	}
 	if len(sets) == 0 {
 		return nil
 	}

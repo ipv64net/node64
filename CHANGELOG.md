@@ -4,6 +4,10 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- PROXY64: Zertifikate „Alias über ipv64“ mit ipv64-Namen und eigener Domain gemischt funktionieren (#307); Proxy-Hosts lassen sich duplizieren (Forum 4974).
+- DNS64: CDN64-Namen im Heimnetz direkt zur Node jetzt abschaltbar und im Abfrage-Log erkennbar (Forum 5361); keine Upstream-Meldungen mehr nach kurzer Zwangstrennung, gleichzeitige Ausfälle in einer Meldung (#289).
+- Monitor64: SNMP-Aussetzer einzelner Werte (QNAP) führen nicht mehr zu „Unbekannt“ (#306); Regel für alle ausstehenden Updates, Standard aus (#302); eigene Werte auf der Kachel der Übersicht, z. B. Toner (Forum 5349).
+
 ## 1.7.15 – 2026-11-30
 
 - Statusseiten: neue Ansicht „Kacheln mit Details“ mit CPU, RAM, Datenträger und 24-Stunden-Verlauf der Monitor64-Systeme bzw. den Messwerten einzelner Dienste, auch in status.json (#218).

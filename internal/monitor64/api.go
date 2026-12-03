@@ -1319,6 +1319,7 @@ type svcUpdateIn struct {
 	Name   *string                 `json:"name"`
 	Soll   *string                 `json:"soll"`   // "", run, off
 	Report *string                 `json:"report"` // "", show
+	Tile   *bool                   `json:"tile"`   // auf der Kachel der Uebersicht zeigen (Forum 5349)
 	Rules  map[string]ruleChangeIn `json:"rules"`  // Regel-Art -> Aenderung (fehlende Arten bleiben unveraendert)
 	Reset  bool                    `json:"reset"`  // alle Schwellen "dieser Host" der Arten dieses Dienstes entfernen
 	// Accept: Zustand einer Zustandsregel ist gewollt ("Port ohne Link ist in Ordnung") - mode "change" bis sich der
@@ -1488,6 +1489,10 @@ func (m *Module) apiServiceUpdate(w http.ResponseWriter, r *http.Request) {
 		}
 		p.Report = in.Report
 		details = append(details, "report="+*in.Report)
+	}
+	if in.Tile != nil {
+		p.Tile = in.Tile
+		details = append(details, fmt.Sprintf("tile=%v", *in.Tile))
 	}
 	if len(in.Rules) > maxRuleChanges {
 		m.fail(w, r, errBad("too_many"))

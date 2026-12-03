@@ -195,7 +195,7 @@ func TestPMGCollect(t *testing.T) {
 		t.Errorf("clamav: %+v %q", cv.Facts, deText(cv.Text))
 	}
 	up := svcByKey(t, svcs, "updates")
-	if len(up.Facts) != 1 || up.Facts[0].Code != "updates_security" {
+	if len(up.Facts) != 2 || up.Facts[0].Code != "updates_security" || up.Facts[1].Code != "updates_pending" { // alle Updates: Regel Standard aus (#302)
 		t.Errorf("updates: %+v", up.Facts)
 	}
 	if v := svcByKey(t, svcs, "fs:/"); v.Metrics[0].Value != 20 {

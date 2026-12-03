@@ -338,6 +338,7 @@
 			<div class="card-footer d-flex gap-2">
 				<button class="btn btn-primary btn-sm" type="submit">{{.T "common.save"}}</button>
 				<a class="btn btn-outline-secondary btn-sm" href="{{$d.Back}}">{{.T "common.cancel"}}</a>
+				{{if not $d.New}}<a class="btn btn-outline-secondary btn-sm ms-auto" href="/cdn64/hosts/new?kind={{$h.Kind}}&amp;copy={{$h.ID}}" title="{{.T "cdn64.duplicate_hint"}}"><i class="bi bi-copy"></i> {{.T "cdn64.duplicate"}}</a>{{end}}
 			</div>
 		</form>
 		{{if $d.DockerRO}}<div class="form-text mt-2"><i class="bi bi-box-seam"></i> {{.T "cdn64.docker.err.delete"}}</div>

@@ -7739,6 +7739,10 @@
               "report": {
                 "type": "string"
               },
+              "tile": {
+                "type": "boolean",
+                "description": "Auf der Kachel der Übersicht gezeigt"
+              },
               "guest": {
                 "type": "boolean",
                 "description": "Gast bzw. Container mit Soll-Zustand"
@@ -7985,6 +7989,13 @@
               null
             ],
             "description": "`show` = nur anzeigen"
+          },
+          "tile": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Auf der Kachel der Übersicht zeigen: statt CPU, RAM und Datenträger zeigt die Kachel des Hosts die so markierten Dienste (höchstens 4), auch in der Statusseiten-Ansicht „Kacheln mit Details“"
           },
           "rules": {
             "type": "object",

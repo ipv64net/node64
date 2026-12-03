@@ -79,7 +79,7 @@ var factKinds = map[string][]string{
 	"dsl":     {eval.KindDeviceCrit},
 	"routing": {eval.KindDeviceWarn},
 	"bond":    {eval.KindBondMemberDown, eval.KindBondLACP},
-	"updates": {eval.KindUpdatesSecurity, eval.KindFirmwareUpdate},
+	"updates": {eval.KindUpdatesSecurity, eval.KindUpdatesPending, eval.KindFirmwareUpdate},
 	"reboot":  {eval.KindRebootRequired},
 	"systemd": {eval.KindSystemdFailed},
 	"vm":      {eval.KindGuestDown},
@@ -112,6 +112,8 @@ func factKind(code string) string {
 		return eval.KindBondLACP
 	case "updates_security":
 		return eval.KindUpdatesSecurity
+	case "updates_pending":
+		return eval.KindUpdatesPending
 	case "firmware_update":
 		return eval.KindFirmwareUpdate
 	case "reboot_required":
@@ -218,6 +220,7 @@ type SvcView struct {
 	ShowOnly bool       `json:"show_only,omitempty"`
 	Acked    bool       `json:"acked,omitempty"`
 	Detail   string     `json:"detail,omitempty"` // "smart": alle SMART-Werte abrufbar (smartdetail.go)
+	Tile     bool       `json:"tile,omitempty"`   // auf der Kachel der Uebersicht zeigen (Forum 5349)
 	// Pending: Zustandsregeln, deren Bedingung gilt, die aber erst nach ihrer Dauer melden (z. B. Sicherheitsupdates
 	// nach 24 Std.) – damit sichtbar ist, warum der Dienst noch OK ist
 	Pending []PendView   `json:"pending,omitempty"`
@@ -638,7 +641,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 		}
 		g, ok := found[r.Key]
 		acked := open[r.Key] != nil && open[r.Key].Acked
-		sv := SvcView{Key: r.Key, Name: firstNonEmpty(r.Name, g.svc.Name, r.Key), Kind: r.Kind, Adopted: 1, Vanished: !r.VanishedAt.IsZero(), Via: g.via, Acked: acked}
+		sv := SvcView{Key: r.Key, Name: firstNonEmpty(r.Name, g.svc.Name, r.Key), Kind: r.Kind, Adopted: 1, Vanished: !r.VanishedAt.IsZero(), Via: g.via, Acked: acked, Tile: r.Tile}
 		if ok {
 			sv.Text = g.svc.Text
 		}
@@ -666,7 +669,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 		var numDone []string // erledigte Ausnahmen "in Ordnung bis zu diesem Wert" (Zahlenwerte)
 		// Zahlenwerte
 		for _, mt := range metrics {
-			if ok && mt.Name != "trend_days" {
+			if ok && mt.Name != "trend_days" && !mt.Held {
 				m.appendSeries(h.UID, r.Key, mt.Name, now, mt.Value)
 			}
 			mv := MetricView{Metric: mt}
