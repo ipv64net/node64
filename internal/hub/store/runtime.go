@@ -149,6 +149,11 @@ func (s *Store) SaveRuntime(ctx context.Context, token string, rt scheduler.Runt
 	if !seen || prev != string(rt.State) || s.overallPending(ctx, token) {
 		if err := s.Reverdict(ctx, token); err != nil {
 			s.log.Error("verdict failed", "token", token, "err", err)
+			// naechste Messung bewertet erneut (sonst erst beim naechsten Zustandswechsel: der Gesamtzustand blieb z. B.
+			// "gestoert", obwohl die Messstelle laengst wieder OK meldet)
+			s.mu.Lock()
+			delete(s.states, token)
+			s.mu.Unlock()
 		}
 	}
 	return nil

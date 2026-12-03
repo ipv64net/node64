@@ -593,6 +593,13 @@ func (c *Checker) housekeepingLoop(ctx context.Context) {
 				} else if n > 0 {
 					c.log.Info("checks without measurements re-evaluated", "count", n)
 				}
+				if time.Since(started) >= 10*time.Minute && time.Since(dbErrAt) >= 10*time.Minute {
+					if n, err := c.st.MismatchSweep(ctx); err != nil {
+						c.log.Warn("mismatch sweep failed", "err", err)
+					} else if n > 0 {
+						c.log.Info("checks with outdated overall state re-evaluated", "count", n)
+					}
+				}
 			}
 		case <-five.C:
 			now := time.Now().UTC()
