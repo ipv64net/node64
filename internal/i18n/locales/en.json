@@ -7540,6 +7540,7 @@
       "lacp_other_partner": "{list} with a different LACP partner",
       "last_backup": "last backup {ago}",
       "last_backup_limit": "last backup {ago} (limit {limit})",
+      "pbs_groups_held": "state from {n} min ago (backups currently not readable)",
       "last_parity": "last parity check",
       "last_run": "last run",
       "last_scrub": "last scrub {ago}",

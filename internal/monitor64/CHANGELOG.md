@@ -1,5 +1,11 @@
 # Monitor64 – Änderungen
 
+## 0.1.31 – unveröffentlicht
+
+Behoben:
+
+- Proxmox Backup Server: „Letztes Backup zu alt“ blieb stehen, obwohl das Backup längst gelaufen war. Konnte Monitor64 die Backup-Gruppen eines Datastores nicht lesen – bei großen oder gerade beschäftigten Datastores reichten die bisherigen 10 Sekunden oft nicht –, rechnete es mit dem alten Stand weiter: Das Alter wuchs immer weiter, die Warnung kam bzw. blieb. Jetzt dürfen die Gruppen bis zu 25 Sekunden brauchen (am Ende der Runde, ohne Jobs und Platten zu verdrängen) und werden nach einem Fehler schon nach 5 Minuten neu gelesen. Solange sie nicht lesbar sind, gilt das Urteil vom letzten Lesen weiter, im Text steht „Stand von vor … Min. (Backups gerade nicht lesbar)“ – kein „zu alt“ aus veralteten Daten. Das gilt auch für ausgehängte Wechsel-Datastores. Sobald die Gruppen wieder lesbar sind, springt der Dienst von selbst auf OK.
+
 ## 0.1.30 – 2026-12-03
 
 Behoben:

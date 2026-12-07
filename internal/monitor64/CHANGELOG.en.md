@@ -1,5 +1,11 @@
 # Monitor64 – Changes
 
+## 0.1.31 – unreleased
+
+Fixed:
+
+- Proxmox Backup Server: "Last backup too old" stayed although the backup had long since run. When Monitor64 could not read the backup groups of a datastore – for large or busy datastores the previous 10 seconds were often not enough – it kept calculating with the old state: the age kept growing, the warning appeared or stayed. Now the groups may take up to 25 seconds (at the end of the round, without crowding out jobs and disks) and are read again after 5 minutes following an error. While they cannot be read, the verdict of the last read applies, the text says "state from … min ago (backups currently not readable)" – no "too old" from outdated data. This also applies to unmounted removable datastores. As soon as the groups can be read again, the service returns to OK by itself.
+
 ## 0.1.30 – 2026-12-03
 
 Fixed:

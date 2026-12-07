@@ -64,7 +64,7 @@ var collectorTexts = []string{
 	"txt.nut_tls_gone", "txt.nut_tls_unconfigured", "txt.nut_tls_unsupported", "txt.nut_unknown_ups",
 	"txt.nut_user_required", "txt.nvme_warning", "txt.off", "txt.oid_invalid", "txt.on", "txt.open_n", "txt.osds_up",
 	"txt.pages", "txt.paper_present", "txt.parity_failed", "txt.parity_never", "txt.parity_paused",
-	"txt.parity_running", "txt.parity_running_pct", "txt.partial", "txt.paused", "txt.pi_power_ok", "txt.pi_throttled",
+	"txt.parity_running", "txt.parity_running_pct", "txt.partial", "txt.paused", "txt.pbs_groups_held", "txt.pi_power_ok", "txt.pi_throttled",
 	"txt.pi_throttled_seen", "txt.pi_undervolt", "txt.pi_undervolt_seen", "txt.pin_format", "txt.pin_https",
 	"txt.pin_mismatch", "txt.pin_tls", "txt.pm_404", "txt.pm_auth", "txt.pm_collector_failed",
 	"txt.pm_collectors_failed", "txt.pm_cred_chars", "txt.pm_cred_in_url", "txt.pm_custom_factor",

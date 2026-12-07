@@ -32,6 +32,7 @@ import (
 const (
 	pveDialTimeout    = 5 * time.Second  // Verbindungsaufbau inkl. TLS
 	pveRequestTimeout = 10 * time.Second // ganze Anfrage
+	pveSlowTimeout    = 60 * time.Second // laengstes Zeitlimit einer Anfrage mit WithRequestTimeout
 	pveMaxBody        = 16 << 20         // groesste Antwort (cluster/resources grosser Cluster)
 	pveCertBadPause   = 30 * time.Minute // gelernte Adresse mit unpassendem Zertifikat so lange auslassen
 )
@@ -200,7 +201,7 @@ func (c *Client) buildHTTP(pins []string) *http.Client {
 		DialContext:           d.DialContext,
 		TLSClientConfig:       tc,
 		TLSHandshakeTimeout:   c.dialTO,
-		ResponseHeaderTimeout: c.reqTO,
+		ResponseHeaderTimeout: max(c.reqTO, pveSlowTimeout), // die Anfrage selbst begrenzt getOne (Kontext)
 		MaxIdleConnsPerHost:   4,
 		IdleConnTimeout:       90 * time.Second,
 	}
@@ -391,6 +392,14 @@ func (c *Client) Get(ctx context.Context, path string, v any) error {
 	return e
 }
 
+type reqTimeoutKey struct{}
+
+// WithRequestTimeout: Anfragen mit diesem Kontext duerfen so lange dauern (statt 10 s, hoechstens 60 s) - fuer
+// Abfragen, die auf grossen Systemen langsam sind (PBS: Gruppen eines Datastores).
+func WithRequestTimeout(ctx context.Context, d time.Duration) context.Context {
+	return context.WithValue(ctx, reqTimeoutKey{}, d)
+}
+
 // failover: lohnt sich eine andere Adresse?
 func pveFailover(e *Error) bool {
 	switch {
@@ -404,7 +413,11 @@ func pveFailover(e *Error) bool {
 
 // getOne ist eine Anfrage an genau eine Adresse.
 func (c *Client) getOne(ctx context.Context, addr, path string, v any) *Error {
-	ctx, cancel := context.WithTimeout(ctx, c.reqTO)
+	to := c.reqTO
+	if d, ok := ctx.Value(reqTimeoutKey{}).(time.Duration); ok && d > 0 {
+		to = min(d, pveSlowTimeout)
+	}
+	ctx, cancel := context.WithTimeout(ctx, to)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, addr+"/api2/json"+path, nil)
 	if err != nil {

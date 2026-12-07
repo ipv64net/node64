@@ -39,6 +39,10 @@ const (
 	DefaultBackupMaxAge = 26 * time.Hour      // PBS: Backup einer Gruppe aelter -> backup_old
 	configEvery         = 10 * time.Minute    // Gast-Config (onboot) bzw. Neustart-Richtlinie neu lesen
 	slowEvery           = 10 * time.Minute    // PBS: Gruppen je Datastore
+	groupsRetry         = 5 * time.Minute     // PBS: Gruppen eines Datastores nicht lesbar -> so bald neu versuchen
+	groupsTimeout       = 25 * time.Second    // PBS: eine Anfrage der Gruppen (grosse Datastores antworten langsam)
+	groupsMinBudget     = 3 * time.Second     // PBS: weniger Zeit uebrig in der Runde -> Gruppen erst naechste Runde
+	groupsGrace         = 2 * time.Minute     // PBS: so lange ueber slowEvery gilt der Stand der Gruppen noch als aktuell
 	optionalRetry       = 60 * time.Minute    // fehlende Funktion (z. B. kein Ceph) so lange nicht neu fragen
 	parallel            = 4                   // gleichzeitige Einzelabfragen (Gast-Config, SMART, inspect)
 	maxPartErrors       = 5                   // so viele Teilfehler im Text
