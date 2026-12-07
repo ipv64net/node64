@@ -5142,7 +5142,8 @@
         "winbox": "MikroTik Winbox",
         "smtps": "SMTP mit TLS (SMTPS): Anmeldung wird erfasst und abgelehnt, kein Relay",
         "imaps": "IMAP mit TLS (IMAPS): Anmeldung wird erfasst und abgelehnt",
-        "pop3s": "POP3 mit TLS (POP3S): Anmeldung wird erfasst und abgelehnt"
+        "pop3s": "POP3 mit TLS (POP3S): Anmeldung wird erfasst und abgelehnt",
+        "socks": "SOCKS-Proxy (Bots, die offene Proxys suchen)"
       },
       "tcp": {
         "445": "SMB / Windows-Freigaben (Verbindung, erste Bytes)",
@@ -5166,7 +5167,9 @@
         "webmin": "Webmin",
         "docker": "Docker-API ohne TLS",
         "elastic": "Elasticsearch-API",
-        "kubelet": "Kubernetes-Kubelet-API"
+        "kubelet": "Kubernetes-Kubelet-API",
+        "proxy": "Offener HTTP-Proxy (CONNECT wird abgelehnt)",
+        "ollama": "Offener KI-Server (Ollama-API)"
       },
       "persona": "Profil",
       "persona_default": "(Standard)",

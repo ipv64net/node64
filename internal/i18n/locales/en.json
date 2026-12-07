@@ -5142,7 +5142,8 @@
         "winbox": "MikroTik Winbox",
         "smtps": "SMTP over TLS (SMTPS): logins recorded and rejected, no relay",
         "imaps": "IMAP over TLS (IMAPS): logins recorded and rejected",
-        "pop3s": "POP3 over TLS (POP3S): logins recorded and rejected"
+        "pop3s": "POP3 over TLS (POP3S): logins recorded and rejected",
+        "socks": "SOCKS proxy (bots looking for open proxies)"
       },
       "tcp": {
         "445": "SMB / Windows shares (connection, first bytes)",
@@ -5166,7 +5167,9 @@
         "webmin": "Webmin",
         "docker": "Docker API without TLS",
         "elastic": "Elasticsearch API",
-        "kubelet": "Kubernetes kubelet API"
+        "kubelet": "Kubernetes kubelet API",
+        "proxy": "Open HTTP proxy (CONNECT is refused)",
+        "ollama": "Open AI server (Ollama API)"
       },
       "persona": "Profile",
       "persona_default": "(default)",

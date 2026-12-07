@@ -1,5 +1,13 @@
 # Änderungen – Honeypot64
 
+## 0.24.0 – 2026-12-07
+
+### Neu
+- Fallen ohne Login, alle im Dienste-Katalog einzeln schaltbar und im Profil „full“ enthalten:
+  - **Offene Proxys:** SOCKS-Falle (1080, SOCKS4/4a/5) und Köder „Offener HTTP-Proxy“ (3128, 8888). Jede Anfrage wird abgelehnt, das gewünschte Ziel steht im Ereignis (neue Art `proxy:abuse`, Zugangsdaten als `proxy:bruteforce`). Zum Ziel wird nie eine Verbindung aufgebaut.
+  - **Fremde Webshells:** Auf Pfade verbreiteter Webshells (`/shell.php`, `/wso.php`, `/alfa.php` …) antworten die Web-Fallen mit einer leeren Erfolgsseite statt 404 – Bots schicken darauf ihre Befehle, die erfasst (`webshell=<datei>`) und nie ausgeführt werden.
+  - **Offener KI-Server:** Köder „Offener KI-Server (Ollama-API)“ auf 11434. Versuche, ein Modell zu laden oder rechnen zu lassen, sind `http:exploit` mit `ai=<endpunkt>`; die Pfade von Ollama, der OpenAI-kompatiblen Schnittstelle und Jupyter zählen auf allen Web-Fallen als Exploit-Pfad.
+
 ## 0.23.3 – 2026-12-07
 
 ### Geändert

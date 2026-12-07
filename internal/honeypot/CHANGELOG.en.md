@@ -1,5 +1,13 @@
 # Changes – Honeypot64
 
+## 0.24.0 – 2026-12-07
+
+### New
+- Traps without a login, each switchable in the service catalog and part of the "full" profile:
+  - **Open proxies:** SOCKS trap (1080, SOCKS4/4a/5) and the decoy "Open HTTP proxy" (3128, 8888). Every request is refused, the requested target is in the event (new kind `proxy:abuse`, credentials as `proxy:bruteforce`). No connection to the target is ever made.
+  - **Foreign web shells:** on paths of common web shells (`/shell.php`, `/wso.php`, `/alfa.php` …) the web traps answer with an empty success page instead of 404 – bots then send their commands, which are recorded (`webshell=<file>`) and never executed.
+  - **Open AI server:** decoy "Open AI server (Ollama API)" on 11434. Attempts to load a model or run it are `http:exploit` with `ai=<endpoint>`; the paths of Ollama, the OpenAI-compatible API and Jupyter count as exploit paths on all web traps.
+
 ## 0.23.3 – 2026-12-07
 
 ### Changed

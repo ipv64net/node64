@@ -109,6 +109,16 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 	ps := s.personas()
 	persona := ps.of(t.key)
 	web := sensorWebServer(persona)
+	// H9: offener Proxy, fremde Webshell, offener KI-Server (sensor_http_h9.go)
+	proxy := sensorProxyTarget(r)
+	shell := ""
+	if web {
+		shell = sensorWebshell(r.URL.Path)
+	}
+	ai := ""
+	if web && t.key.Page == "ollama" {
+		ai = sensorOllamaCall(r)
+	}
 	page := ""
 	if !owasp && kind != KindHTTPExploit {
 		if web {
@@ -120,8 +130,25 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 	switch {
 	case isLogin && !owasp:
 		kind = KindHTTPBrute
+	case kind == "" && proxy != "":
+		kind = KindProxyAbuse
 	case kind == "":
 		kind = KindHTTPScan
+	}
+	if proxy != "" {
+		if pu, pp, ok := sensorProxyAuth(r); ok && !owasp { // Anmeldung am Proxy
+			user, pass, isLogin, kind = pu, pp, true, KindProxyBrute
+		}
+		tags = append(tags, "target="+proxy)
+	}
+	if shell != "" {
+		tags = append(tags, "webshell="+shell)
+	}
+	if ai != "" {
+		tags = append(tags, "ai="+ai)
+		if !owasp && !isLogin {
+			kind = KindHTTPExploit
+		}
 	}
 	dev := sensorDeviceFor(r)
 	if dev != nil && !sensorDeviceFits(dev, persona) {
@@ -146,6 +173,12 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 	pid := ps.identFor(t.key) // aeltere Versionen, wenn der Port verwundbar wirken soll
 	sensorHTTPHeaders(h, persona, pid)
 	switch {
+	case web && t.key.Page == "ollama":
+		sensorOllama(w, r, ai)
+	case web && t.key.Page == "proxy" && proxy != "":
+		sensorProxyDeny(w)
+	case shell != "":
+		sensorWebshellReply(w)
 	case dev != nil && !owasp && persona != PersonaWebmin: // Webmin: Login-Seite der Anwendung
 		dev.reply(w, isLogin)
 	case !web:

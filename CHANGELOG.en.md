@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- Honeypot64: new traps without a login – open proxies (SOCKS 1080, HTTP 3128/8888), foreign web shells (empty success reply, commands are only recorded) and an open AI server (Ollama API on 11434); switchable in the catalog, part of the "full" profile.
+
 ## 1.7.18 – 2026-12-07
 
 - PROXY64, Honeypot64 (firewall helper): the v64 Blocklist is now only available for ipv64 accounts with a plan from Home / Supporter or with a Honeypot64 sensor that reported within the last 7 days. Node64 still fetches it on its own; without entitlement the list is not available and blocks nothing (previously: daily version).

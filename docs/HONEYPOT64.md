@@ -62,11 +62,23 @@ Die übrigen Variablen der Node (Weboberfläche, Admin, TLS) werden in diesem Mo
 |---|---|
 | `minimal` | SSH 22, HTTP 80 (für kleine Geräte) |
 | `standard` | SSH 22 und 2222, Telnet 23, HTTP 80, 8080 und 8123, HTTPS 443 und 8006, FTP 21, SMTP 25, IMAP 143, MQTT 1883, MySQL 3306, Redis 6379, RDP 3389, VNC 5900, MikroTik-API 8728, TCP 8291 (Winbox) |
-| `full` | wie `standard`, dazu Telnet 2323, SMTP 587, POP3 110, MSSQL 1433, PostgreSQL 5432, MikroTik-API mit TLS 8729, SNMP UDP 161, SIP UDP 5060, HTTP 2375, 3000, 5000, 9200, HTTPS 4444, 5001, 8007, 8443, 9443, 10000, 10250, 10443 und TCP 445, 27017 |
+| `full` | wie `standard`, dazu Telnet 2323, SMTP 587, POP3 110, MSSQL 1433, PostgreSQL 5432, MikroTik-API mit TLS 8729, SNMP UDP 161, SIP UDP 5060, HTTP 2375, 3000, 5000, 9200, HTTPS 4444, 5001, 8007, 8443, 9443, 10000, 10250, 10443 und TCP 445, 27017, dazu SOCKS 1080, HTTP 3128 und 8888 (offener Proxy) und HTTP 11434 (offener KI-Server) |
 
 **Login-Fallen:** FTP, SMTP (AUTH PLAIN/LOGIN, kein Relay), POP3, IMAP (auch mit TLS: SMTPS 465, POP3S 995, IMAPS 993 –
 in keinem Profil, nur eigene Auswahl), MQTT, PostgreSQL, MySQL, MSSQL, Redis, MikroTik-API, RDP (nur Benutzername), VNC (nur Versuch), SNMP (Community) und SIP (Benutzername) nehmen Anmeldungen an, lehnen jede
 ab und erfassen Benutzername und Passwort – wie SSH und Telnet. Reine TCP-Ports erfassen Verbindung und erste Bytes.
+
+**Fallen ohne Login:** Nicht jeder Bot probiert Passwörter.
+- *Offene Proxys:* SOCKS (1080, SOCKS4/4a/5) und der Köder `proxy` (HTTP 3128 und 8888) lehnen jede Anfrage ab und
+  notieren, wohin der Bot wollte (`target=host:port` bzw. `socks5 connect host:port`), Art `proxy:abuse`; Zugangsdaten
+  für den Proxy als `proxy:bruteforce`. Zum Ziel wird nie eine Verbindung aufgebaut. Proxy-Anfragen an andere
+  Web-Fallen werden ebenso eingeordnet.
+- *Fremde Webshells:* Fragt ein Bot nach einer Hintertür, die ein anderer Angreifer hinterlassen haben könnte
+  (`/shell.php`, `/wso.php`, `/alfa.php` …), antwortet die Web-Falle mit einer leeren Erfolgsseite. Schickt er darauf
+  Befehle, stehen sie im Ereignis (`webshell=<datei>`); ausgeführt wird nichts.
+- *Offener KI-Server:* Der Köder `ollama` (HTTP 11434) antwortet wie ein offener Ollama-Server mit einem Modell. Wer
+  ein Modell laden oder rechnen lassen will (auch über `/v1/chat/completions`), wird als `http:exploit` mit
+  `ai=<endpunkt>` erfasst und bekommt einen Fehler der API; erzeugt wird nichts.
 
 **UDP:** SNMP und SIP laufen über UDP – bei Docker ohne `--network host` die Ports mit `/udp` veröffentlichen (`-p 161:161/udp -p 5060:5060/udp`). SNMP antwortet nie, SIP nur kurz und nie größer als die Anfrage (kein Missbrauch als Verstärker).
 

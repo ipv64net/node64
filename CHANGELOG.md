@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- Honeypot64: neue Fallen ohne Login – offene Proxys (SOCKS 1080, HTTP 3128/8888), fremde Webshells (leere Erfolgsantwort, Befehle werden nur notiert) und offener KI-Server (Ollama-API auf 11434); im Katalog schaltbar, im Profil „full“ enthalten.
+
 ## 1.7.18 – 2026-12-07
 
 - PROXY64, Honeypot64 (Firewall-Helfer): Die v64 Blocklist gibt es nur noch für ipv64-Accounts ab Home / Supporter oder mit einem Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat. Node64 holt sie wie bisher von selbst; ohne Berechtigung ist die Liste nicht verfügbar und sperrt nichts (bisher: Tagesstand).

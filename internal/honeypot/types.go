@@ -69,6 +69,7 @@ const (
 	SvcModbus  = "modbus"       // Modbus/TCP (502), H8
 	SvcS7      = "s7"           // Siemens S7comm, ISO-on-TCP (102), H8
 	SvcBACnet  = "bacnet"       // BACnet/IP (47808), UDP, H8
+	SvcSOCKS   = "socks"        // SOCKS4/SOCKS5 (1080), offene Proxys, H9
 
 	KindFTPBrute    = "ftp:bruteforce"
 	KindVNCBrute    = "vnc:bruteforce"
@@ -81,6 +82,8 @@ const (
 	KindICSScan     = "ics:scan"          // Modbus, S7, BACnet: lesen, Erkennung (H8)
 	KindICSExploit  = "ics:exploit"       // Modbus, S7, BACnet: schreiben, steuern, CPU starten/stoppen (H8)
 	KindIoTExploit  = "iot:exploit"       // ADB shell/exec/sync, Befehle von Botnetzen (H8)
+	KindProxyAbuse  = "proxy:abuse"       // Versuch, die Falle als offenen Proxy zu nutzen (CONNECT, SOCKS), H9
+	KindProxyBrute  = "proxy:bruteforce"  // Anmeldung an einem Proxy (SOCKS5, Proxy-Authorization), H9
 )
 
 // Event ist ein Ereignis eines Fallen-Dienstes. Felder, die fuer den Dienst nicht passen, bleiben leer.
@@ -176,7 +179,8 @@ var Profiles = map[string][]Service{
 		{SvcHTTP, 3000, "grafana"}, {SvcHTTP, 8123, "homeassistant"}, {SvcHTTPS, 9443, "portainer"}, {SvcHTTPS, 10000, "webmin"}, {SvcHTTPS, 10443, "sslvpn"}, {SvcHTTPS, 4444, ""},
 		{SvcHTTP, 9200, "elastic"}, {SvcHTTPS, 10250, "kubelet"}, {SvcTCP, 27017, ""},
 		{SvcTCP, 8291, ""}, {SvcMTAPI, 8728, ""}, {SvcMTAPI, 8729, ""}, {SvcSNMP, 161, ""}, {SvcSIP, 5060, ""},
-		{SvcADB, 5555, ""}, {SvcModbus, 502, ""}, {SvcS7, 102, ""}, {SvcBACnet, 47808, ""}},
+		{SvcADB, 5555, ""}, {SvcModbus, 502, ""}, {SvcS7, 102, ""}, {SvcBACnet, 47808, ""},
+		{SvcSOCKS, 1080, ""}, {SvcHTTP, 3128, "proxy"}, {SvcHTTP, 8888, "proxy"}, {SvcHTTP, 11434, "ollama"}},
 }
 
 // Pages: Koeder auf HTTP/HTTPS. Bewusst schlichte, neutrale Login-Formulare ohne Logos, Markennamen oder
@@ -184,7 +188,9 @@ var Profiles = map[string][]Service{
 // die der Koeder beantwortet (z. B. /wp-login.php, /phpmyadmin/, /admin/).
 var Pages = []string{"generic", "wp-login", "phpmyadmin", "admin",
 	// Stufe 2: feste Koeder je Port (Pfade/API der Web-Oberflaechen, die Bots angreifen)
-	"pve", "pbs", "nas", "unifi", "sslvpn", "grafana", "jenkins", "portainer", "homeassistant", "webmin", "docker", "elastic", "kubelet"}
+	"pve", "pbs", "nas", "unifi", "sslvpn", "grafana", "jenkins", "portainer", "homeassistant", "webmin", "docker", "elastic", "kubelet",
+	// H9: offener HTTP-Proxy (CONNECT und vollstaendige Adressen werden abgelehnt) und offener KI-Server (Ollama-API)
+	"proxy", "ollama"}
 
 // ServiceStatus ist der Zustand eines Dienstes (Oberflaeche, Info-Seite, Prometheus).
 type ServiceStatus struct {
