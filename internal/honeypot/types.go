@@ -85,6 +85,8 @@ const (
 	KindProxyAbuse  = "proxy:abuse"       // Versuch, die Falle als offenen Proxy zu nutzen (CONNECT, SOCKS), H9
 	KindProxyBrute  = "proxy:bruteforce"  // Anmeldung an einem Proxy (SOCKS5, Proxy-Authorization), H9
 	KindTokenUsed   = "token:used"        // Koeder-Zugangsdaten aus einer Koeder-Datei wurden benutzt (sensor_bait.go), H9
+	KindSSHExploit  = "ssh:exploit"       // Befehl nach scheinbar gelungener Anmeldung (sensor_shell.go), H9
+	KindTelExploit  = "telnet:exploit"    // ebenso ueber Telnet
 )
 
 // Event ist ein Ereignis eines Fallen-Dienstes. Felder, die fuer den Dienst nicht passen, bleiben leer.
@@ -158,6 +160,9 @@ type Config struct {
 	// Koeder-Dateien (sensor_bait.go): /.env, /.git/config u. ae. mit Koeder-Zugangsdaten ausliefern. Standard an;
 	// NoBait = wie frueher 403/404.
 	NoBait bool `json:"no_bait,omitempty"`
+	// Befehle annehmen (sensor_shell.go): SSH- und Telnet-Fallen lassen einen Teil der Anmeldungen scheinbar gelingen
+	// und notieren die Befehle (nichts wird ausgefuehrt). Standard aus.
+	Commands bool `json:"commands,omitempty"`
 }
 
 // Startseiten der Web-Falle (Config.StartPage).

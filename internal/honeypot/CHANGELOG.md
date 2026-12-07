@@ -1,5 +1,10 @@
 # Änderungen – Honeypot64
 
+## 0.26.0 – 2026-12-07
+
+### Neu
+- „SSH und Telnet: Befehle annehmen“ (Einstellungen, Standard aus; ohne Oberfläche `NODE64_HONEYPOT_COMMANDS=1`): Ein fester Teil der Zugangsdaten gelingt an den SSH- und Telnet-Fallen scheinbar, dazu jeder Wert aus einer Köder-Datei. Die Falle notiert die Befehle des Bots (neue Arten `ssh:exploit`, `telnet:exploit`; Adressen aus `wget`/`curl`/`tftp` als `url=…`) und trennt nach wenigen Zeilen. Ausgeführt und geladen wird nichts; SSH-Weiterleitungen und SFTP werden abgelehnt und nur erfasst (Weiterleitung als `proxy:abuse`). Hinweis: Der Server wirkt damit wie ein übernommenes Gerät und zieht mehr Verkehr an.
+
 ## 0.25.0 – 2026-12-07
 
 ### Neu

@@ -1,5 +1,10 @@
 # Changes – Honeypot64
 
+## 0.26.0 – 2026-12-07
+
+### New
+- "SSH and Telnet: accept commands" (settings, off by default; without UI `NODE64_HONEYPOT_COMMANDS=1`): a fixed share of credentials appears to work at the SSH and Telnet traps, plus every value from a bait file. The trap records the bot's commands (new kinds `ssh:exploit`, `telnet:exploit`; addresses from `wget`/`curl`/`tftp` as `url=…`) and disconnects after a few lines. Nothing is executed or downloaded; SSH forwarding and SFTP are refused and only recorded (forwarding as `proxy:abuse`). Note: the server then looks like a compromised device and attracts more traffic.
+
 ## 0.25.0 – 2026-12-07
 
 ### New

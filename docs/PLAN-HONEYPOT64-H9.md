@@ -102,4 +102,15 @@ echte Exploit-Anfragen, der Rest Verbindungen und Login-Versuche – genau diese
 
 ## Stand
 
-- Geplant, nichts gebaut.
+- Punkte 2, 3, 4: Honeypot64 0.24.0 (`36e865b2`). Neue Arten `proxy:abuse`, `proxy:bruteforce`; Dienst `socks`, Köder `proxy`
+  und `ollama`. Nur im Profil „full“, „standard“ bleibt unverändert (keine neuen Ports bei bestehenden Nutzern).
+- Punkt 1: Honeypot64 0.25.0 (`9ab77ab5`). Abweichungen vom Plan: Der Abruf ist kein eigenes Ereignis `token:fetched`,
+  sondern `http:exploit` mit `bait=<datei>`; Werte wechseln täglich und werden 30 Tage wiedererkannt; Standard an. Der
+  PROXY64-Köder liefert keine Köder-Dateien und keine Webshell-Antwort, weil er unter den echten Namen antwortet.
+- Punkt 5: Honeypot64 0.26.0. Abweichungen: ein Schalter für alle SSH- und Telnet-Fallen statt je Falle; es gelingt
+  ein festes Viertel der Zugangsdaten (aus dem Seed, damit dieselben Daten immer wieder gelingen) und jeder Köder-Wert;
+  Arten `ssh:exploit` und `telnet:exploit`.
+- Punkt 6: offen, wartet auf Dennis' Ja.
+- Portal: keine Änderung nötig. Die neuen Arten folgen dem Muster der API; `proxy:bruteforce` zählt als stark, die
+  übrigen wie ein Scan. Wer einen Befehl schickt oder einen Köder-Wert benutzt, hat im selben Bericht ohnehin ein
+  Login-Ereignis.

@@ -33,6 +33,7 @@ Bridge-Netz sehen manche Docker-Versionen statt der Angreifer die Adresse des Do
 | `NODE64_HONEYPOT_SERVICES` | – | eigene Dienste statt des Profils, z. B. `ssh:22,ssh:2222,http:80,https:443,tcp:3389`; Dienste `ssh`, `telnet`, `http`, `https`, `tcp`, `ftp`, `smtp`, `pop3`, `imap`, `smtps`, `pop3s`, `imaps` (Mail mit TLS), `mqtt`, `mysql`, `postgres`, `mssql`, `redis`, `rdp`, `vnc`, `mikrotik-api`, `snmp` (UDP), `sip` (UDP); bei `http`/`https` optional ein Köder als dritter Teil (`http:80:wp-login`, möglich: `generic`, `wp-login`, `phpmyadmin`, `admin`). Unbekannte Dienste, doppelte Ports oder ungültige Ports verhindern den Start |
 | `NODE64_HONEYPOT_SCAN` | `1` | Port-Scan-Erkennung (`1`/`0`) |
 | `NODE64_HONEYPOT_BAIT` | `1` | Köder-Dateien der Web-Fallen (`1`/`0`), siehe [Ports](#ports) |
+| `NODE64_HONEYPOT_COMMANDS` | `0` | SSH und Telnet: Befehle annehmen (`1`/`0`), siehe [Ports](#ports) |
 | `NODE64_HONEYPOT_PERSONAS` | – | Dienst-Profile je Port, Komma-Liste `dienst:port=profil`, z. B. `ssh:22=dropbear,http:8080=apache` (Profile siehe [Ports](#ports)); nur für aktive Fallen, Fehler verhindern den Start |
 | `NODE64_HONEYPOT_VULNERABLE` | – | „Verwundbar wirken“: Komma-Liste `dienst:port` (http, https, ssh, mysql), z. B. `ssh:22,http:80`; zeigt ältere, bekannt verwundbare Versionen in Banner und Kopfzeilen (zieht gezielte Scanner an); nur für aktive Fallen |
 | `NODE64_HONEYPOT_HOSTNAME` | – | Hostname der Fallen (Banner, Zertifikate), leer = aus der Sensor-Kennung erzeugt |
@@ -90,6 +91,15 @@ oder als Bearer-Token), entsteht zusätzlich das Ereignis `token:used` mit `toke
 Zeichen, dass die Datei ausgewertet wurde. Köder-Dateien und die Webshell-Antwort gibt es nur an den eigenen
 Fallen-Ports, nicht am PROXY64-Köder (der antwortet unter den echten Namen). Abschalten: im Modul unter Einstellungen „Köder-Dateien ausliefern“, ohne
 Oberfläche `NODE64_HONEYPOT_BAIT=0`.
+
+**Befehle annehmen (Standard aus):** Mit „SSH und Telnet: Befehle annehmen“ (ohne Oberfläche
+`NODE64_HONEYPOT_COMMANDS=1`) gelingt an den SSH- und Telnet-Fallen ein fester Teil der Zugangsdaten scheinbar (etwa
+ein Viertel, je Sensor verschieden, dazu jeder Wert aus einer Köder-Datei). Die Falle zeigt einen Prompt, notiert die
+Befehle (`ssh:exploit` bzw. `telnet:exploit`, Adressen aus `wget`/`curl`/`tftp` als `url=…`) und trennt nach wenigen
+Zeilen bzw. 30 Sekunden. Es wird **nichts ausgeführt und nichts geladen**; SSH-Weiterleitungen (`direct-tcpip`,
+`tcpip-forward`) und SFTP werden abgelehnt und nur erfasst. Die einzige Ausgabe außer dem Prompt ist die Antwort auf
+die übliche Prüfung der Bots `/bin/busybox <WORT>`. Der Server wirkt damit wie ein übernommenes Gerät und zieht mehr
+Verkehr an – deshalb ist der Schalter aus, bis man ihn bewusst einschaltet.
 
 **UDP:** SNMP und SIP laufen über UDP – bei Docker ohne `--network host` die Ports mit `/udp` veröffentlichen (`-p 161:161/udp -p 5060:5060/udp`). SNMP antwortet nie, SIP nur kurz und nie größer als die Anfrage (kein Missbrauch als Verstärker).
 

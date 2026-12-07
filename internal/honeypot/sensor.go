@@ -45,15 +45,16 @@ type Sensor struct {
 	bad     []ServiceStatus // ungueltige Eintraege der Config (nur Status)
 	check   func(service string, port int) error
 
-	sink   atomic.Pointer[Sink]
-	perIP  atomic.Int64
-	total  atomic.Int64
-	scanOn atomic.Bool
-	plain  atomic.Bool // Startseite der Web-Falle schlicht statt Gateway-Terminal (Config.StartPage)
-	noBait atomic.Bool // keine Koeder-Dateien (Config.NoBait)
-	shared atomic.Bool // PROXY64-Koeder: antwortet unter den echten Namen des Nutzers, deshalb ohne Koeder-Dateien und Webshell-Antwort
-	bait   atomic.Pointer[sensorBaitSet]
-	scan   sensorScan
+	sink     atomic.Pointer[Sink]
+	perIP    atomic.Int64
+	total    atomic.Int64
+	scanOn   atomic.Bool
+	plain    atomic.Bool // Startseite der Web-Falle schlicht statt Gateway-Terminal (Config.StartPage)
+	noBait   atomic.Bool // keine Koeder-Dateien (Config.NoBait)
+	commands atomic.Bool // SSH/Telnet: Befehle annehmen (Config.Commands)
+	shared   atomic.Bool // PROXY64-Koeder: antwortet unter den echten Namen des Nutzers, deshalb ohne Koeder-Dateien und Webshell-Antwort
+	bait     atomic.Pointer[sensorBaitSet]
+	scan     sensorScan
 
 	connMu sync.Mutex
 	conns  map[netip.Addr]int
@@ -131,6 +132,7 @@ func (s *Sensor) Apply(ctx context.Context, cfg Config, sink Sink) []ServiceStat
 	s.scanOn.Store(cfg.Scan)
 	s.plain.Store(cfg.StartPage == StartNeutral)
 	s.noBait.Store(cfg.NoBait)
+	s.commands.Store(cfg.Commands)
 	seed := cfg.Seed
 	if seed == "" && s.dir != "" { // Modus ohne Oberflaeche: Sensor-Kennung aus <dir>/sensor_id (wie die Meldung)
 		seed, _ = SensorIDFromFile(s.dir)

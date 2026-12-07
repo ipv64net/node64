@@ -404,6 +404,13 @@ func honeypotModeFromEnv(getenv func(string) string) (*hpModeConfig, error) {
 	default:
 		return nil, fmt.Errorf("NODE64_HONEYPOT_BAIT %q is not 1 or 0", get("NODE64_HONEYPOT_BAIT"))
 	}
+	switch strings.ToLower(get("NODE64_HONEYPOT_COMMANDS")) { // SSH/Telnet: Befehle annehmen (Standard aus)
+	case "1", "true", "yes", "on":
+		hc.Sensor.Commands = true
+	case "", "0", "false", "no", "off":
+	default:
+		return nil, fmt.Errorf("NODE64_HONEYPOT_COMMANDS %q is not 1 or 0", get("NODE64_HONEYPOT_COMMANDS"))
+	}
 	var err error
 	if hc.Retention, err = parseHPRetention(get("NODE64_HONEYPOT_RETENTION")); err != nil {
 		return nil, err
