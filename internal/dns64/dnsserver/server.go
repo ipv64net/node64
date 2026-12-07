@@ -274,6 +274,13 @@ func (s *Server) resolve(r *dns.Msg, name string, e *querylog.Entry, p *Policy, 
 		}
 	}
 
+	// resolver.arpa (DDR, RFC 9462) nie weiterreichen: Die Antwort des Upstreams nennt dessen eigenen verschluesselten
+	// Resolver - Geraete (Apple) versuchen dann, an DNS64 vorbei dorthin zu gehen (Forum 5314). DNS64 hat keinen
+	// benannten Resolver: leere Antwort (NODATA), wie es RFC 9462 fuer diesen Fall vorsieht. Eigene Eintraege gehen vor.
+	if name == ddrZone || strings.HasSuffix(name, "."+ddrZone) {
+		e.Status, e.Reason = querylog.StatusBlocked, ReasonDDR
+		return errorMsg(r, dns.RcodeSuccess)
+	}
 	if name == canaryName && (s.Canary || p != nil && p.Bypass) {
 		e.Status, e.Reason = querylog.StatusBlocked, ReasonCanary
 		return errorMsg(r, dns.RcodeNameError)

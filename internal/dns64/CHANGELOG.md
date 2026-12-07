@@ -1,5 +1,12 @@
 # Änderungen – DNS64
 
+## 1.46.1 – 2026-12-07
+
+### Behoben
+- DoH-Upstreams blieben nach einer kurzen Zwangstrennung rund 15 Minuten „gestört“: Der Router kennt die alte Verbindung danach nicht mehr und verwirft ihre Pakete still, DNS64 fragte aber weiter über sie – auch bei der Nachprüfung alle 30 Sekunden. Der DoH-Client prüft seine Verbindungen jetzt per HTTP/2-Ping, verwirft eine tote nach spätestens rund 15 Sekunden und baut neu auf. DoT und DoQ waren nicht betroffen (#310, danke für die genaue Analyse).
+- Geräte (vor allem von Apple) versuchten, an DNS64 vorbei zum verschlüsselten Resolver des Upstreams zu gehen: DNS64 reichte ihre Anfrage `_dns.resolver.arpa` weiter, und die Antwort nannte den Resolver des Upstreams. DNS64 beantwortet `resolver.arpa` jetzt selbst mit einer leeren Antwort und reicht sie nie weiter. Im Abfrage-Log steht der Grund dabei (Forum 5314).
+- DHCP im Cluster: Nach dem Entfernen einer Node aus dem Cluster stand im Status ihre Kennung neben dem Namen der Haupt-Node („node64-1, r3gY… ist erreichbar“), z. B. nachdem eine Node neu aufgesetzt wurde und unter gleichem Namen wieder beigetreten ist. Gibt es eine Haupt-Node unter den Mitgliedern, zählt nur noch sie (Forum 5391).
+
 ## 1.46.0 – 2026-12-03
 
 ### Neu

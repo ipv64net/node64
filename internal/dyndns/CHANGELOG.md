@@ -1,5 +1,10 @@
 # Änderungen – DynDNS-Updater
 
+## 1.7.1 – 2026-12-07
+
+### Geändert
+- Meldung „Öffentliche Adresse hat sich geändert“: Bei DS-Lite und CGNAT (laut Anschluss-Analyse) wird ein Wechsel der IPv4 nicht mehr gemeldet. Diese Adresse gehört dem Anbieter, wechselt laufend und führt nicht zu deinem Anschluss. Der Verlauf zeigt den Wechsel weiter, IPv6 wird wie bisher gemeldet (Forum 4974).
+
 ## 1.7.0 – 2026-11-15
 
 ### Neu

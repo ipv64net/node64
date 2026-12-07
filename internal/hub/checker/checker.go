@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"strconv"
 	"sync"
 	"time"
 
@@ -42,7 +43,7 @@ type Checker struct {
 	kinds    map[string]string // token -> Check-Typ (Prometheus)
 	liveLocs map[string]bool   // Standorte mit lebendem hub (Push-Auswertung)
 	lastLog  int64
-	lastPush time.Time
+	pushCur  pushCursor
 	wg       sync.WaitGroup
 	cancel   context.CancelFunc
 	throttle *throttle // Bremse je Zielhost und Server (throttle.go)
@@ -160,9 +161,10 @@ func (c *Checker) Start(ctx context.Context) error {
 	if id, err := c.st.MaxConfigLogID(ctx); err == nil {
 		c.lastLog = id
 	}
-	c.lastPush = time.Now().UTC()
+	c.pushCur = newPushCursor(time.Now().UTC())
 	runner := checks.NewRunner()
-	runner.DenyPrivate = true // nur oeffentliche Ziele, auch nach Aufloesung/Weiterleitung (internes Netz der hubs)
+	runner.DenyPrivate = true               // nur oeffentliche Ziele, auch nach Aufloesung/Weiterleitung (internes Netz der hubs)
+	runner.Resolver = newFallbackResolver() // Resolver des Servers, bei Zeitueberschreitung oeffentliche Resolver (#315)
 	if c.throttle == nil {
 		c.throttle = newThrottle(0, 0, c.log)
 	}
@@ -528,23 +530,83 @@ func (c *Checker) pushLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			rows, err := c.st.Pushes(ctx, c.lastPush)
-			if err != nil {
-				c.log.Warn("push poll failed", "err", err)
-				continue
-			}
-			for _, p := range rows {
-				if p.ReceivedAt.After(c.lastPush) {
-					c.lastPush = p.ReceivedAt
+			since := c.pushCur.since()
+			for {
+				rows, err := c.st.Pushes(ctx, since)
+				if err != nil {
+					c.log.Warn("push poll failed", "err", err)
+					break
 				}
-				c.mu.Lock()
-				_, mine := c.loaded[p.Token]
-				c.mu.Unlock()
-				if !mine {
-					continue
+				for _, p := range c.pushCur.take(rows) {
+					c.mu.Lock()
+					_, mine := c.loaded[p.Token]
+					c.mu.Unlock()
+					if !mine {
+						continue
+					}
+					c.sched.Push(ctx, p.Token, p.Status, p.Message, map[string]any{"via": "db"})
 				}
-				c.sched.Push(ctx, p.Token, p.Status, p.Message, map[string]any{"via": "db"})
+				// volle Seite: weiter ab der letzten Zeile (gleicher Zeitstempel wie zuvor = nichts Neues mehr)
+				if len(rows) < store.PushPage || !rows[len(rows)-1].ReceivedAt.After(since) {
+					break
+				}
+				since = rows[len(rows)-1].ReceivedAt
 			}
+			c.pushCur.prune()
+		}
+	}
+}
+
+// pushOverlap: so weit liest pushLoop hinter den juengsten gesehenen Heartbeat zurueck.
+const pushOverlap = time.Minute
+
+// pushCursor merkt sich, bis wohin die Heartbeats aus der Datenbank verarbeitet sind. received_at setzt der
+// Schreiber vor dem Speichern; ein Heartbeat mit etwas aelterem Zeitstempel kann deshalb erst nach einem juengeren
+// sichtbar werden (zwei hubs und health.php schreiben gleichzeitig, Cron-Absender kommen alle zur selben Sekunde,
+// langsame Datenbank). Mit "nur neuer als der letzte" ging so ein Heartbeat verloren: gespeichert und mit OK
+// beantwortet, aber nie ausgewertet - der Check meldete "Push ausgeblieben" (#309). Deshalb ueberlappend lesen und
+// schon verarbeitete (Token + Messzeit, Primaerschluessel der Messung) auslassen.
+type pushCursor struct {
+	floor time.Time            // nie davor lesen (Start des hubs)
+	last  time.Time            // juengstes gesehenes received_at
+	seen  map[string]time.Time // Token|Messzeit -> received_at, bis es aus dem Fenster faellt
+}
+
+func newPushCursor(start time.Time) pushCursor {
+	return pushCursor{floor: start, last: start, seen: map[string]time.Time{}}
+}
+
+// since: ab hier lesen (einschliesslich).
+func (p *pushCursor) since() time.Time {
+	if s := p.last.Add(-pushOverlap); s.After(p.floor) {
+		return s
+	}
+	return p.floor
+}
+
+// take liefert aus rows die noch nicht verarbeiteten Heartbeats und merkt sie sich.
+func (p *pushCursor) take(rows []store.PushRow) []store.PushRow {
+	var out []store.PushRow
+	for _, r := range rows {
+		if r.ReceivedAt.After(p.last) {
+			p.last = r.ReceivedAt
+		}
+		k := r.Token + "|" + strconv.FormatInt(r.Time.UnixNano(), 36)
+		if _, dup := p.seen[k]; dup {
+			continue
+		}
+		p.seen[k] = r.ReceivedAt
+		out = append(out, r)
+	}
+	return out
+}
+
+// prune vergisst Heartbeats, die kein Abruf mehr liefert (aelter als das Lesefenster).
+func (p *pushCursor) prune() {
+	edge := p.since()
+	for k, t := range p.seen {
+		if t.Before(edge) {
+			delete(p.seen, k)
 		}
 	}
 }

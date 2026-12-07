@@ -1,5 +1,12 @@
 # Changes – DNS64
 
+## 1.46.1 – 2026-12-07
+
+### Fixed
+- DoH upstreams stayed “failed” for about 15 minutes after a short forced reconnect: the router no longer knows the old connection and silently drops its packets, but DNS64 kept asking over it – also for the recheck every 30 seconds. The DoH client now checks its connections with HTTP/2 pings, drops a dead one after about 15 seconds at most and reconnects. DoT and DoQ were not affected (#310, thanks for the precise analysis).
+- Devices (mostly Apple) tried to bypass DNS64 and go to the upstream's encrypted resolver: DNS64 forwarded their query `_dns.resolver.arpa`, and the answer named the upstream's resolver. DNS64 now answers `resolver.arpa` itself with an empty answer and never forwards it. The query log shows the reason (forum 5314).
+- DHCP in a cluster: after removing a node from the cluster, the status showed its ID next to the name of the main node (“node64-1, r3gY… is reachable”), e.g. after a node was set up again and rejoined under the same name. If there is a main node among the members, only that one counts (forum 5391).
+
 ## 1.46.0 – 2026-12-03
 
 ### New

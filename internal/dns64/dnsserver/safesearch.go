@@ -18,7 +18,11 @@ const (
 	ReasonCanary     = "canary"      // use-application-dns.net (Firefox schaltet sein DoH ab)
 	ReasonSplit      = "split"       // CDN64-online-Name im Heimnetz mit der Adresse der Node beantwortet
 	ReasonBypass     = "bypass:"     // bypass:icloud (iCloud Private Relay aus)
+	ReasonDDR        = "ddr"         // resolver.arpa selbst beantwortet (kein Verweis auf den Resolver des Upstreams)
 )
+
+// ddrZone: Zone fuer "Discovery of Designated Resolvers" (RFC 9462), z. B. _dns.resolver.arpa.
+const ddrZone = "resolver.arpa"
 
 // canaryName: Loest DNS64 ihn nicht auf, schaltet Firefox sein eingebautes DoH ab.
 const canaryName = "use-application-dns.net"

@@ -1,5 +1,10 @@
 # Changes – DynDNS updater
 
+## 1.7.1 – 2026-12-07
+
+### Changed
+- Alert “Public address has changed”: with DS-Lite and CGNAT (according to the connection analysis) a change of the IPv4 is no longer reported. That address belongs to the provider, changes all the time and does not lead to your connection. The history still shows the change, IPv6 is reported as before (forum 4974).
+
 ## 1.7.0 – 2026-11-15
 
 ### New

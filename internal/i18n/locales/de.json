@@ -2340,7 +2340,7 @@
       "notify_ip": "Öffentliche Adresse hat sich geändert",
       "notify_fail": "Update fehlgeschlagen oder Ziel pausiert",
       "notify_limit": "Update-Limit fast oder ganz erreicht (höchstens einmal am Tag)",
-      "notify_hint": "Geht an die Standardkanäle dieser Node. In der Ruhezeit wird nichts gesendet, der Verlauf zeigt trotzdem alles."
+      "notify_hint": "Geht an die Standardkanäle dieser Node. In der Ruhezeit wird nichts gesendet, der Verlauf zeigt trotzdem alles. Bei DS-Lite und CGNAT (siehe Anschluss) wird eine geänderte IPv4 nicht gemeldet, nur IPv6."
     },
     "checks": {
       "title": "Letzte Prüfungen",
@@ -4319,6 +4319,7 @@
       "reason_canary": "Firefox-DoH abgeschaltet",
       "reason_rebind": "Rebinding-Schutz: Adressen aus dem Heimnetz entfernt (Ausnahme unter Einstellungen oder Freigeben)",
       "reason_split": "CDN64 im Heimnetz: Adresse der Node (abschaltbar unter Einstellungen)",
+      "reason_ddr": "Suche nach verschlüsseltem Resolver (resolver.arpa): selbst beantwortet, nicht weitergereicht",
       "reason_bypass_icloud": "iCloud Private Relay aus (Gruppe {group})",
       "reason_group": "Sperre der Gruppe {group} ({domain})",
       "reason_cat": "Kategorie {cat} (Gruppe {group})",

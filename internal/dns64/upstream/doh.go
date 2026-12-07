@@ -201,6 +201,11 @@ func newClient(ips []string) *http.Client {
 		IdleConnTimeout:     5 * time.Minute,
 		TLSHandshakeTimeout: 3 * time.Second,
 		TLSClientConfig:     &tls.Config{RootCAs: testRoots, MinVersion: tls.VersionTLS12},
+		// HTTP/2: tote Verbindungen erkennen und verwerfen (#310). Nach einer Zwangstrennung kennt der Router die
+		// Verbindung nicht mehr und verwirft ihre Pakete still; ohne Ping liefen alle Anfragen und die Nachpruefung
+		// weiter ueber sie, bis der Kernel nach rund 15 Minuten aufgab. Kuerzer als bei PROXY64 (proxy.go): eine
+		// DNS-Anfrage hat nur attemptTimeout Zeit.
+		HTTP2: &http.HTTP2Config{SendPingTimeout: 10 * time.Second, PingTimeout: 5 * time.Second},
 	}
 	return &http.Client{Transport: tr}
 }

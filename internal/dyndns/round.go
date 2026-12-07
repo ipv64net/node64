@@ -242,7 +242,11 @@ func (m *Module) checkFamily(ctx context.Context, fam int) {
 		} else if changed {
 			cur.ChangedAt = start
 			m.log.Info("public address changed", "family", fam, "old", prev.IP.String(), "new", addr.String(), "source", src)
-			m.alert(ctx, SetNotifyIP, notify.KindDynIP, "IPv"+strconv.Itoa(fam), "", "IPv"+strconv.Itoa(fam)+": "+prev.IP.String()+" → "+addr.String())
+			// geteilte IPv4 (DS-Lite, CGNAT): die Adresse gehoert dem Anbieter und wechselt laufend, niemand erreicht den
+			// Anschluss darueber - nur protokollieren, nicht melden (Forum 4974); IPv6 meldet weiter
+			if fam != 4 || m.SharedIPv4(ctx) == "" {
+				m.alert(ctx, SetNotifyIP, notify.KindDynIP, "IPv"+strconv.Itoa(fam), "", "IPv"+strconv.Itoa(fam)+": "+prev.IP.String()+" → "+addr.String())
+			}
 		}
 	} else if prev.Err != cur.Err && cur.NoRoute { // ohne Route ist normal (z. B. Docker-Bridge ohne IPv6)
 		m.log.Info("no route for address family", "family", fam)

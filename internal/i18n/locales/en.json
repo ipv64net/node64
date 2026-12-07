@@ -2340,7 +2340,7 @@
       "notify_ip": "Public address has changed",
       "notify_fail": "Update failed or target paused",
       "notify_limit": "Update limit almost or fully reached (at most once a day)",
-      "notify_hint": "Goes to this node’s default channels. Nothing is sent during quiet hours, the history still shows everything."
+      "notify_hint": "Goes to this node’s default channels. Nothing is sent during quiet hours, the history still shows everything. With DS-Lite and CGNAT (see connection) a changed IPv4 is not reported, only IPv6."
     },
     "checks": {
       "title": "Recent checks",
@@ -4319,6 +4319,7 @@
       "reason_canary": "Firefox DoH switched off",
       "reason_rebind": "Rebinding protection: home network addresses removed (exception in the settings or release)",
       "reason_split": "CDN64 in the home network: address of the node (can be turned off in the settings)",
+      "reason_ddr": "Search for an encrypted resolver (resolver.arpa): answered here, not forwarded",
       "reason_bypass_icloud": "iCloud Private Relay off (group {group})",
       "reason_group": "blocked for group {group} ({domain})",
       "reason_cat": "category {cat} (group {group})",

@@ -4,6 +4,10 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- Healthchecks auf ipv64.net: Push-Checks – ein Heartbeat wurde gelegentlich angenommen (`OK`), aber nicht gewertet, der Check meldete „Push ausgeblieben“ (#309). Online-Checks: Antwortet der DNS-Resolver der Messstelle nicht, gibt es einen zweiten Versuch über öffentliche Resolver statt „DNS lookup failed: i/o timeout“ (#315). Beides mit dem nächsten Update der Messstellen.
+- DNS64: DoH-Upstreams sind nach einer kurzen Zwangstrennung sofort wieder da statt rund 15 Minuten „gestört“ (#310); `resolver.arpa` wird nicht mehr an den Upstream gereicht, Geräte gehen nicht mehr an DNS64 vorbei (Forum 5314); DHCP-Status im Cluster ohne Kennung einer entfernten Node (Forum 5391).
+- DynDNS: Bei DS-Lite und CGNAT keine Meldung mehr, wenn sich die IPv4 ändert (Forum 4974).
+
 ## 1.7.16 – 2026-12-03
 
 - Healthchecks auf ipv64.net: Ein Check blieb gelegentlich „Gestört“, obwohl alle aktuellen Messstellen OK meldeten (Neubewertung beim Zustandswechsel gescheitert bzw. die gestörte Messstelle misst nicht mehr). Das wird jetzt jede Minute nachgeprüft und neu bewertet (seit 2026-12-03 aktiv).

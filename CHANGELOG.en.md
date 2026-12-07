@@ -4,6 +4,10 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- Health checks on ipv64.net: push checks – a heartbeat was occasionally accepted (`OK`) but not counted, the check reported “push missing” (#309). Online checks: if the measuring point's DNS resolver does not answer, there is a second attempt via public resolvers instead of “DNS lookup failed: i/o timeout” (#315). Both with the next update of the measuring points.
+- DNS64: DoH upstreams are back right after a short forced reconnect instead of “failed” for about 15 minutes (#310); `resolver.arpa` is no longer forwarded to the upstream, devices no longer bypass DNS64 (forum 5314); DHCP status in a cluster without the ID of a removed node (forum 5391).
+- DynDNS: with DS-Lite and CGNAT no more alert when the IPv4 changes (forum 4974).
+
 ## 1.7.16 – 2026-12-03
 
 - Health checks on ipv64.net: a check occasionally stayed “down” although all current measuring points reported OK (re-evaluation on a state change failed, or the failed measuring point no longer measures). This is now checked every minute and re-evaluated (active since 2026-12-03).
