@@ -639,6 +639,9 @@ func (m *Module) pageSettingsSave(w http.ResponseWriter, r *http.Request) {
 	if _, ok := r.PostForm["start_page"]; ok {
 		c.StartPage = r.PostFormValue("start_page")
 	}
+	if r.PostFormValue("bait_form") != "" { // Koeder-Dateien (nur mit diesem Teil des Formulars)
+		c.NoBait = r.PostFormValue("bait") == ""
+	}
 	if _, ok := r.PostForm["country"]; ok {
 		c.Country = r.PostFormValue("country")
 	}

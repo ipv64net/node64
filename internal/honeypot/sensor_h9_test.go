@@ -4,6 +4,8 @@ import (
 	"bufio"
 	"io"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -179,5 +181,90 @@ func TestSensorOllama(t *testing.T) {
 	code, body, _ = sensorGet(t, cl, "POST", base+"/v1/chat/completions", "x", `{"model":"x","messages":[]}`, map[string]string{"Content-Type": "application/json"})
 	if code != 500 || !strings.Contains(body, `"type":"api_error"`) {
 		t.Fatalf("v1: %d %q", code, body)
+	}
+}
+
+// Koeder-Dateien: erfundene Datei mit Werten des Sensors; ein ausgegebener Wert wird beim Login wiedererkannt.
+func TestSensorBaitFiles(t *testing.T) {
+	p := sensorFreePort(t)
+	s, rec := sensorStart(t, Config{Services: []Service{{SvcHTTP, p, ""}}, Seed: "bait-test-1"})
+	cl := &http.Client{Timeout: 5 * time.Second}
+	base := "http://" + sensorAddrOf(p)
+
+	code, body, _ := sensorGet(t, cl, "GET", base+"/.env", "x", "", nil)
+	m := regexp.MustCompile(`(?m)^DB_PASSWORD=([A-Za-z0-9]{20})$`).FindStringSubmatch(body)
+	if code != 200 || m == nil || !strings.Contains(body, "APP_URL=https://127.0.0.1\n") {
+		t.Fatalf(".env: %d %q", code, body)
+	}
+	e := rec.wait(t, func(e Event) bool { return e.Path == "/.env" })
+	if e.Kind != KindHTTPExploit || !strings.Contains(e.Detail, "bait=env") {
+		t.Fatalf("%+v", e)
+	}
+	// alle Dateien, jede mit einem Wert des Sensors
+	for path, name := range map[string]string{"/.git/config": "api", "/wp-config.php.bak": "db", "/old/backup.sql": "admin", "/config.json": "db",
+		"/.vscode/sftp.json": "sftp"} {
+		code, body, _ = sensorGet(t, cl, "GET", base+path, "x", "", nil)
+		if code != 200 || !strings.Contains(body, s.baitSet().today[name]) {
+			t.Errorf("%s: %d %q", path, code, body)
+		}
+	}
+	e = rec.wait(t, func(e Event) bool { return e.Path == "/config.json" })
+	if e.Kind != KindHTTPExploit || !strings.Contains(e.Detail, "bait=json") { // ohne Exploit-Pfad: durch den Koeder Exploit
+		t.Fatalf("%+v", e)
+	}
+
+	// Wert wird benutzt: Login-Ereignis und zusaetzlich token:used
+	form := url.Values{"username": {"portal"}, "password": {m[1]}}.Encode()
+	sensorGet(t, cl, "POST", base+"/admin/", "x", form, map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	e = rec.wait(t, sensorKind(KindTokenUsed))
+	day := time.Now().UTC().Format("2006-01-02")
+	if e.Detail != "token=db,issued="+day || e.Username != "portal" || e.Password != "" || e.Service != SvcHTTP {
+		t.Fatalf("%+v", e)
+	}
+	if rec.count(sensorKind(KindHTTPBrute)) != 1 {
+		t.Fatal("Login-Ereignis fehlt")
+	}
+	// als Bearer-Token
+	sensorGet(t, cl, "GET", base+"/api/v1/users", "x", "", map[string]string{"Authorization": "Bearer " + s.baitSet().today["api"]})
+	rec.wait(t, func(e Event) bool { return e.Kind == KindTokenUsed && strings.HasPrefix(e.Detail, "token=api,") })
+	// fremdes Passwort: kein token:used
+	n := rec.count(sensorKind(KindTokenUsed))
+	sensorGet(t, cl, "POST", base+"/admin/", "x", "username=a&password=b", map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	rec.wait(t, func(e Event) bool { return e.Kind == KindHTTPBrute && e.Password == "b" })
+	if rec.count(sensorKind(KindTokenUsed)) != n {
+		t.Fatal("token:used fuer fremdes Passwort")
+	}
+
+	// Werte: je Sensor und Tag verschieden, nur Buchstaben und Ziffern
+	a, b := newSensorIdent("seed-a", "", nil), newSensorIdent("seed-b", "", nil)
+	va := a.baitValue("api", "2026-12-07", 40)
+	if len(va) != 40 || va == b.baitValue("api", "2026-12-07", 40) || va == a.baitValue("api", "2026-12-08", 40) || va != a.baitValue("api", "2026-12-07", 40) ||
+		!regexp.MustCompile(`^[A-Za-z0-9]+$`).MatchString(va) {
+		t.Fatalf("baitValue: %q", va)
+	}
+	for path, want := range map[string]string{"/.env": "env", "/app/.env.production": "env", "/.environment": "", "/.env.example": "", "/x/.git/config": "git",
+		"/wp-config.php": "", "/wp-config.php~": "wpconfig", "/wp-config.old": "wpconfig", "/DUMP.SQL": "sql", "/data.json": ""} {
+		if got := sensorBaitFile(path); got != want {
+			t.Errorf("%s: %q, want %q", path, got, want)
+		}
+	}
+}
+
+// Koeder-Dateien aus: wie frueher 403, und kein token:used.
+func TestSensorBaitOff(t *testing.T) {
+	p := sensorFreePort(t)
+	s, rec := sensorStart(t, Config{Services: []Service{{SvcHTTP, p, ""}}, NoBait: true, Seed: "bait-test-2"})
+	cl := &http.Client{Timeout: 5 * time.Second}
+	base := "http://" + sensorAddrOf(p)
+	if code, _, _ := sensorGet(t, cl, "GET", base+"/.env", "x", "", nil); code != 403 {
+		t.Fatalf(".env: %d", code)
+	}
+	if code, _, _ := sensorGet(t, cl, "GET", base+"/config.json", "x", "", nil); code != 404 {
+		t.Fatalf("config.json: %d", code)
+	}
+	sensorGet(t, cl, "POST", base+"/admin/", "x", "username=a&password="+s.baitSet().today["db"], map[string]string{"Content-Type": "application/x-www-form-urlencoded"})
+	rec.wait(t, sensorKind(KindHTTPBrute))
+	if rec.count(sensorKind(KindTokenUsed)) != 0 {
+		t.Fatal("token:used trotz NoBait")
 	}
 }

@@ -81,6 +81,7 @@ func newBridgeDecoy(log *slog.Logger, sink Sink, seed string) *bridgeDecoy {
 	p.web = PersonaNginx
 	s.persona.Store(&p)
 	s.plain.Store(bridgePlain.Load())
+	s.shared.Store(true) // echte Namen des Nutzers: keine Koeder-Dateien, keine Webshell-Antwort
 	return &bridgeDecoy{s: s}
 }
 

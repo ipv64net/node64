@@ -4885,6 +4885,8 @@
       "prometheus": "Kennzahlen stehen unter /api/metrics (node64_honeypot_*).",
       "report": "An ipv64 melden",
       "report_hint": "Alle 10 Minuten gehen Angreifer-IPs, Arten, Ports und Proben (z. B. Zugangsdaten, Pfade) an ipv64 – nie die eigene IP oder private Netze. Sie fließen in die v64 Blocklist ein.",
+      "bait": "Köder-Dateien ausliefern",
+      "bait_hint": "Auf Pfaden wie /.env, /.git/config oder /backup.sql liefern die Web-Fallen eine kleine erfundene Datei mit Köder-Zugangsdaten, die es nur an diesem Sensor gibt. Taucht so ein Wert später an einer Falle auf, erscheint das Ereignis token:used. Aus = wie früher 403 bzw. 404.",
       "local_block": "Erkannte Angreifer in PROXY64 sperren (lokale Sperrliste)",
       "local_block_hint": "Erkannte Angreifer sperrt PROXY64 sofort für alle Hosts und Streams, auch ohne Meldung an ipv64. Dauer und Liste:",
       "local_block_link": "PROXY64 → Sicherheit",

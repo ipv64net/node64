@@ -84,6 +84,7 @@ const (
 	KindIoTExploit  = "iot:exploit"       // ADB shell/exec/sync, Befehle von Botnetzen (H8)
 	KindProxyAbuse  = "proxy:abuse"       // Versuch, die Falle als offenen Proxy zu nutzen (CONNECT, SOCKS), H9
 	KindProxyBrute  = "proxy:bruteforce"  // Anmeldung an einem Proxy (SOCKS5, Proxy-Authorization), H9
+	KindTokenUsed   = "token:used"        // Koeder-Zugangsdaten aus einer Koeder-Datei wurden benutzt (sensor_bait.go), H9
 )
 
 // Event ist ein Ereignis eines Fallen-Dienstes. Felder, die fuer den Dienst nicht passen, bleiben leer.
@@ -154,6 +155,9 @@ type Config struct {
 	// Startseite der Web-Falle ("/", auch der PROXY64-Koeder): "" bzw. StartGateway = Gateway-Terminal (Matrix-Stil),
 	// StartNeutral = schlichtes Anmeldeformular.
 	StartPage string `json:"start_page,omitempty"`
+	// Koeder-Dateien (sensor_bait.go): /.env, /.git/config u. ae. mit Koeder-Zugangsdaten ausliefern. Standard an;
+	// NoBait = wie frueher 403/404.
+	NoBait bool `json:"no_bait,omitempty"`
 }
 
 // Startseiten der Web-Falle (Config.StartPage).

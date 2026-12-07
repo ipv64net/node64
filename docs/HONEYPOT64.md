@@ -32,6 +32,7 @@ Bridge-Netz sehen manche Docker-Versionen statt der Angreifer die Adresse des Do
 | `NODE64_HONEYPOT_PROFILE` | `standard` | `minimal`, `standard` oder `full` (Tabelle unten) |
 | `NODE64_HONEYPOT_SERVICES` | – | eigene Dienste statt des Profils, z. B. `ssh:22,ssh:2222,http:80,https:443,tcp:3389`; Dienste `ssh`, `telnet`, `http`, `https`, `tcp`, `ftp`, `smtp`, `pop3`, `imap`, `smtps`, `pop3s`, `imaps` (Mail mit TLS), `mqtt`, `mysql`, `postgres`, `mssql`, `redis`, `rdp`, `vnc`, `mikrotik-api`, `snmp` (UDP), `sip` (UDP); bei `http`/`https` optional ein Köder als dritter Teil (`http:80:wp-login`, möglich: `generic`, `wp-login`, `phpmyadmin`, `admin`). Unbekannte Dienste, doppelte Ports oder ungültige Ports verhindern den Start |
 | `NODE64_HONEYPOT_SCAN` | `1` | Port-Scan-Erkennung (`1`/`0`) |
+| `NODE64_HONEYPOT_BAIT` | `1` | Köder-Dateien der Web-Fallen (`1`/`0`), siehe [Ports](#ports) |
 | `NODE64_HONEYPOT_PERSONAS` | – | Dienst-Profile je Port, Komma-Liste `dienst:port=profil`, z. B. `ssh:22=dropbear,http:8080=apache` (Profile siehe [Ports](#ports)); nur für aktive Fallen, Fehler verhindern den Start |
 | `NODE64_HONEYPOT_VULNERABLE` | – | „Verwundbar wirken“: Komma-Liste `dienst:port` (http, https, ssh, mysql), z. B. `ssh:22,http:80`; zeigt ältere, bekannt verwundbare Versionen in Banner und Kopfzeilen (zieht gezielte Scanner an); nur für aktive Fallen |
 | `NODE64_HONEYPOT_HOSTNAME` | – | Hostname der Fallen (Banner, Zertifikate), leer = aus der Sensor-Kennung erzeugt |
@@ -79,6 +80,16 @@ ab und erfassen Benutzername und Passwort – wie SSH und Telnet. Reine TCP-Port
 - *Offener KI-Server:* Der Köder `ollama` (HTTP 11434) antwortet wie ein offener Ollama-Server mit einem Modell. Wer
   ein Modell laden oder rechnen lassen will (auch über `/v1/chat/completions`), wird als `http:exploit` mit
   `ai=<endpunkt>` erfasst und bekommt einen Fehler der API; erzeugt wird nichts.
+
+**Köder-Dateien:** Auf Pfaden, die Bots nach vergessenen Dateien absuchen (`/.env`, `/.git/config`,
+`/wp-config.php.bak`, `/backup.sql`, `/config.json`, `/.vscode/sftp.json`), liefern die Web-Fallen eine kleine
+erfundene Datei mit Köder-Zugangsdaten statt 403 bzw. 404 (Ereignis `http:exploit` mit `bait=<datei>`). Die Werte
+gibt es nur an diesem Sensor, sie wechseln täglich und sehen nicht aus wie Schlüssel großer Anbieter. Benutzt jemand
+einen ausgegebenen Wert in den folgenden 30 Tagen an einer Falle dieses Sensors (Passwort bei SSH, FTP, Web-Login …
+oder als Bearer-Token), entsteht zusätzlich das Ereignis `token:used` mit `token=<name>,issued=<tag>` – ein sicheres
+Zeichen, dass die Datei ausgewertet wurde. Köder-Dateien und die Webshell-Antwort gibt es nur an den eigenen
+Fallen-Ports, nicht am PROXY64-Köder (der antwortet unter den echten Namen). Abschalten: im Modul unter Einstellungen „Köder-Dateien ausliefern“, ohne
+Oberfläche `NODE64_HONEYPOT_BAIT=0`.
 
 **UDP:** SNMP und SIP laufen über UDP – bei Docker ohne `--network host` die Ports mit `/udp` veröffentlichen (`-p 161:161/udp -p 5060:5060/udp`). SNMP antwortet nie, SIP nur kurz und nie größer als die Anfrage (kein Missbrauch als Verstärker).
 

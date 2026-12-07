@@ -4885,6 +4885,8 @@
       "prometheus": "Metrics are available at /api/metrics (node64_honeypot_*).",
       "report": "Report to ipv64",
       "report_hint": "Every 10 minutes attacker IPs, kinds, ports and samples (e.g. credentials, paths) go to ipv64 – never your own IP or private networks. They feed the v64 Blocklist.",
+      "bait": "Serve bait files",
+      "bait_hint": "On paths such as /.env, /.git/config or /backup.sql the web traps serve a small made-up file with bait credentials that exist only on this sensor. If such a value later shows up at a trap, the event token:used appears. Off = 403 or 404 as before.",
       "local_block": "Block detected attackers in PROXY64 (local block list)",
       "local_block_hint": "Detected attackers are blocked by PROXY64 at once for all hosts and streams, even without reporting to ipv64. Duration and list:",
       "local_block_link": "PROXY64 → Security",

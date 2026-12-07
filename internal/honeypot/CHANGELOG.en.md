@@ -1,5 +1,13 @@
 # Changes – Honeypot64
 
+## 0.25.0 – 2026-12-07
+
+### New
+- Bait files: on paths such as `/.env`, `/.git/config`, `/wp-config.php.bak`, `/backup.sql`, `/config.json` and `/.vscode/sftp.json` the web traps serve a small made-up file with bait credentials instead of 403 or 404 (`bait=<file>`). The values exist only on this sensor and change daily. If someone uses a value at a trap of the sensor within the following 30 days (password or bearer token), the additional event `token:used` appears. On by default; switch off under Settings "Serve bait files" or with `NODE64_HONEYPOT_BAIT=0`.
+
+### Changed
+- The PROXY64 decoy answers under the real names and therefore stays neutral: no bait files and no success reply on web shell paths (404 again as before 0.24.0); recording is unchanged.
+
 ## 0.24.0 – 2026-12-07
 
 ### New

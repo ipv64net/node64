@@ -115,9 +115,14 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 	if web {
 		shell = sensorWebshell(r.URL.Path)
 	}
+	lure := !s.shared.Load() // eigene Fallen-Ports: Antworten, die etwas vortaeuschen (nicht unter echten Namen ueber PROXY64)
 	ai := ""
 	if web && t.key.Page == "ollama" {
 		ai = sensorOllamaCall(r)
+	}
+	bait := ""
+	if web && lure && !s.noBait.Load() && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+		bait = sensorBaitFile(r.URL.Path) // Koeder-Datei mit Koeder-Zugangsdaten (sensor_bait.go)
 	}
 	page := ""
 	if !owasp && kind != KindHTTPExploit {
@@ -150,6 +155,12 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 			kind = KindHTTPExploit
 		}
 	}
+	if bait != "" {
+		tags = append(tags, "bait="+bait)
+		if !owasp && !isLogin {
+			kind = KindHTTPExploit
+		}
+	}
 	dev := sensorDeviceFor(r)
 	if dev != nil && !sensorDeviceFits(dev, persona) {
 		dev = nil
@@ -168,6 +179,11 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 	} else {
 		s.emit(e)
 	}
+	if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok { // Koeder-Token als Bearer
+		s.baitUsed(e, strings.TrimSpace(tok))
+	} else if tok := r.Header.Get("X-Api-Key"); tok != "" {
+		s.baitUsed(e, tok)
+	}
 
 	h := w.Header()
 	pid := ps.identFor(t.key) // aeltere Versionen, wenn der Port verwundbar wirken soll
@@ -177,8 +193,10 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 		sensorOllama(w, r, ai)
 	case web && t.key.Page == "proxy" && proxy != "":
 		sensorProxyDeny(w)
-	case shell != "":
+	case shell != "" && lure:
 		sensorWebshellReply(w)
+	case bait != "":
+		s.baitReply(w, r, bait)
 	case dev != nil && !owasp && persona != PersonaWebmin: // Webmin: Login-Seite der Anwendung
 		dev.reply(w, isLogin)
 	case !web:

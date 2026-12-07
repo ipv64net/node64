@@ -183,6 +183,12 @@
 					{{with index $d.Errors "start_page"}}<div class="invalid-feedback">{{.}}</div>{{end}}
 					<div class="form-text">{{.T "honeypot.start.hint"}}</div>
 				</div>
+				<input type="hidden" name="bait_form" value="1">
+				<div class="form-check mb-3">
+					<input class="form-check-input" type="checkbox" id="bait" name="bait" value="1"{{if not $d.Cfg.NoBait}} checked{{end}}>
+					<label class="form-check-label" for="bait">{{.T "honeypot.settings.bait"}}</label>
+					<div class="form-text mt-0">{{.T "honeypot.settings.bait_hint"}}</div>
+				</div>
 				<div class="mb-3">
 					<label class="form-label" for="country">{{.T "honeypot.country.title"}}</label>
 					<select class="form-select{{if index $d.Errors "country"}} is-invalid{{end}}" id="country" name="country">

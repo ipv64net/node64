@@ -1,5 +1,13 @@
 # Änderungen – Honeypot64
 
+## 0.25.0 – 2026-12-07
+
+### Neu
+- Köder-Dateien: Auf Pfaden wie `/.env`, `/.git/config`, `/wp-config.php.bak`, `/backup.sql`, `/config.json` und `/.vscode/sftp.json` liefern die Web-Fallen eine kleine erfundene Datei mit Köder-Zugangsdaten statt 403 bzw. 404 (`bait=<datei>`). Die Werte gibt es nur an diesem Sensor und sie wechseln täglich. Benutzt jemand einen Wert in den folgenden 30 Tagen an einer Falle des Sensors (Passwort oder Bearer-Token), entsteht zusätzlich das Ereignis `token:used`. Standard an; abschalten unter Einstellungen „Köder-Dateien ausliefern“ bzw. `NODE64_HONEYPOT_BAIT=0`.
+
+### Geändert
+- Der PROXY64-Köder antwortet unter den echten Namen und bleibt deshalb neutral: keine Köder-Dateien und keine Erfolgsantwort auf Webshell-Pfade (dort wieder 404 wie vor 0.24.0); erfasst wird wie bisher.
+
 ## 0.24.0 – 2026-12-07
 
 ### Neu

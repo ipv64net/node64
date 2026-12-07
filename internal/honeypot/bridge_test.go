@@ -81,6 +81,15 @@ func TestBridgeDecoy(t *testing.T) {
 		!strings.Contains(e.Detail, bridgeDetail) || w.Code != http.StatusForbidden {
 		t.Fatalf("ereignis: %+v (code %d)", e, w.Code)
 	}
+	// unter den echten Namen des Nutzers: keine Koeder-Datei (403 wie oben) und keine Webshell-Erfolgsantwort
+	if strings.Contains(e.Detail, "bait=") {
+		t.Fatalf("koeder-datei ueber PROXY64: %+v", e)
+	}
+	w = httptest.NewRecorder()
+	d.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/shell.php", nil))
+	if w.Code != http.StatusNotFound {
+		t.Fatalf("webshell ueber PROXY64: %d", w.Code)
+	}
 	if !bridgeDecoyUsed(time.Now()) {
 		t.Fatal("koeder nicht als genutzt vermerkt")
 	}
