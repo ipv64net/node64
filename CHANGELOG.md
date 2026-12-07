@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+## 1.7.18 – 2026-12-07
+
 - PROXY64, Honeypot64 (Firewall-Helfer): Die v64 Blocklist gibt es nur noch für ipv64-Accounts ab Home / Supporter oder mit einem Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat. Node64 holt sie wie bisher von selbst; ohne Berechtigung ist die Liste nicht verfügbar und sperrt nichts (bisher: Tagesstand).
 
 ## 1.7.17 – 2026-12-07
