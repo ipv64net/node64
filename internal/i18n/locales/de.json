@@ -1036,7 +1036,7 @@
         "aws": "alle Netze von Amazon AWS: sperrt Bots und Scanner aus Rechenzentren",
         "gcp": "Kundennetze von Google Cloud: sperrt Bots und Scanner aus Rechenzentren",
         "cloudflare": "Netze von Cloudflare: nicht einschalten, wenn ein Host hinter Cloudflare liegt",
-        "v64": "Angreifer, die die ipv64-Honeypots der Community gemeldet haben, über alle Dienste",
+        "v64": "Angreifer, die die ipv64-Honeypots der Community gemeldet haben, über alle Dienste; alle 30 Minuten neu. Nur für ipv64-Accounts ab Home / Supporter oder mit aktivem Honeypot64-Sensor",
         "ai_bots": "offizielle Netze der KI-Crawler (OpenAI, Perplexity, Common Crawl, Mistral, Google-Agent), auch Nutzer-Abrufe wie ChatGPT-User"
       },
       "cat": {
@@ -1045,17 +1045,16 @@
         "honeypot": "ipv64 Honeypot",
         "ai": "KI-Bots"
       },
-      "token": "Listen-Token für Live-Listen",
+      "token": "Listen-Token für die v64 Blocklist",
       "token_placeholder": "Listen-Token aus dem ipv64-Account (32 Zeichen)",
-      "token_hint": "Den Live-Stand der v64 Blocklist holt PROXY64 automatisch über den ipv64-API-Key, wenn dein Account berechtigt ist. Nur eintragen, wenn du ein anderes Listen-Token nutzen willst; leer = unverändert.",
+      "token_hint": "Die v64 Blocklist holt PROXY64 automatisch über den ipv64-API-Key, wenn dein Account berechtigt ist (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat). Nur eintragen, wenn du ein anderes Listen-Token nutzen willst; leer = unverändert.",
       "token_set": "Token hinterlegt.",
-      "token_deleted": "Listen-Token gelöscht, die Honeypot-Listen kommen wieder im Tagesstand.",
-      "token_delete_confirm": "Listen-Token löschen? Die Honeypot-Listen werden dann im Tagesstand geladen.",
+      "token_deleted": "Listen-Token gelöscht. PROXY64 holt das Token wieder über den ipv64-API-Key.",
+      "token_delete_confirm": "Listen-Token löschen? PROXY64 holt das Token dann wieder über den ipv64-API-Key.",
       "err_token": "Listen-Token prüfen: 32 Zeichen, nur Buchstaben und Ziffern.",
       "edition_live": "live",
-      "edition_daily": "Tagesstand",
-      "live_denied": "Tagesstand – Token ohne Berechtigung",
-      "live_error": "Live-Abruf abgelehnt ({err}), Tagesstand geladen",
+      "live_denied": "Nicht verfügbar, die Liste sperrt nichts: Die v64 Blocklist gibt es nur für ipv64-Accounts ab Home / Supporter oder mit einem Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat.",
+      "no_token": "Nicht verfügbar, die Liste sperrt nichts: Die v64 Blocklist braucht einen ipv64-Account. Hinterlege den zentralen ipv64-API-Key (Account ab Home / Supporter oder mit aktivem Honeypot64-Sensor).",
       "token_auto": "Token automatisch über den zentralen ipv64-API-Key geholt."
     },
     "hp": {

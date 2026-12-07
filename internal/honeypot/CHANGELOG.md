@@ -1,5 +1,10 @@
 # Änderungen – Honeypot64
 
+## 0.23.3 – 2026-12-07
+
+### Geändert
+- Firewall-Helfer (Sensor-Modus): Die v64 Blocklist gibt es nur noch mit Listen-Token eines berechtigten ipv64-Accounts (aktiver Honeypot64-Sensor oder Klasse ab Home / Supporter). Mit `NODE64_IPV64_KEY` holt Node64 das Token wie bisher selbst. Ohne Token oder ohne Berechtigung wird die Liste nicht mehr geladen (bisher der Tagesstand) und sperrt nichts; die Info-Seite nennt den Grund.
+
 ## 0.23.2 – 2026-11-15
 
 ### Sicherheit

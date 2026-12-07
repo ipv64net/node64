@@ -18,9 +18,10 @@ import (
 )
 
 // Laden der Listen von ipv64.net, wie PROXY64 (internal/cdn64/blindex.go, blocklist_live.go): index.json sagt, welche
-// Datei zu einer Liste gehoert und welche Kategorie sie hat. Listen der Kategorie honeypot (v64 …) gibt es mit
-// Listen-Token live unter live/<token>/<datei>; 401/403/404 -> Rueckfall auf den Tagesstand, Kopfzeile
-// X-IPv64-List: daily = Token ohne Berechtigung (ipv64 liefert den Tagesstand). Geladen wird nur bei Aenderung
+// Datei zu einer Liste gehoert und welche Kategorie sie hat. Listen der Kategorie honeypot (v64 …) gibt ipv64 seit
+// 2026-12 nur noch berechtigten Accounts (Klasse ab Home / Supporter oder aktiver Honeypot64-Sensor) mit Listen-Token
+// unter live/<token>/<datei>. Ohne Token oder ohne Berechtigung (401/403/404; aeltere Antwort: oeffentlicher Stand mit
+// Kopfzeile X-IPv64-List: daily) wird die Liste nicht verwendet. Geladen wird nur bei Aenderung
 // (If-None-Match/If-Modified-Since, gilt nur fuer dieselbe Adresse); die letzte Fassung liegt im Cache-Ordner, damit
 // der Schutz nach einem Neustart ohne Netz sofort steht.
 
@@ -29,7 +30,7 @@ const (
 	indexMax    = 4 << 20
 	listMax     = 32 << 20 // je Liste
 	catHoneypot = "honeypot"
-	listHeader  = "X-IPv64-List" // "daily": Token ohne Berechtigung, Tagesstand
+	listHeader  = "X-IPv64-List" // "daily": Token ohne Berechtigung (aeltere Antwort von ipv64: oeffentlicher Stand)
 )
 
 var (
@@ -180,28 +181,33 @@ func (h *Helper) entry(id string) (indexEntry, bool) {
 	return e, ok
 }
 
-// fetchList laedt eine Liste: Kategorie honeypot mit Token live (Rueckfall Tagesstand), sonst den Tagesstand.
+// fetchList laedt eine Liste: Kategorie honeypot nur mit Token und Berechtigung (sonst wird sie nicht verwendet),
+// alle anderen frei.
 func (h *Helper) fetchList(ctx context.Context, id string) error {
 	e, ok := h.entry(id)
 	if !ok {
 		return errors.New("list not in index.json")
 	}
-	tok := h.cfg.Token
-	if tok == "" || e.Category != catHoneypot {
+	if e.Category != catHoneypot {
 		return h.load(ctx, id, e.File, "daily")
+	}
+	tok := h.cfg.Token
+	if tok == "" {
+		h.noAccess(id, "no list token")
+		return nil
 	}
 	err := h.load(ctx, id, "live/"+tok+"/"+e.File, "live")
 	var he httpError
 	if errors.As(err, &he) && (he == 401 || he == 403 || he == 404) {
-		h.log.Warn("firewall: live list not allowed, loading daily list", "list", id, "err", "live: "+he.Error())
-		err = h.load(ctx, id, e.File, "daily")
-		h.setLiveErr(id, "live: "+he.Error())
-		return err
+		h.log.Warn("firewall: list not available for this account, list not used", "list", id, "err", he.Error())
+		h.noAccess(id, he.Error())
+		return nil
 	}
 	return mask(err, tok)
 }
 
-// load laedt rel als Liste id; edition = erwartete Fassung (daily/live), X-IPv64-List: daily setzt den Tagesstand.
+// load laedt rel als Liste id; edition = erwartete Fassung (daily/live). X-IPv64-List: daily beim Abruf mit Token
+// (aeltere Antwort von ipv64: Token ohne Berechtigung) verwirft die Liste.
 func (h *Helper) load(ctx context.Context, id, rel, edition string) error {
 	h.mu.Lock()
 	_, have := h.nets[id]
@@ -210,12 +216,13 @@ func (h *Helper) load(ctx context.Context, id, rel, edition string) error {
 	if err != nil {
 		return err
 	}
-	denied := strings.EqualFold(list, "daily") && edition == "live"
-	if denied {
-		edition = "daily"
+	if strings.EqualFold(list, "daily") && edition == "live" {
+		h.log.Warn("firewall: list not available for this account, list not used", "list", id, "err", "daily list")
+		h.noAccess(id, "")
+		return nil
 	}
 	if same {
-		h.setList(id, nil, edition, denied, false)
+		h.setList(id, nil, edition, false, false)
 		return nil
 	}
 	nets, err := shield.ParseList(bytes.NewReader(raw))
@@ -226,8 +233,24 @@ func (h *Helper) load(ctx context.Context, id, rel, edition string) error {
 		return errors.New("no addresses in the list")
 	}
 	h.writeCache(id, raw)
-	h.setList(id, nets, edition, denied, true)
+	h.setList(id, nets, edition, false, true)
 	return nil
+}
+
+// noAccess: der Account bekommt die Liste nicht (kein Token oder keine Berechtigung). Geladener Stand und
+// Zwischenspeicher werden verworfen; das Set der Liste wird beim naechsten Anwenden geleert.
+func (h *Helper) noAccess(id, liveErr string) {
+	h.mu.Lock()
+	h.nets[id] = nil // geladen und leer: sperrt nichts mehr
+	delete(h.valid, id)
+	ls := h.listState(id)
+	ls.Edition, ls.LiveDenied, ls.LiveError, ls.Error = "", true, liveErr, ""
+	ls.Entries = 0
+	ls.Updated = h.now()
+	h.mu.Unlock()
+	if dir := h.cfg.CacheDir; dir != "" {
+		_ = os.Remove(filepath.Join(dir, id+".txt"))
+	}
 }
 
 // setList vermerkt eine geladene (changed) bzw. bestaetigte Liste.
@@ -241,12 +264,6 @@ func (h *Helper) setList(id string, nets []netip.Prefix, edition string, denied,
 	ls.Edition, ls.LiveDenied, ls.LiveError, ls.Error = edition, denied, "", ""
 	ls.Entries = len(h.nets[id])
 	ls.Updated = h.now()
-}
-
-func (h *Helper) setLiveErr(id, msg string) {
-	h.mu.Lock()
-	h.listState(id).LiveError = msg
-	h.mu.Unlock()
 }
 
 // writeCache legt die Liste unter CacheDir/<id>.txt ab (leer = kein Cache).

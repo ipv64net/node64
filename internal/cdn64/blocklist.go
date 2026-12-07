@@ -104,10 +104,11 @@ type BlocklistState struct {
 	Changed time.Time `json:"changed,omitzero"` // Inhalt zuletzt geaendert
 	Error   string    `json:"error,omitempty"`
 
-	// Kategorie honeypot (blocklist_live.go): geladene Fassung live | daily, Token ohne Berechtigung (ipv64 lieferte
-	// den Tagesstand), Fehler des Live-Abrufs (dann Tagesstand geladen; ohne Token)
+	// Kategorie honeypot (blocklist_live.go): geladene Fassung (live), Account ohne Zugang zur Liste (sie wird dann
+	// nicht verwendet: kein Listen-Token bzw. keine Berechtigung), Antwort von ipv64 dazu (ohne Token)
 	Edition    string `json:"edition,omitempty"`
 	LiveDenied bool   `json:"live_denied,omitempty"`
+	NoToken    bool   `json:"no_token,omitempty"`
 	LiveError  string `json:"live_error,omitempty"`
 }
 
@@ -346,7 +347,7 @@ func (m *Module) blRefresh(ctx context.Context) {
 	if err := m.blFetchIndex(ctx); err != nil && ctx.Err() == nil {
 		m.log.Warn("cdn64 blocklist index not loaded", "err", err)
 	}
-	m.blAutoToken(ctx) // Live-Fassung der v64 Blocklist ohne Token von Hand
+	m.blAutoToken(ctx) // Listen-Token der v64 Blocklist ohne Token von Hand
 	for _, id := range m.blEnabled(ctx) {
 		if err := m.blFetch(ctx, id); err != nil && ctx.Err() == nil {
 			m.log.Warn("cdn64 blocklist not loaded", "list", id, "err", err)

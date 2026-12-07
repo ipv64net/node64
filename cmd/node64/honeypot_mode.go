@@ -271,14 +271,14 @@ func startHPFirewall(ctx context.Context, hc *hpModeConfig, dir string, log *slo
 	fc := *hc.Firewall
 	fc.CacheDir, fc.Version, fc.Log = filepath.Join(dir, "firewall"), Version, log
 	if fc.Token == "" && ipv64api.KeyRe.MatchString(hc.IPv64Key) {
-		// ohne NODE64_IPV64_LIST_TOKEN: Listen-Token ueber den API-Key holen (ipv64 entscheidet je Abruf live/Tagesstand)
+		// ohne NODE64_IPV64_LIST_TOKEN: Listen-Token ueber den API-Key holen (ipv64 prueft die Berechtigung je Abruf)
 		tctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		lt, err := ipv64api.NewClient(hc.APIBase, "node64/"+Version).HoneypotListToken(tctx, hc.IPv64Key)
 		cancel()
 		if err == nil && firewall.TokenRe.MatchString(lt.Token) {
 			fc.Token = lt.Token
 		} else if err != nil {
-			log.Warn("firewall helper: list token not fetched with NODE64_IPV64_KEY, using daily lists", "err", err)
+			log.Warn("firewall helper: list token not fetched with NODE64_IPV64_KEY, v64 Blocklist not available", "err", err)
 		}
 	}
 	h, err := firewall.New(fc)
@@ -288,9 +288,9 @@ func startHPFirewall(ctx context.Context, hc *hpModeConfig, dir string, log *slo
 	if err != nil {
 		return nil, fmt.Errorf("NODE64_FIREWALL=%s: %w", fc.Mode, err)
 	}
-	edition := "daily lists (no list token)"
+	edition := "no list token: v64 Blocklist not available"
 	if fc.Token != "" {
-		edition = "live lists if entitled (list token)"
+		edition = "v64 Blocklist if entitled (list token)"
 	}
 	log.Info("firewall helper on", "mode", fc.Mode, "table", "inet "+firewall.Table, "lists", strings.Join(fc.Lists, ","),
 		"edition", edition, "allow", len(fc.Allow), "keep", fc.Keep)
@@ -501,7 +501,7 @@ func parseHPPersonas(get func(string) string, hc *hpModeConfig) error {
 
 // parseHPFirewall liest den Firewall-Helfer (H6): NODE64_FIREWALL (leer/0/off = aus, nftables), NODE64_FIREWALL_LISTS
 // (IDs aus index.json, Standard v64), NODE64_FIREWALL_ALLOW (eigene Netze, nie sperren), NODE64_FIREWALL_KEEP
-// (Tabelle beim Beenden stehen lassen), NODE64_IPV64_LIST_TOKEN (Listen-Token: Live-Fassung statt Tagesstand).
+// (Tabelle beim Beenden stehen lassen), NODE64_IPV64_LIST_TOKEN (Listen-Token fuer die v64 Blocklist).
 func parseHPFirewall(get func(string) string, hc *hpModeConfig) error {
 	tok := get("NODE64_IPV64_LIST_TOKEN")
 	if tok != "" && !firewall.TokenRe.MatchString(tok) {
@@ -971,8 +971,8 @@ var hpTextsByLang = map[string]hpTexts{
 		PermHint: "Keine Leserechte: Container mit --group-add 4 (Gruppe adm) starten.", Messages: "Nachrichten", Denied: "abgewiesen",
 		LogNote: "Aus echten Logs werden nur IP, Art, Dienst, Port, Anzahl und Regel gemeldet.", Origins: "Quellen (7 Tage)",
 		FW: "Firewall-Helfer", FWWait: "noch nicht aktiv", FWEntries: "Einträge (Bereiche)", FWAddrs: "Adressen", FWUpdated: "Zuletzt geprüft",
-		FWChanged: "geändert", FWDenied: "Token ohne Berechtigung, Tagesstand", FWAllow: "Ausnahmen (NODE64_FIREWALL_ALLOW)", FWSkipped: "zu große Netze verworfen",
-		FWLive: "Live-Listen mit Listen-Token (über NODE64_IPV64_KEY automatisch geholt oder NODE64_IPV64_LIST_TOKEN), ohne Berechtigung Tagesstand; Abruf alle 30 Minuten.", FWDaily: "Tagesstand (kein Listen-Token), Abruf alle 30 Minuten.",
+		FWChanged: "geändert", FWDenied: "nicht verfügbar (Account ab Home / Supporter oder aktiver Honeypot64-Sensor nötig)", FWAllow: "Ausnahmen (NODE64_FIREWALL_ALLOW)", FWSkipped: "zu große Netze verworfen",
+		FWLive: "v64 Blocklist mit Listen-Token (über NODE64_IPV64_KEY automatisch geholt oder NODE64_IPV64_LIST_TOKEN); nur für Accounts ab Home / Supporter oder mit aktivem Honeypot64-Sensor. Abruf alle 30 Minuten.", FWDaily: "Kein Listen-Token: Die v64 Blocklist ist nicht verfügbar (NODE64_IPV64_KEY setzen). Abruf alle 30 Minuten.",
 		FWKeep: "Die Tabelle bleibt beim Beenden stehen.", FWRemove: "Die Tabelle wird beim Beenden gelöscht.",
 		Countries: "Herkunft nach Land (7 Tage)", NoGeo: "Noch keine Länderdaten von ipv64.net.", NoCountry: "Ereignisse ohne Land (privat oder unbekannt)",
 		GeoAttr: "IP-Länderdaten: DB-IP.com", Map: "Herkunft auf der Karte (7 Tage)", MapEvents: "Ereignisse", MapLegend: "Ereignisse je Land"},
@@ -987,8 +987,8 @@ var hpTextsByLang = map[string]hpTexts{
 		PermHint: "No read permission: start the container with --group-add 4 (group adm).", Messages: "messages", Denied: "denied",
 		LogNote: "From real logs only IP, kind, service, port, count and rule are reported.", Origins: "Sources (7 days)",
 		FW: "Firewall helper", FWWait: "not active yet", FWEntries: "Entries (ranges)", FWAddrs: "addresses", FWUpdated: "Last checked",
-		FWChanged: "changed", FWDenied: "token not entitled, daily list", FWAllow: "Exceptions (NODE64_FIREWALL_ALLOW)", FWSkipped: "networks too large, dropped",
-		FWLive: "Live lists with list token (fetched automatically with NODE64_IPV64_KEY, or NODE64_IPV64_LIST_TOKEN), daily lists without entitlement; fetched every 30 minutes.", FWDaily: "Daily lists (no list token), fetched every 30 minutes.",
+		FWChanged: "changed", FWDenied: "not available (needs a plan from Home / Supporter or an active Honeypot64 sensor)", FWAllow: "Exceptions (NODE64_FIREWALL_ALLOW)", FWSkipped: "networks too large, dropped",
+		FWLive: "v64 Blocklist with list token (fetched automatically with NODE64_IPV64_KEY, or NODE64_IPV64_LIST_TOKEN); only for accounts with a plan from Home / Supporter or with an active Honeypot64 sensor. Fetched every 30 minutes.", FWDaily: "No list token: the v64 Blocklist is not available (set NODE64_IPV64_KEY). Fetched every 30 minutes.",
 		FWKeep: "The table stays when Node64 stops.", FWRemove: "The table is removed when Node64 stops.",
 		Countries: "Origin by country (7 days)", NoGeo: "No country data from ipv64.net yet.", NoCountry: "Events without country (private or unknown)",
 		GeoAttr: "IP country data: DB-IP.com", Map: "Origin on the map (7 days)", MapEvents: "events", MapLegend: "Events per country"},

@@ -1,5 +1,10 @@
 # Changes – PROXY64
 
+## 1.58.5 – 2026-12-07
+
+### Changed
+- v64 Blocklist: ipv64.net now provides the list only to accounts with a plan from Home / Supporter or with a Honeypot64 sensor that reported within the last 7 days. PROXY64 still fetches it on its own via the ipv64 API key. Without entitlement or without an API key the list is no longer available and blocks nothing – the freely available daily version is no longer loaded. The security page shows the reason.
+
 ## 1.58.4 – 2026-12-03
 
 ### New

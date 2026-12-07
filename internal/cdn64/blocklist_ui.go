@@ -37,7 +37,7 @@ func (m *Module) pageBlocklistsSave(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/cdn64/security#blocklists", http.StatusSeeOther)
 }
 
-// pageBlocklistsTokenDelete loescht das Listen-Token (v64-Listen wieder im Tagesstand).
+// pageBlocklistsTokenDelete loescht das von Hand hinterlegte Listen-Token (dann gilt wieder das ueber den API-Key geholte).
 func (m *Module) pageBlocklistsTokenDelete(w http.ResponseWriter, r *http.Request) {
 	if err := m.blSetToken(r.Context(), ""); err != nil {
 		m.g.Flash(w, r, "danger", err.Error())

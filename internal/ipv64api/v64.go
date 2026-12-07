@@ -14,8 +14,8 @@ func V64ListID(id string) string {
 	return id
 }
 
-// ListToken ist GET /honeypot/list-token: persoenliches Listen-Token fuer den Live-Stand der v64 Blocklist und die
-// Berechtigung jetzt (ipv64.net prueft sie bei jedem Abruf der Live-Adresse neu).
+// ListToken ist GET /honeypot/list-token: persoenliches Listen-Token fuer die v64 Blocklist und die
+// Berechtigung jetzt (ipv64.net prueft sie bei jedem Abruf neu; ohne sie gibt es die Liste seit 2026-12 nicht mehr).
 type ListToken struct {
 	Token string `json:"token"`
 	Live  bool   `json:"live"`

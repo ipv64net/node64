@@ -1036,7 +1036,7 @@
         "aws": "all Amazon AWS networks: blocks bots and scanners from data centers",
         "gcp": "Google Cloud customer networks: blocks bots and scanners from data centers",
         "cloudflare": "Cloudflare networks: do not enable if a host is behind Cloudflare",
-        "v64": "Attackers reported by the community's ipv64 honeypots, across all services",
+        "v64": "Attackers reported by the community's ipv64 honeypots, across all services; updated every 30 minutes. Only for ipv64 accounts with a plan from Home / Supporter or with an active Honeypot64 sensor",
         "ai_bots": "official networks of AI crawlers (OpenAI, Perplexity, Common Crawl, Mistral, Google-Agent), including user fetchers such as ChatGPT-User"
       },
       "cat": {
@@ -1045,17 +1045,16 @@
         "honeypot": "ipv64 Honeypot",
         "ai": "AI bots"
       },
-      "token": "List token for live lists",
+      "token": "List token for the v64 Blocklist",
       "token_placeholder": "List token from your ipv64 account (32 characters)",
-      "token_hint": "PROXY64 fetches the live v64 Blocklist automatically via the ipv64 API key if your account is entitled. Only enter a list token to use a different one; empty = unchanged.",
+      "token_hint": "PROXY64 fetches the v64 Blocklist automatically via the ipv64 API key if your account is entitled (plan from Home / Supporter or a Honeypot64 sensor that reported within the last 7 days). Only enter a list token to use a different one; empty = unchanged.",
       "token_set": "Token stored.",
-      "token_deleted": "List token deleted, the honeypot lists are back to the daily version.",
-      "token_delete_confirm": "Delete the list token? The honeypot lists will then be loaded in the daily version.",
+      "token_deleted": "List token deleted. PROXY64 fetches the token via the ipv64 API key again.",
+      "token_delete_confirm": "Delete the list token? PROXY64 then fetches the token via the ipv64 API key again.",
       "err_token": "Check the list token: 32 characters, letters and digits only.",
       "edition_live": "live",
-      "edition_daily": "daily version",
-      "live_denied": "daily version – token without entitlement",
-      "live_error": "live download rejected ({err}), daily version loaded",
+      "live_denied": "Not available, the list blocks nothing: the v64 Blocklist is only for ipv64 accounts with a plan from Home / Supporter or with a Honeypot64 sensor that reported within the last 7 days.",
+      "no_token": "Not available, the list blocks nothing: the v64 Blocklist needs an ipv64 account. Store the central ipv64 API key (account with a plan from Home / Supporter or with an active Honeypot64 sensor).",
       "token_auto": "Token fetched automatically with the central ipv64 API key."
     },
     "hp": {

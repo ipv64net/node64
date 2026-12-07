@@ -50,7 +50,7 @@ var changelogEN string
 
 const (
 	Name    = "cdn64"
-	Version = "1.58.4"
+	Version = "1.58.5"
 )
 
 const cacheLimit = 64 << 20 // Asset-Cache aller Hosts zusammen

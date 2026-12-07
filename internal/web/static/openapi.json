@@ -3323,18 +3323,21 @@
                 "edition": {
                   "type": "string",
                   "enum": [
-                    "live",
-                    "daily"
+                    "live"
                   ],
-                  "description": "nur Kategorie honeypot: geladene Fassung (live mit berechtigtem Listen-Token, sonst daily = Tagesstand)"
+                  "description": "nur Kategorie honeypot: geladene Fassung (live = mit berechtigtem Listen-Token geladen; fehlt, solange die Liste nicht geladen ist)"
                 },
                 "live_denied": {
                   "type": "boolean",
-                  "description": "Listen-Token ohne Berechtigung: ipv64 lieferte den Tagesstand (Kopfzeile X-IPv64-List: daily)"
+                  "description": "nur Kategorie honeypot: der ipv64-Account bekommt die Liste nicht (Klasse ab Home / Supporter oder aktiver Honeypot64-Sensor nötig, oder kein Listen-Token); sie ist nicht geladen und sperrt nichts"
+                },
+                "no_token": {
+                  "type": "boolean",
+                  "description": "zusammen mit live_denied: es gibt kein Listen-Token (kein zentraler ipv64-API-Key hinterlegt und keins von Hand)"
                 },
                 "live_error": {
                   "type": "string",
-                  "description": "Live-Abruf abgelehnt (z. B. \"live: HTTP 403\"), stattdessen Tagesstand geladen; enthält nie das Token"
+                  "description": "Antwort von ipv64 zur Ablehnung (z. B. \"HTTP 403\"); enthält nie das Token"
                 }
               }
             }
@@ -3421,7 +3424,7 @@
           },
           "token_set": {
             "type": "boolean",
-            "description": "Listen-Token für die Live-Fassung hinterlegt (das Token selbst wird nie ausgegeben)"
+            "description": "Listen-Token für die v64 Blocklist von Hand hinterlegt (das Token selbst wird nie ausgegeben)"
           },
           "ai_bots": {
             "type": "object",
@@ -23509,7 +23512,7 @@
           "PROXY64"
         ],
         "summary": "ipv64-Blocklisten ein-/ausschalten, Freigabeliste und eigene Sperrliste setzen",
-        "description": "Abgewiesen wird am Eingang vor TLS und vor jeder Zugriffsliste, für Proxy-Hosts, Durchreich-Hosts und Streams. Die Listen kommen von ipv64.net und werden alle 30 Minuten aktualisiert. Listen der Kategorie honeypot (v64 Blocklist) lädt PROXY64 mit hinterlegtem Listen-Token in der Live-Fassung, sonst den Tagesstand.",
+        "description": "Abgewiesen wird am Eingang vor TLS und vor jeder Zugriffsliste, für Proxy-Hosts, Durchreich-Hosts und Streams. Die Listen kommen von ipv64.net und werden alle 30 Minuten aktualisiert. Listen der Kategorie honeypot (v64 Blocklist) gibt es nur für ipv64-Accounts ab Home / Supporter oder mit aktivem Honeypot64-Sensor: PROXY64 lädt sie mit dem Listen-Token, ohne Berechtigung ist die Liste nicht verfügbar (live_denied) und sperrt nichts.",
         "requestBody": {
           "required": true,
           "content": {
@@ -23540,7 +23543,7 @@
                   },
                   "token": {
                     "type": "string",
-                    "description": "Listen-Token aus dem ipv64-Account (32 Zeichen A-Z, a-z, 0-9) fuer die Live-Fassung der Listen der Kategorie honeypot; \"\" = loeschen, Feld weglassen = unveraendert. Wird nur token gesendet, bleiben eingeschaltete Listen und Ausnahmen unveraendert. Das Token wird verschluesselt gespeichert und nie zurueckgegeben."
+                    "description": "Listen-Token aus dem ipv64-Account (32 Zeichen A-Z, a-z, 0-9) fuer die Listen der Kategorie honeypot (v64 Blocklist); \"\" = loeschen, Feld weglassen = unveraendert. Wird nur token gesendet, bleiben eingeschaltete Listen und Ausnahmen unveraendert. Das Token wird verschluesselt gespeichert und nie zurueckgegeben."
                   }
                 }
               }

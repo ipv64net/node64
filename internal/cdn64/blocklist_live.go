@@ -5,25 +5,30 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/ipv64net/node64/internal/ipv64api"
 )
 
-// v64 Blocklist (Honeypot64): Listen der Kategorie honeypot aus index.json. Den Tagesstand bekommen alle unter
-// blocklists/<datei>; mit dem Listen-Token aus dem ipv64-Account laedt PROXY64 die Live-Fassung unter
-// blocklists/live/<token>/<datei> (nach jeder Bewertung, alle 30 Minuten). Hat das Token keine Berechtigung, liefert
-// ipv64 dort den Tagesstand mit Kopfzeile X-IPv64-List: daily; 401/403/404 -> Rueckfall auf den Tagesstand.
+// v64 Blocklist (Honeypot64): Listen der Kategorie honeypot aus index.json. Seit 2026-12 gibt ipv64 die Liste nur
+// noch berechtigten Accounts (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen
+// gemeldet hat): PROXY64 laedt sie mit dem Listen-Token aus dem ipv64-Account unter blocklists/live/<token>/<datei>
+// (nach jeder Bewertung, alle 30 Minuten). Ohne Token oder ohne Berechtigung (401/403/404; aeltere Antwort von ipv64:
+// oeffentlicher Stand mit Kopfzeile X-IPv64-List: daily) wird die Liste nicht verwendet - der frei abrufbare alte
+// Stand bekommt keine neuen Angreifer mehr und wird nicht mehr geladen.
 // Das Token steht verschluesselt in den Einstellungen, wird nie ausgegeben, geloggt oder exportiert.
 // Ohne Token von Hand holt PROXY64 es selbst ueber den zentralen API-Key (GET /honeypot/list-token, legt es bei ipv64
-// an, wenn es fehlt): Wer die passende Klasse hat oder Beitragende/r ist, bekommt so automatisch die Live-Fassung.
+// an, wenn es fehlt).
 
 const (
 	setBlockToken     = "cdn64.blocklist_token"      // Listen-Token von Hand (secrets.Box; ohne Schluessel, nur in Tests, Klartext)
 	setBlockTokenAuto = "cdn64.blocklist_token_auto" // Listen-Token ueber den API-Key geholt (wie oben verschluesselt)
 	blCatHoneypot     = "honeypot"
-	blListHeader      = "X-IPv64-List" // "daily": Token ohne Berechtigung, Tagesstand
+	blListHeader      = "X-IPv64-List" // "daily": Token ohne Berechtigung (aeltere Antwort von ipv64: oeffentlicher Stand)
 )
 
 // blTokenRe: Format der Listen-Token (hp_list_tokens.token, 32 Zeichen, docs/PLAN-NODE64-HONEYPOT64.md).
@@ -75,8 +80,8 @@ type listTokenAPI interface {
 }
 
 // blAutoToken holt das Listen-Token ueber den zentralen API-Key, wenn eine Honeypot-Liste eingeschaltet ist, keins
-// von Hand hinterlegt ist und noch keins geholt wurde. Ob live oder Tagesstand, entscheidet ipv64 bei jedem Abruf
-// nach Klasse bzw. Beitrag; das Token selbst bleibt gleich.
+// von Hand hinterlegt ist und noch keins geholt wurde. Ob der Account die Liste bekommt, entscheidet ipv64 bei jedem
+// Abruf nach Klasse bzw. Beitrag; das Token selbst bleibt gleich.
 func (m *Module) blAutoToken(ctx context.Context) {
 	if m.blToken(ctx) != "" || !m.blHoneypotOn(ctx) || m.online.api == nil || !m.online.api.Ready(ctx) {
 		return
@@ -87,7 +92,7 @@ func (m *Module) blAutoToken(ctx context.Context) {
 	}
 	lt, err := api.ListToken(ctx)
 	if err != nil {
-		m.log.Warn("cdn64 blocklist list token not fetched, loading daily list", "err", err)
+		m.log.Warn("cdn64 blocklist list token not fetched", "err", err)
 		return
 	}
 	if !blTokenRe.MatchString(lt.Token) {
@@ -124,15 +129,13 @@ func (m *Module) blSetToken(ctx context.Context, tok string) error {
 	return nil
 }
 
-// blFetchHoneypot laedt eine Liste der Kategorie honeypot: mit Token live, sonst bzw. im Rueckfall den Tagesstand.
+// blFetchHoneypot laedt eine Liste der Kategorie honeypot mit dem Listen-Token. Ohne Token oder ohne Berechtigung
+// wird sie nicht verwendet (blNoAccess); gedrosselt (429) oder bei einem anderen Fehler bleibt der geladene Stand.
 func (m *Module) blFetchHoneypot(ctx context.Context, id, file string) error {
 	tok := m.blToken(ctx)
 	if tok == "" {
-		_, _, err := m.blFetchFrom(ctx, id, file)
-		if err == nil {
-			m.blEdition(id, "daily", false, "")
-		}
-		return err
+		m.blNoAccess(id, true, "")
+		return nil
 	}
 	list, same, err := m.blFetchFrom(ctx, id, "live/"+tok+"/"+file)
 	var he blHTTPError
@@ -148,18 +151,13 @@ func (m *Module) blFetchHoneypot(ctx context.Context, id, file string) error {
 			return nil
 		}
 	}
-	if errors.As(err, &he) && (he == 401 || he == 403 || he == 404 || he == http.StatusTooManyRequests) {
+	if errors.As(err, &he) && (he == 401 || he == 403 || he == 404) {
 		if he == 404 && m.blTokenOf(ctx, setBlockToken) == "" {
 			// geholtes Token bei ipv64 unbekannt (z. B. neu erzeugt): verwerfen, beim naechsten Lauf neu holen
 			_ = m.core.SetSetting(ctx, setBlockTokenAuto, "")
 		}
-		liveErr := "live: " + he.Error()
-		m.log.Warn("cdn64 blocklist live not allowed, loading daily list", "list", id, "err", liveErr)
-		if _, _, err := m.blFetchFrom(ctx, id, file); err != nil {
-			m.blEdition(id, "", false, liveErr)
-			return err
-		}
-		m.blEdition(id, "daily", false, liveErr)
+		m.log.Warn("cdn64 blocklist not available for this account, list not used", "list", id, "err", he.Error())
+		m.blNoAccess(id, false, he.Error())
 		return nil
 	}
 	if err != nil {
@@ -167,11 +165,30 @@ func (m *Module) blFetchHoneypot(ctx context.Context, id, file string) error {
 	}
 	switch {
 	case strings.EqualFold(list, "daily"):
-		m.blEdition(id, "daily", true, "")
+		// aeltere Antwort von ipv64: Token ohne Berechtigung bekam den oeffentlichen Stand - nicht verwenden
+		m.log.Warn("cdn64 blocklist not available for this account, list not used", "list", id, "err", "daily list")
+		m.blNoAccess(id, false, "")
 	case !same || list != "": // 304 ohne Kopfzeile: Stand wie zuvor
 		m.blEdition(id, "live", false, "")
 	}
 	return nil
+}
+
+// blNoAccess: der Account bekommt die Liste nicht (noToken: kein Listen-Token, sonst keine Berechtigung). Der geladene
+// Stand und der Zwischenspeicher werden verworfen, die Liste sperrt nichts mehr.
+func (m *Module) blNoAccess(id string, noToken bool, liveErr string) {
+	m.bl.mu.Lock()
+	delete(m.bl.nets, id)
+	delete(m.bl.etag, id)
+	delete(m.bl.src, id)
+	st := m.bl.stateOf(id)
+	st.Entries, st.Edition, st.Error = 0, "", ""
+	st.LiveDenied, st.NoToken, st.LiveError = true, noToken, liveErr
+	st.Updated = time.Now()
+	m.bl.mu.Unlock()
+	if dir := m.blCacheDir(); dir != "" {
+		_ = os.Remove(filepath.Join(dir, id+".txt"))
+	}
 }
 
 // blEdition vermerkt die geladene Fassung (leer = unveraendert).
@@ -182,5 +199,5 @@ func (m *Module) blEdition(id, edition string, denied bool, liveErr string) {
 	if edition != "" {
 		st.Edition = edition
 	}
-	st.LiveDenied, st.LiveError = denied, liveErr
+	st.LiveDenied, st.NoToken, st.LiveError = denied, false, liveErr
 }

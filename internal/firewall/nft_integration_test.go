@@ -29,7 +29,7 @@ func pingFrom(addr string) bool {
 
 func TestNFTIntegration(t *testing.T) {
 	ls := newListServer(t)
-	ls.set("ipv64_blocklist_v64.txt", "9.9.9.9\n1.2.3.0/24\n10.0.0.1\n2a01:4f8::/32\n")
+	ls.set(v64File, "9.9.9.9\n1.2.3.0/24\n10.0.0.1\n2a01:4f8::/32\n")
 	h := newTestHelper(t, ls, nil, func(c *Config) { c.HostAddrs = func() []netip.Addr { return nil } })
 	if err := h.Probe(); err != nil {
 		t.Fatal("probe:", err)
@@ -63,7 +63,7 @@ func TestNFTIntegration(t *testing.T) {
 	}
 
 	// Aenderung: 9.9.9.9 faellt weg, neue Netze kommen dazu
-	ls.set("ipv64_blocklist_v64.txt", "1.2.3.0/24\n5.5.5.5\n5.5.5.6\n2a01:4f8::/32\n")
+	ls.set(v64File, "1.2.3.0/24\n5.5.5.5\n5.5.5.6\n2a01:4f8::/32\n")
 	if !h.Refresh(ctx) {
 		t.Fatalf("refresh 2: %+v", h.Status())
 	}
@@ -83,7 +83,7 @@ func TestNFTIntegration(t *testing.T) {
 	for i := range 20000 {
 		fmt.Fprintf(&b, "2a02:100:%x::/48\n", 2*i) // nicht angrenzend, sonst fasst Build sie zusammen
 	}
-	ls.set("ipv64_blocklist_v64.txt", b.String())
+	ls.set(v64File, b.String())
 	if !h.Refresh(ctx) {
 		t.Fatalf("refresh big: %+v", h.Status())
 	}
@@ -99,7 +99,7 @@ func TestNFTIntegration(t *testing.T) {
 	if err := exec.Command("nft", "delete", "table", "inet", Table).Run(); err != nil {
 		t.Fatal(err)
 	}
-	ls.set("ipv64_blocklist_v64.txt", "9.9.9.9\n")
+	ls.set(v64File, "9.9.9.9\n")
 	if !h.Refresh(ctx) {
 		t.Fatalf("refresh after delete: %+v", h.Status())
 	}

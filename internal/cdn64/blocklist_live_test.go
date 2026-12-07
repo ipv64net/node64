@@ -8,6 +8,9 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -26,8 +29,8 @@ const testHoneypotIndex = `{"version":1,"lists":[
 
 const (
 	tokLive   = "LiveToken0123456789abcdefABCDEFx" // 32 Zeichen, berechtigt
-	tokDaily  = "DailyToken123456789abcdefABCDEFx" // gueltig, aber Klasse Standard: Tagesstand mit Kopfzeile
-	tokDenied = "DeniedToken23456789abcdefABCDEFx" // widerrufen: 403
+	tokDaily  = "DailyToken123456789abcdefABCDEFx" // gueltig, aber ohne Berechtigung: aeltere Antwort von ipv64 (oeffentlicher Stand mit Kopfzeile daily)
+	tokDenied = "DeniedToken23456789abcdefABCDEFx" // ohne Berechtigung: 403
 	tokBusy   = "BusyToken0123456789abcdefABCDEFx" // gedrosselt: 429
 )
 
@@ -73,8 +76,9 @@ func (s *syncBuf) String() string {
 	return s.b.String()
 }
 
-// Listen-Token: verschluesselt gespeichert, Live-URL mit Token, Kopfzeile daily erkannt, Rueckfall bei 403, Token
-// nie in Fehlern, Log, API oder Export.
+// Listen-Token: verschluesselt gespeichert, Live-URL mit Token; ohne Token oder ohne Berechtigung (403, Kopfzeile
+// daily) wird die v64 Blocklist nicht verwendet und der oeffentliche Stand nie geladen; Token nie in Fehlern, Log,
+// API oder Export.
 func TestBlocklistLiveToken(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
@@ -121,12 +125,19 @@ func TestBlocklistLiveToken(t *testing.T) {
 		return *e.m.bl.stateOf("v64")
 	}
 
-	// ohne Token: Tagesstand
+	nets := func() int {
+		e.m.bl.mu.Lock()
+		defer e.m.bl.mu.Unlock()
+		return len(e.m.bl.nets["v64"])
+	}
+	cache := filepath.Join(e.m.blCacheDir(), "v64.txt")
+
+	// ohne Token: die Liste wird nicht verwendet, der oeffentliche Stand nicht geladen
 	if err := e.m.blFetch(ctx, "v64"); err != nil {
 		t.Fatal(err)
 	}
-	if st := state(); st.Edition != "daily" || st.Entries != 1 || st.LiveDenied || st.LiveError != "" {
-		t.Fatalf("daily: %+v", st)
+	if st := state(); st.Edition != "" || st.Entries != 0 || !st.LiveDenied || !st.NoToken || st.LiveError != "" || st.Error != "" || nets() != 0 {
+		t.Fatalf("no token: %+v", st)
 	}
 
 	// Format
@@ -156,15 +167,8 @@ func TestBlocklistLiveToken(t *testing.T) {
 		t.Fatalf("live: %+v", st)
 	}
 
-	// Token ohne Berechtigung: ipv64 liefert den Tagesstand mit X-IPv64-List: daily
-	if err := e.m.blSetToken(ctx, tokDaily); err != nil {
-		t.Fatal(err)
-	}
-	if err := e.m.blFetch(ctx, "v64"); err != nil {
-		t.Fatal(err)
-	}
-	if st := state(); st.Edition != "daily" || !st.LiveDenied || st.Entries != 1 {
-		t.Fatalf("daily header: %+v", st)
+	if _, err := os.Stat(cache); err != nil {
+		t.Fatalf("live list not cached: %v", err)
 	}
 
 	// gedrosselt (429, Token gilt fuer alle Nodes): vorhandener Stand bleibt, kein Fehler
@@ -174,22 +178,66 @@ func TestBlocklistLiveToken(t *testing.T) {
 	if err := e.m.blFetch(ctx, "v64"); err != nil {
 		t.Fatal(err)
 	}
-	if st := state(); st.Edition != "daily" || st.Entries != 1 || st.Error != "" || st.LiveError != "" {
+	if st := state(); st.Edition != "live" || st.Entries != 3 || st.Error != "" || st.LiveError != "" || st.LiveDenied {
 		t.Fatalf("throttled with list: %+v", st)
 	}
 
-	// widerrufenes Token: 403 -> Tagesstand, Fehler sichtbar
+	// Token ohne Berechtigung, aeltere Antwort von ipv64 (oeffentlicher Stand mit X-IPv64-List: daily): Liste verworfen,
+	// auch der Zwischenspeicher (sonst gaelte sie nach einem Neustart wieder)
+	if err := e.m.blSetToken(ctx, tokDaily); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.blFetch(ctx, "v64"); err != nil {
+		t.Fatal(err)
+	}
+	if st := state(); st.Edition != "" || !st.LiveDenied || st.NoToken || st.Entries != 0 || st.Error != "" || nets() != 0 {
+		t.Fatalf("daily header: %+v", st)
+	}
+	if _, err := os.Stat(cache); !os.IsNotExist(err) {
+		t.Fatalf("cache kept after denial: %v", err)
+	}
+	e.m.blRebuild(ctx)
+	if e.m.bl.Blocked(netip.MustParseAddr("198.51.100.1")) {
+		t.Fatal("denied list still blocks")
+	}
+
+	// gedrosselt ohne geladenen Stand: Fehler, kein Rueckfall auf den oeffentlichen Stand
+	if err := e.m.blSetToken(ctx, tokBusy); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.blFetch(ctx, "v64"); err == nil || nets() != 0 {
+		t.Fatalf("throttled without list: err %v nets %d", err, nets())
+	}
+
+	// wieder berechtigt: Liste kommt zurueck
+	if err := e.m.blSetToken(ctx, tokLive); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.blFetch(ctx, "v64"); err != nil {
+		t.Fatal(err)
+	}
+	if st := state(); st.Edition != "live" || st.Entries != 3 || st.LiveDenied || st.NoToken {
+		t.Fatalf("entitled again: %+v", st)
+	}
+
+	// keine Berechtigung (403): Liste verworfen, Grund sichtbar
 	if err := e.m.blSetToken(ctx, tokDenied); err != nil {
 		t.Fatal(err)
 	}
 	if err := e.m.blFetch(ctx, "v64"); err != nil {
 		t.Fatal(err)
 	}
-	if st := state(); st.Edition != "daily" || st.LiveDenied || st.LiveError != "live: HTTP 403" || st.Entries != 1 || st.Error != "" {
-		t.Fatalf("fallback: %+v", st)
+	if st := state(); st.Edition != "" || !st.LiveDenied || st.NoToken || st.LiveError != "HTTP 403" || st.Entries != 0 || st.Error != "" || nets() != 0 {
+		t.Fatalf("403: %+v", st)
+	}
+	if _, err := os.Stat(cache); !os.IsNotExist(err) {
+		t.Fatalf("cache kept after 403: %v", err)
+	}
+	if _, ok := paths.Load("/ipv64_blocklist_v64.txt"); ok {
+		t.Fatal("public v64 file loaded")
 	}
 
-	// andere Listen bleiben beim Tagesstand-Pfad
+	// andere Listen bleiben beim oeffentlichen Pfad
 	if _, ok := paths.Load("/live/" + tokDenied + "/ipv64_blocklist_feodo.txt"); ok {
 		t.Fatal("non-honeypot list loaded live")
 	}
@@ -370,11 +418,11 @@ func TestBlocklistAutoToken(t *testing.T) {
 		t.Fatalf("view: set %v auto %v", v.TokenSet, v.TokenAuto)
 	}
 
-	// Token bei ipv64 unbekannt (404): verworfen, Tagesstand, beim naechsten Lauf neu geholt
+	// Token bei ipv64 unbekannt (404): verworfen, Liste nicht verwendet, beim naechsten Lauf neu geholt
 	gone.Store(true)
 	e.m.blRefresh(ctx)
-	if e.m.core.SettingOr(ctx, setBlockTokenAuto, "") != "" || state().Edition != "daily" {
-		t.Fatalf("404 keeps auto token: %+v", state())
+	if st := state(); e.m.core.SettingOr(ctx, setBlockTokenAuto, "") != "" || st.Edition != "" || !st.LiveDenied || st.Entries != 0 {
+		t.Fatalf("404 keeps auto token: %+v", st)
 	}
 	gone.Store(false)
 	e.m.blRefresh(ctx)

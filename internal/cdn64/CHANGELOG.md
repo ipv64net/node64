@@ -1,5 +1,10 @@
 # Änderungen – PROXY64
 
+## 1.58.5 – 2026-12-07
+
+### Geändert
+- v64 Blocklist: ipv64.net gibt die Liste nur noch an Accounts ab Home / Supporter oder mit einem Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat. PROXY64 lädt sie wie bisher von selbst über den ipv64-API-Key. Ohne Berechtigung oder ohne API-Key ist die Liste nicht mehr verfügbar und sperrt nichts – der frei abrufbare Tagesstand wird nicht mehr geladen. Die Sicherheitsseite nennt den Grund.
+
 ## 1.58.4 – 2026-12-03
 
 ### Neu
