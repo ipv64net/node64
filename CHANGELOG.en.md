@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+## 1.7.19 – 2026-12-07
+
 - Monitor64: Proxmox Backup Server – "Last backup too old" no longer stays although the backup has run: the backup groups of large or busy datastores get more time to answer, and an outdated state no longer raises an alert.
 - Honeypot64: new traps without a login – open proxies (SOCKS 1080, HTTP 3128/8888), foreign web shells (empty success reply, commands are only recorded) and an open AI server (Ollama API on 11434); switchable in the catalog, part of the "full" profile.
 - Honeypot64: bait files – on `/.env`, `/.git/config`, `/backup.sql` and similar paths the web traps serve a made-up file with bait credentials; if a value is later used at a trap, the event `token:used` appears (on by default, can be switched off).
