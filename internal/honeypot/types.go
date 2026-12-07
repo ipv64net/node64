@@ -239,6 +239,7 @@ type Stats struct {
 	// Herkunft (geo.go): alle Laender mit Ereignissen, nach Anzahl; ohne Land = privat, unbekannt oder keine Daten.
 	ByCountry      []CountryCount `json:"by_country"`
 	CountryUnknown int64          `json:"country_unknown"`
+	ByCVE          []Count        `json:"by_cve"`    // Key = Nummer der Luecke (Detail cve=…)
 	ByDecoy        []Count        `json:"by_decoy"`  // Key = "page:<koeder>" bzw. "device:<geraet>" (Detail device=…)
 	TopHosts       []Count        `json:"top_hosts"` // angefragte Namen (Host bzw. SNI, ohne IP-Adressen), mindestens 20 (#113)
 }

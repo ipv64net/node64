@@ -5199,7 +5199,9 @@
       "title": "Was wurde angegriffen",
       "decoys": "Köder und erkannte Geräte",
       "decoy_page": "Köder (Login-Seite)",
-      "decoy_device": "Erkanntes Gerät (Login-Aufruf)"
+      "decoy_device": "Erkanntes Gerät (Login-Aufruf)",
+      "cves": "Angegriffene Lücken",
+      "cve_hint": "Die Anfrage sah nach einem Versuch auf diese Lücke aus. Ausgeführt wurde nichts."
     },
     "group": {
       "login": "Login/Bruteforce",

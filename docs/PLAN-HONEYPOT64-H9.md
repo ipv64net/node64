@@ -1,7 +1,7 @@
 # Honeypot64 H9 – mehr Fallen ohne Login, aktuelle CVEs erkennen
 
 Auftrag von Dennis vom 07.12.2026, über die Honeypot-Sitzung. Gewählt sind die Punkte 1 bis 5. Punkt 6 (aktuelle
-CVEs) ist seine Nachfrage dazu und wartet auf sein Ja.
+CVEs) ist seine Nachfrage dazu; gebaut ist davon Stufe A (feste Liste), siehe Stand.
 
 Es gilt der Rahmen aus `PLAN-NODE64-HONEYPOT64.md` und `PLAN-HONEYPOT64-H8.md`: nichts ausführen, nichts herunterladen
 (nur Adressen notieren), keine ausgehenden Verbindungen, keine Antwort größer als die Anfrage bei UDP, keine
@@ -70,7 +70,7 @@ Grundsatzentscheidung von Dennis: Die Falle darf einen Login scheinbar annehmen.
 - Warnhinweis in der Oberfläche und in der Doku: Der Server wirkt danach wie ein übernommenes Gerät und zieht mehr
   Verkehr an.
 
-## 6 – Aktuelle CVEs erkennen (wartet auf Dennis' Ja)
+## 6 – Aktuelle CVEs erkennen (gebaut als Stufe A, siehe Stand)
 
 Stand der Recherche vom 07.12.2026: Die Angriffe auf frische Lücken kommen an den Web-Fallen ohnehin an, sie werden nur
 nicht beim Namen genannt. Laut einer Auswertung von 27 Tagen Honeypot-Verkehr sind nur etwa 0,07 % der Ereignisse
@@ -110,7 +110,12 @@ echte Exploit-Anfragen, der Rest Verbindungen und Login-Versuche – genau diese
 - Punkt 5: Honeypot64 0.26.0. Abweichungen: ein Schalter für alle SSH- und Telnet-Fallen statt je Falle; es gelingt
   ein festes Viertel der Zugangsdaten (aus dem Seed, damit dieselben Daten immer wieder gelingen) und jeder Köder-Wert;
   Arten `ssh:exploit` und `telnet:exploit`.
-- Punkt 6: offen, wartet auf Dennis' Ja.
+- Punkt 6: Honeypot64 0.27.0, nur Stufe A. Dennis' Entscheidung vom 07.12.2026: Die Liste bleibt fest im Programm und
+  kommt nie von einem Server (Stufe B entfällt); wichtige neue Lücken kommen mit einem Update. Liste in
+  `sensor_cve.go` (über 120 Lücken, nur „enthält“-Vergleiche), Detail `cve=<Nummer>`, Art `http:exploit` (Forschungs-
+  Scanner bleiben `scanner:research`), Rangliste „Angegriffene Lücken“ in der Übersicht, `by_cve` in der Statistik.
+  Node2Shell (CVE-2026-111497) hat kein Etikett, weil keine Merkmale veröffentlicht sind. „Verwundbar wirken“ zeigt
+  schon PHP 7.4 (vor dem Fix). Die Rangliste auf der Informationsseite von ipv64.net ist nicht gebaut.
 - Portal: keine Änderung nötig. Die neuen Arten folgen dem Muster der API; `proxy:bruteforce` zählt als stark, die
   übrigen wie ein Scan. Wer einen Befehl schickt oder einen Köder-Wert benutzt, hat im selben Bericht ohnehin ein
   Login-Ereignis.

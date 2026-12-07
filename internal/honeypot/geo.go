@@ -160,6 +160,49 @@ func (s *Store) byDecoy(ctx context.Context, from string, top int) ([]Count, err
 	return out, nil
 }
 
+// byCVE zaehlt die erkannten Luecken (Detail cve=<Nummer>, sensor_cve.go), haeufigste zuerst.
+func (s *Store) byCVE(ctx context.Context, from string, top int) ([]Count, error) {
+	details, err := s.counts(ctx, `SELECT detail AS k, COUNT(*) AS n, MAX(ts) FROM hp_events WHERE ts >= ? AND detail LIKE '%cve=%' GROUP BY k`, from)
+	if err != nil {
+		return nil, err
+	}
+	by := map[string]*Count{}
+	for _, c := range details {
+		for _, tag := range strings.Split(c.Key, ",") {
+			id, ok := strings.CutPrefix(strings.TrimSpace(tag), "cve=")
+			if !ok || id == "" {
+				continue
+			}
+			if x := by[id]; x != nil {
+				x.Count += c.Count
+				if c.Last.After(x.Last) {
+					x.Last = c.Last
+				}
+			} else {
+				by[id] = &Count{Key: id, Count: c.Count, Last: c.Last}
+			}
+			break
+		}
+	}
+	out := make([]Count, 0, len(by))
+	for _, c := range by {
+		out = append(out, *c)
+	}
+	slices.SortFunc(out, func(a, b Count) int {
+		if a.Count != b.Count {
+			if a.Count > b.Count {
+				return -1
+			}
+			return 1
+		}
+		return strings.Compare(a.Key, b.Key)
+	})
+	if top > 0 && len(out) > top {
+		out = out[:top]
+	}
+	return out, nil
+}
+
 // Art-Gruppen fuer die Farben der Uebersicht (feste Reihenfolge = Legende).
 const (
 	GroupLogin   = "login"   // Login/Bruteforce

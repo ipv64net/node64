@@ -113,6 +113,7 @@ type overviewData struct {
 	Geo            geoip.Status
 	Targets        uiTargets
 	Decoys         []uiDecoy
+	CVEs           []Count // erkannte Luecken (sensor_cve.go)
 
 	// Laenderkarte und Filter der Ereignisliste nach Land (geomap.go)
 	Map     MapView
@@ -190,6 +191,7 @@ func (m *Module) pageOverview(w http.ResponseWriter, r *http.Request) {
 		d.Countries, d.CountryCount, d.CountryUnknown = countryRanks(st.ByCountry, lang, 15), len(st.ByCountry), st.CountryUnknown
 		d.Map = BuildMap(st.ByCountry, lang)
 		d.Decoys = decoyRanks(st.ByDecoy)
+		d.CVEs = st.ByCVE
 		var rows []targetRow
 		if rows, err = m.st.targets(ctx, storeTime(st.Since)); err == nil {
 			d.Targets = buildTargets(rows, 10)

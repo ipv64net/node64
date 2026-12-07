@@ -7,6 +7,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 - Honeypot64: neue Fallen ohne Login – offene Proxys (SOCKS 1080, HTTP 3128/8888), fremde Webshells (leere Erfolgsantwort, Befehle werden nur notiert) und offener KI-Server (Ollama-API auf 11434); im Katalog schaltbar, im Profil „full“ enthalten.
 - Honeypot64: Köder-Dateien – auf `/.env`, `/.git/config`, `/backup.sql` u. ä. liefern die Web-Fallen eine erfundene Datei mit Köder-Zugangsdaten; wird ein Wert später an einer Falle benutzt, erscheint das Ereignis `token:used` (Standard an, abschaltbar).
 - Honeypot64: „SSH und Telnet: Befehle annehmen“ (Standard aus) – ein Teil der Anmeldungen gelingt scheinbar, die Befehle der Bots und die Adressen ihrer Schadsoftware werden notiert; ausgeführt und geladen wird nichts.
+- Honeypot64: bekannte Lücken beim Namen – Versuche auf über 120 häufig angegriffene Lücken (u. a. PHP2Shell, React2Shell, Log4Shell) tragen die CVE-Nummer im Ereignis und stehen in der Übersicht unter „Angegriffene Lücken“; die Liste ist fest im Programm.
 
 ## 1.7.18 – 2026-12-07
 

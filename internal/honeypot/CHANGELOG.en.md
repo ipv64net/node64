@@ -1,5 +1,14 @@
 # Changes – Honeypot64
 
+## 0.27.0 – 2026-12-07
+
+### New
+- Known vulnerabilities by name: if a request to a web trap looks like an attempt on a known, frequently attacked vulnerability, the event carries its number (`cve=CVE-…`) and counts as `http:exploit`. The list (more than 120 vulnerabilities, among them PHP2Shell, React2Shell, Log4Shell, SharePoint, Exchange, Fortinet, Ivanti, many routers and cameras) is built into the program and does not come from a server; new entries arrive with an update. Still nothing is executed.
+- Overview: under "What was attacked" the line "Targeted vulnerabilities" (most frequent first); API: `by_cve` in `GET /api/honeypot/stats`.
+
+### Fixed
+- When a research scanner (e.g. Censys, LeakIX) fetches a bait file, the event stays `scanner:research` instead of `http:exploit`.
+
 ## 0.26.0 – 2026-12-07
 
 ### New

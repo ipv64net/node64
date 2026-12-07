@@ -1,5 +1,14 @@
 # Änderungen – Honeypot64
 
+## 0.27.0 – 2026-12-07
+
+### Neu
+- Bekannte Lücken beim Namen: Sieht eine Anfrage an eine Web-Falle nach einem Versuch auf eine bekannte, häufig angegriffene Lücke aus, steht die Nummer im Ereignis (`cve=CVE-…`) und es zählt als `http:exploit`. Die Liste (über 120 Lücken, darunter PHP2Shell, React2Shell, Log4Shell, SharePoint, Exchange, Fortinet, Ivanti, viele Router und Kameras) ist fest im Programm, kommt also nicht von einem Server; neue Einträge kommen mit einem Update. Es wird weiterhin nichts ausgeführt.
+- Übersicht: unter „Was wurde angegriffen“ die Zeile „Angegriffene Lücken“ (häufigste zuerst); API: `by_cve` in `GET /api/honeypot/stats`.
+
+### Behoben
+- Ruft ein Forschungs-Scanner (z. B. Censys, LeakIX) eine Köder-Datei ab, bleibt das Ereignis `scanner:research` statt `http:exploit`.
+
 ## 0.26.0 – 2026-12-07
 
 ### Neu

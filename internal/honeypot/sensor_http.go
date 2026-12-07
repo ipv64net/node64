@@ -157,7 +157,13 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 	}
 	if bait != "" {
 		tags = append(tags, "bait="+bait)
-		if !owasp && !isLogin {
+		if !owasp && !isLogin && kind != KindScannerResch {
+			kind = KindHTTPExploit
+		}
+	}
+	if cve := sensorCVE(r, body); cve != "" { // bekannte Luecke (sensor_cve.go)
+		tags = append(tags, "cve="+cve)
+		if !owasp && !isLogin && kind != KindScannerResch {
 			kind = KindHTTPExploit
 		}
 	}

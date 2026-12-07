@@ -5199,7 +5199,9 @@
       "title": "What was attacked",
       "decoys": "Decoys and detected devices",
       "decoy_page": "Decoy (login page)",
-      "decoy_device": "Detected device (login call)"
+      "decoy_device": "Detected device (login call)",
+      "cves": "Targeted vulnerabilities",
+      "cve_hint": "The request looked like an attempt on this vulnerability. Nothing was executed."
     },
     "group": {
       "login": "Login/brute force",

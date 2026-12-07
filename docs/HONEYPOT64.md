@@ -101,6 +101,13 @@ Zeilen bzw. 30 Sekunden. Es wird **nichts ausgeführt und nichts geladen**; SSH-
 die übliche Prüfung der Bots `/bin/busybox <WORT>`. Der Server wirkt damit wie ein übernommenes Gerät und zieht mehr
 Verkehr an – deshalb ist der Schalter aus, bis man ihn bewusst einschaltet.
 
+**Bekannte Lücken:** Sieht eine Anfrage an eine Web-Falle nach einem Versuch auf eine bekannte, häufig angegriffene
+Lücke aus (über 120, darunter PHP2Shell, React2Shell, Log4Shell, SharePoint, Exchange, Fortinet, Ivanti, viele Router
+und Kameras), steht die Nummer im Ereignis (`cve=CVE-…`) und es zählt als `http:exploit`. Ein Etikett heißt „sah nach
+einem Versuch aus“ – ausgeführt wird nichts, und ob der Angriff funktioniert hätte, ist damit nicht gesagt. Die Liste
+ist fest im Programm und kommt nicht von einem Server; neue Lücken kommen mit einem Update von Node64. Die Übersicht
+zeigt die häufigsten unter „Was wurde angegriffen“ → „Angegriffene Lücken“.
+
 **UDP:** SNMP und SIP laufen über UDP – bei Docker ohne `--network host` die Ports mit `/udp` veröffentlichen (`-p 161:161/udp -p 5060:5060/udp`). SNMP antwortet nie, SIP nur kurz und nie größer als die Anfrage (kein Missbrauch als Verstärker).
 
 **Fingerabdrücke:** Bei HTTPS (und TLS an TCP-Ports) entsteht ein JA4-, bei SSH ein HASSH-Fingerabdruck des Werkzeugs; er steht an jedem Ereignis, in der Rangliste und geht mit der Meldung an ipv64.
@@ -297,7 +304,7 @@ erreichbar, läuft alles ohne Länder weiter (nur ein Eintrag im Log). Ohne Flag
 Browser statt der Flagge zwei Buchstaben; der Ländercode steht immer daneben.
 
 API: `country` an Ereignissen (`GET /api/honeypot/events`) und an `top_sources`, `by_country` und `country_unknown`
-in `GET /api/honeypot/stats`, dazu `by_decoy` (Köder und Geräte). Ereignisse eines Landes:
+in `GET /api/honeypot/stats`, dazu `by_decoy` (Köder und Geräte) und `by_cve` (erkannte Lücken). Ereignisse eines Landes:
 `GET /api/honeypot/events?country=DE` (ISO 3166 alpha-2, groß oder klein; ungültig = `400`, ohne Länderdaten leer).
 
 ### Karte
