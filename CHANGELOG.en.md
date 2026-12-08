@@ -4,9 +4,10 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
-- CDN64: the CDN64 servers can reject visitors that are on the v64 Blocklist of the Honeypot64 community right at the server – before they reach the tunnel or the target (cdn64-edge 0.23.0, switched by ipv64 for all names). The allow list from PROXY64 takes precedence.
-- CDN64: a CDN64 server now stops cleanly within 20 seconds on an update (cdn64-edge 0.23.1); the restart per server is about 10 seconds shorter.
+## 1.7.21 – 2026-12-08
 
+- CDN64: the CDN64 servers can reject visitors that are on the v64 Blocklist of the Honeypot64 community right at the server – before they reach the tunnel or the target (cdn64-edge 0.23.0). ipv64 switches this centrally for all names: off, count only or block – it starts in count-only mode. The allow list from PROXY64 takes precedence.
+- CDN64: a CDN64 server now stops cleanly within 20 seconds on an update (cdn64-edge 0.23.1); the restart per server is about 10 seconds shorter.
 - Monitor64: a removed or failed disk that is no longer listed now reports critical ("Disk no longer present") instead of just "Unknown"; other vanished services warn instead of showing "Unknown".
 
 ## 1.7.20 – 2026-12-08
