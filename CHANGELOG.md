@@ -5,6 +5,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 ## Unveröffentlicht
 
 - CDN64: Die CDN64-Server können Besucher, die auf der v64 Blocklist der Honeypot64-Community stehen, schon am Server abweisen – bevor sie den Tunnel oder das Ziel erreichen (cdn64-edge 0.23.0, von ipv64 für alle Namen geschaltet). Die Freigabeliste aus PROXY64 geht vor.
+- CDN64: Ein CDN64-Server beendet sich bei einem Update jetzt binnen 20 Sekunden sauber (cdn64-edge 0.23.1); der Neustart je Server ist dadurch rund 10 Sekunden kürzer.
 
 - Monitor64: Eine entfernte oder ausgefallene Platte, die nicht mehr in der Liste steht, meldet jetzt kritisch („Platte nicht mehr vorhanden“) statt nur „Unbekannt“; andere verschwundene Dienste warnen, statt auf „Unbekannt“ zu stehen.
 

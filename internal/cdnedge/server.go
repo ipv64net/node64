@@ -210,9 +210,9 @@ func (s *Server) Run(ctx context.Context) error {
 		_ = l.Close()
 	}
 	s.pm.close()
-	s.shutdown()
-	sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	sctx, cancel := context.WithTimeout(context.Background(), stopWithin) // eine Frist fuer das ganze Beenden
 	defer cancel()
+	s.shutdown(sctx)
 	s.termClose(sctx)
 	err = s.http.Shutdown(sctx)
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -442,8 +442,16 @@ func (s *Server) serveDebug(ln net.Listener) {
 	}
 }
 
+// Beenden: stopWithin fuer alles zusammen (Streams der Tunnel, danach die Verbindungen der Modi 2/3), davon hoechstens
+// stopStreams fuer die Streams. Muss unter TimeoutStopSec=30 des Dienstes bleiben - bis 0.23.0 waren es 10 s + 20 s,
+// und systemd beendete volle Server hart (langlebige Verbindungen enden nie von selbst).
+var (
+	stopWithin  = 20 * time.Second
+	stopStreams = 8 * time.Second
+)
+
 // shutdown: Nodes vorwarnen, keine neuen Tunnels, laufende Streams kurz enden lassen, dann trennen.
-func (s *Server) shutdown() {
+func (s *Server) shutdown(ctx context.Context) {
 	if s.tun == nil {
 		return
 	}
@@ -457,7 +465,9 @@ func (s *Server) shutdown() {
 		p.GoAway()
 	}
 	s.tun.Close()
-	for i := 0; i < 100 && s.streams.Load() > 0; i++ {
+	wctx, cancel := context.WithTimeout(ctx, stopStreams)
+	defer cancel()
+	for s.streams.Load() > 0 && wctx.Err() == nil {
 		time.Sleep(100 * time.Millisecond)
 	}
 	for _, p := range all {

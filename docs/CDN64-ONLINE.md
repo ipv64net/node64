@@ -534,6 +534,10 @@ im Tunnel-Client (`SetEdges` passt die Verbindungen bleibender Server an). Tests
   melden die Server je Name als `v64_hits`.
 - Betrieb der Server: Firewall mit Flutschutz, SSH nur mit Schlüssel, Kernel-Härtung (`deploy/server/edge-harden.sh`
   im Portal-Git, seit 2026-12-08 auf srv07–srv10).
+- Beenden eines Servers (cdn64-edge ab 0.23.1): nach GOAWAY an die Nodes eine gemeinsame Frist von 20 s (`stopWithin`
+  in `internal/cdnedge/server.go`), davon höchstens 8 s für laufende Tunnel-Streams, der Rest für die Verbindungen
+  der Modi 2/3. Bleibt unter `TimeoutStopSec=30` des Dienstes; vorher 10 s + 20 s, volle Server wurden von systemd
+  hart beendet.
 - Logs auf den Servern ohne Inhalte, IPs nur für Limits/Statistik, kurze Aufbewahrung.
 - Modus 3: Ziele nur öffentlich erreichbare Adressen (Prüfung nach jeder Namensauflösung), keine Server-eigenen
   Adressen und Ports; Portmapper nur auf freigegebenen Port-Bereichen.
