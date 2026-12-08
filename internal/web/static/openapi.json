@@ -11087,6 +11087,131 @@
             }
           }
         }
+      },
+      "IPAM64Settings": {
+        "type": "object",
+        "properties": {
+          "autoscan_minutes": {
+            "type": "integer",
+            "enum": [
+              0,
+              15,
+              60
+            ],
+            "description": "Abstand des automatischen Netz-Scans in Minuten (0 = aus)"
+          },
+          "autoscan_options": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "wählbare Abstände",
+            "readOnly": true
+          },
+          "notify_conflicts": {
+            "type": "boolean",
+            "description": "Benachrichtigung bei Adresskonflikten (Standard an)"
+          },
+          "notify_devices": {
+            "type": "boolean",
+            "description": "Benachrichtigung bei neuen, unbekannten Geräten (Standard aus)"
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "MAC-Adressen, die bei Konflikten und unbekannten Geräten übergangen werden (ändern über /ipam64/ignored)",
+            "readOnly": true
+          },
+          "last_scan": {
+            "type": "string",
+            "format": "date-time",
+            "description": "letzter Netz-Scan (fehlt = nie)",
+            "readOnly": true
+          },
+          "dyn_last": {
+            "type": "object",
+            "readOnly": true,
+            "description": "letzter erkannter Wechsel eines dynamischen Präfixes (fehlt = keiner)",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "prefixes": {
+                "type": "integer",
+                "description": "umnummerierte Präfixe"
+              },
+              "addresses": {
+                "type": "integer",
+                "description": "umnummerierte Adressen"
+              }
+            }
+          },
+          "dns64_running": {
+            "type": "boolean",
+            "description": "DNS64 läuft (Übergabe und Assistent brauchen es)",
+            "readOnly": true
+          }
+        }
+      },
+      "WebPorts": {
+        "type": "object",
+        "properties": {
+          "http_port": {
+            "type": "integer",
+            "description": "Web-Port der Oberfläche (0 = aus)"
+          },
+          "https_port": {
+            "type": "integer",
+            "description": "eigener HTTPS-Port (0 = aus; der Web-Port spricht HTTPS ohnehin mit)"
+          },
+          "env_http_port": {
+            "type": "integer",
+            "description": "Port aus der Umgebung (NODE64_HTTP_PORT); gilt ohne Einstellung",
+            "readOnly": true
+          },
+          "env_https_port": {
+            "type": "integer",
+            "description": "Port aus der Umgebung (NODE64_HTTPS_PORT)",
+            "readOnly": true
+          },
+          "https_redirect": {
+            "type": "boolean",
+            "description": "Seitenaufrufe per HTTP auf HTTPS umleiten (Standard an; API, Cluster, DoH, Agent-Dateien, Statusseiten und ACME sind ausgenommen)"
+          },
+          "bind": {
+            "type": "string",
+            "description": "Adresse, an der die Oberfläche lauscht (\"\" = alle)",
+            "readOnly": true
+          },
+          "bridge": {
+            "type": "boolean",
+            "description": "Docker-Bridge-Netz: neue Ports brauchen eine Freigabe (-p)",
+            "readOnly": true
+          },
+          "ignored_http_port": {
+            "type": "integer",
+            "description": "eingestellter Web-Port, der sich beim Start nicht öffnen ließ (dann laufen die Ports der Umgebung)",
+            "readOnly": true
+          },
+          "ignored_https_port": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "restart": {
+            "type": "boolean",
+            "description": "nur in der Antwort auf PUT: Node64 startet mit den neuen Ports neu",
+            "readOnly": true
+          }
+        }
       }
     }
   },
@@ -13697,6 +13822,118 @@
           },
           "404": {
             "description": "Keine eigene Liste mit dieser URL"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "DNS64"
+        ],
+        "summary": "Eigene Blockliste umbenennen",
+        "description": "Ohne Neustart des DNS-Dienstes. Nur eigene Listen; name leer = Name aus der URL.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "url"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "höchstens 80 Zeichen"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Keine eigene Liste mit dieser URL"
+          }
+        }
+      }
+    },
+    "/dns64/ca/renew": {
+      "post": {
+        "tags": [
+          "DNS64"
+        ],
+        "summary": "Neue Heimnetz-CA anlegen",
+        "description": "Legt eine neue Heimnetz-CA an (die alte bleibt als Datei mit Zeitstempel liegen) und startet den DNS-Dienst mit einem neuen Zertifikat. Geräte, die der alten CA vertrauen, brauchen danach die neue (GET /dns64/ca.crt).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "renewed": {
+                      "type": "boolean"
+                    },
+                    "ca": {
+                      "type": "string",
+                      "description": "Pfad der neuen CA-Datei in der API"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CA angelegt, aber der DNS-Dienst ließ sich nicht neu starten",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CA konnte nicht angelegt werden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
           }
         }
       }
@@ -23646,6 +23883,101 @@
           },
           "422": {
             "description": "Name ungültig oder schon von einem Host belegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/web": {
+      "get": {
+        "tags": [
+          "Ports & Zertifikate"
+        ],
+        "summary": "Ports der Oberfläche und Umleitung auf HTTPS",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebPorts"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Ports & Zertifikate"
+        ],
+        "summary": "Ports der Oberfläche und Umleitung auf HTTPS ändern",
+        "description": "Übernimmt die angegebenen Felder, fehlende bleiben. Ändern sich die wirksamen Ports, antwortet die API mit 202 (restart = true, neue Ports) und Node64 startet kurz danach neu – die Oberfläche und die API sind dann unter dem neuen Port erreichbar. Zurück zur Umgebung: den Wert aus env_http_port bzw. env_https_port setzen.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "http_port": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "https_port": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "0 = aus"
+                  },
+                  "https_redirect": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Gespeichert, Ports unverändert",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebPorts"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Gespeichert, Neustart mit den neuen Ports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebPorts"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Port von einem anderen Teil von Node64 oder einem fremden Programm belegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Port außerhalb 0–65535, beide Ports 0 oder gleich",
             "content": {
               "application/json": {
                 "schema": {
@@ -35533,6 +35865,608 @@
             }
           },
           "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/settings": {
+      "get": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Einstellungen: automatischer Scan, Benachrichtigungen, ignorierte Geräte",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Einstellungen ändern",
+        "description": "Übernimmt die angegebenen Felder, fehlende bleiben.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "autoscan_minutes": {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      15,
+                      60
+                    ]
+                  },
+                  "notify_conflicts": {
+                    "type": "boolean"
+                  },
+                  "notify_devices": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "autoscan_minutes ist kein wählbarer Abstand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/ignored": {
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Gerät ignorieren",
+        "description": "Die MAC-Adresse erscheint nicht mehr bei Konflikten und unbekannten Geräten (höchstens 200, die älteste fällt heraus).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mac": {
+                    "type": "string",
+                    "description": "MAC-Adresse, Schreibweise beliebig"
+                  }
+                },
+                "required": [
+                  "mac"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ignored": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/ignored/{mac}": {
+      "delete": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Gerät nicht mehr ignorieren",
+        "parameters": [
+          {
+            "name": "mac",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ignored": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/handover": {
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Feste Adressen an DNS64 übergeben",
+        "description": "Wie der Knopf der Übersicht: IPAM64 gibt die von ihm gekennzeichneten Einträge in DNS64 wieder frei. Braucht laufendes DNS64 (sonst 400).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "released": {
+                      "type": "integer",
+                      "description": "freigegebene Einträge"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/dyncheck": {
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Dynamische Präfixe prüfen",
+        "description": "Vergleicht die dynamischen IPv6-Präfixe mit den Adressen der Node und nummeriert bei einem Wechsel Präfixe und Adressen um.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "ein erkannter Wechsel",
+                        "properties": {
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "prefixes": {
+                            "type": "integer",
+                            "description": "umnummerierte Präfixe"
+                          },
+                          "addresses": {
+                            "type": "integer",
+                            "description": "umnummerierte Adressen"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/import": {
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "CSV importieren (Vorschau oder Übernahme)",
+        "description": "Format des eigenen Exports (Spalten prefix, ip, name …; Trennzeichen Komma oder Semikolon), höchstens 2 MiB und 10000 Zeilen. Ohne apply nur die Vorschau mit dem Ergebnis je Zeile; mit apply werden die gültigen Zeilen übernommen (Präfixe zuerst).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "csv": {
+                    "type": "string",
+                    "description": "Inhalt der CSV-Datei"
+                  },
+                  "apply": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "csv"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Vorschau: rows, valid, invalid. Mit apply: imported, failed.",
+                  "properties": {
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "line": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "address",
+                              "prefix"
+                            ]
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "exists": {
+                            "type": "boolean",
+                            "description": "ergänzt einen vorhandenen Eintrag"
+                          },
+                          "error": {
+                            "type": "string",
+                            "description": "warum die Zeile nicht übernommen wird"
+                          },
+                          "address": {
+                            "$ref": "#/components/schemas/IPAM64Address"
+                          },
+                          "prefix": {
+                            "$ref": "#/components/schemas/IPAM64Prefix"
+                          }
+                        }
+                      }
+                    },
+                    "valid": {
+                      "type": "integer"
+                    },
+                    "invalid": {
+                      "type": "integer"
+                    },
+                    "imported": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "Fehlertext"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Datei zu groß",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Keine lesbare CSV-Datei",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/setup": {
+      "get": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Assistent: Vorschlag zur Übernahme aus DNS64",
+        "description": "Präfixe und Adressen, die sich aus DNS64 (DHCP-Netze, feste Adressen, lokale Einträge) übernehmen lassen, und was nicht passt.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dns64_running": {
+                      "type": "boolean"
+                    },
+                    "prefixes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "für take, \"p:<Präfix>\""
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "dhcp",
+                              "local"
+                            ]
+                          },
+                          "prefix": {
+                            "$ref": "#/components/schemas/IPAM64Prefix"
+                          }
+                        }
+                      }
+                    },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "für take, \"a:<IP>\""
+                          },
+                          "exists": {
+                            "type": "boolean",
+                            "description": "ergänzt eine vorhandene Adresse"
+                          },
+                          "claims": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "was in DNS64 gekennzeichnet wird"
+                          },
+                          "address": {
+                            "$ref": "#/components/schemas/IPAM64Address"
+                          }
+                        }
+                      }
+                    },
+                    "skipped": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "Kennung des Grunds"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Assistent: ausgewählte Vorschläge übernehmen",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "take": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Schlüssel aus GET /ipam64/setup"
+                  }
+                },
+                "required": [
+                  "take"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "prefixes": {
+                      "type": "integer",
+                      "description": "angelegte Präfixe"
+                    },
+                    "addresses": {
+                      "type": "integer",
+                      "description": "angelegte bzw. ergänzte Adressen"
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "Fehlertext"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
             "description": "Fehler",
             "content": {
               "application/json": {

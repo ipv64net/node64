@@ -145,6 +145,9 @@ func nodeConfig(c *call, a map[string]any) (map[string]any, error) {
 		if ui, err := c.getObj("/api/edge/ui", nil); err == nil {
 			out["ui_name"] = pick(ui, "name", "public", "cert", "cert_from_env")
 		}
+		if wb, err := c.getObj("/api/web", nil); err == nil { // Ports der Oberflaeche und Umleitung auf HTTPS
+			out["web"] = pick(wb, "http_port", "https_port", "env_http_port", "env_https_port", "https_redirect", "bind", "bridge", "ignored_http_port", "ignored_https_port")
+		}
 	case "logging":
 		l, err := c.getObj("/api/logging", nil)
 		if err != nil {

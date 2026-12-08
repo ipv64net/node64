@@ -1,5 +1,10 @@
 # IPAM64 – Änderungen
 
+## 0.6.6 – 2026-12-08
+
+- API: alles, was bisher nur die Oberfläche konnte – `GET`/`PUT /api/ipam64/settings` (automatischer Scan, Benachrichtigungen; dazu ignorierte Geräte und letzter Scan), `POST /api/ipam64/ignored` und `DELETE /api/ipam64/ignored/{mac}`, `POST /api/ipam64/handover` (Übergabe an DNS64), `POST /api/ipam64/dyncheck` (dynamische Präfixe prüfen), `POST /api/ipam64/import` (CSV: Vorschau oder Übernahme) und `GET`/`POST /api/ipam64/setup` (Assistent zur Übernahme aus DNS64).
+- KI-Schnittstelle (MCP): `ipam64_overview` nennt die Einstellungen.
+
 ## 0.6.5 – 2026-11-28
 
 - Adressliste eines Präfixes: Sortieren nach einer Spalte (z. B. Name) sortiert die ganze Liste; die Zeilen mit freien Bereichen trennten sie bisher in Abschnitte und werden beim Sortieren jetzt ausgeblendet (#295).

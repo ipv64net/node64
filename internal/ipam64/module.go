@@ -38,7 +38,7 @@ var changelogEN string
 const Name = "ipam64"
 
 const (
-	version = "0.6.5"
+	version = "0.6.6"
 
 	setAutoScan = "ipam64.autoscan" // automatischer Netz-Scan alle n Minuten (0 = aus)
 	setLastScan = "ipam64.lastscan" // letzter Netz-Scan (Unix-Sekunden)
@@ -194,6 +194,7 @@ func (m *Module) Routes(mux *http.ServeMux, g module.Guards) {
 	m.g = g
 	m.uiRoutes(mux, g)
 	m.apiRoutes(mux, g)
+	m.apiMoreRoutes(mux, g)
 }
 
 // Start liest ab jetzt regelmaessig die Nachbartabelle (und scannt, wenn eingestellt).

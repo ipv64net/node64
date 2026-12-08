@@ -283,4 +283,5 @@ Fehler eines Werkzeugs (z. B. Check nicht gefunden, Modul gestoppt) kommen als W
   `v64_access_rejected` und je Liste `edition`, `fetch_refused`, `fetch_refused_reason` (Feldnamen ohne „token“, der
   Filter entfernte sie sonst; das Listen-Token selbst gibt es nie). Dazu `no_probe` bei Streams, `split` in den
   DNS64-Einstellungen, `prefix_iface` bei DynDNS-Zielen, bei Monitor64 `held`/`stale_at` an Werten und `pending`,
-  `items`, `tile` an Diensten.
+  `items`, `tile` an Diensten. `node_config` (`part` `ports`) nennt die Ports der Oberfläche und die Umleitung auf
+  HTTPS (`web`), `ipam64_overview` die Einstellungen von IPAM64.

@@ -8,6 +8,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 - DNS64: Sperren einer Gerätegruppe gelten auch für eigene Einträge, lokale Zonen, lokale Namen und Rückwärtssuchen (PTR, SOA) – ein abgeschottetes Netz erfährt die Gerätenamen eines anderen nicht mehr (Forum 4974).
 - KI-Schnittstelle (MCP): Die Honeypot64-Art `token:used` kam als `token:***` an – Arten bleiben jetzt unverändert, dazu der Name der benutzten Köder-Zugangsdaten. Neu lesbar: angegriffene Lücken (`by_cve`), Köder-Dateien, „Befehle annehmen“ und Dienst-Profile von Honeypot64, der Zugang zur v64 Blocklist in PROXY64 (nie das Listen-Token), gehaltene Werte in Monitor64, weitere Felder bei DNS64, DynDNS und Streams.
 - API: Beschreibung (`/api/docs`) um fehlende Felder ergänzt, u. a. die neuen Honeypot64-Einstellungen, `split` bei DNS64, Docker-Angaben an Proxy-Hosts, CDN64-Verbindungen, Zertifikate im Cluster und Monitor64-Werte; `node.base_url` wird wie in der Oberfläche geprüft.
+- API: Was bisher nur die Oberfläche konnte, geht jetzt auch über die API – Web-Ports und „HTTP auf HTTPS umleiten“ (`GET`/`PUT /api/web`), bei IPAM64 Einstellungen, ignorierte Geräte, Übergabe an DNS64, Prüfung dynamischer Präfixe, CSV-Import und der Assistent, bei DNS64 das Umbenennen einer eigenen Blockliste und eine neue Heimnetz-CA.
 
 ## 1.7.19 – 2026-12-07
 

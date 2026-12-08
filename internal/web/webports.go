@@ -91,13 +91,20 @@ func (s *Server) saveWebPorts(r *http.Request) (changed bool, httpPort, httpsPor
 	if !r.PostForm.Has("http_port") && !r.PostForm.Has("https_port") {
 		return false, 0, 0, nil
 	}
-	envHTTP, envHTTPS := s.envPorts()
+	envHTTP, _ := s.envPorts()
 	if httpPort, err = portField(r, "http_port", envHTTP); err != nil {
 		return false, 0, 0, err
 	}
 	if httpsPort, err = portField(r, "https_port", 0); err != nil { // leer = aus
 		return false, 0, 0, err
 	}
+	return s.applyWebPorts(r.Context(), httpPort, httpsPort)
+}
+
+// applyWebPorts prueft und speichert die Ports der Oberflaeche (Formular und API). changed = die wirksamen Ports
+// aendern sich, dann muss Node64 neu starten.
+func (s *Server) applyWebPorts(ctx context.Context, httpPort, httpsPort int) (changed bool, _, _ int, err error) {
+	envHTTP, envHTTPS := s.envPorts()
 	if httpsPort == httpPort && httpPort > 0 { // gleicher Port: der Web-Port spricht HTTPS ohnehin mit (dualport.go)
 		httpsPort = 0
 	}
@@ -114,7 +121,7 @@ func (s *Server) saveWebPorts(r *http.Request) (changed bool, httpPort, httpsPor
 			}
 		}
 		if s.Ports != nil {
-			if err = s.Ports.Check(r.Context(), "web", want); err != nil {
+			if err = s.Ports.Check(ctx, "web", want); err != nil {
 				return false, 0, 0, err
 			}
 		}
@@ -130,9 +137,9 @@ func (s *Server) saveWebPorts(r *http.Request) (changed bool, httpPort, httpsPor
 		val, envV int
 	}{{SettingHTTPPort, httpPort, envHTTP}, {SettingHTTPSPort, httpsPort, envHTTPS}} {
 		if f.val == f.envV {
-			err = s.Store.DeleteSetting(r.Context(), f.key)
+			err = s.Store.DeleteSetting(ctx, f.key)
 		} else {
-			err = s.Store.SetSetting(r.Context(), f.key, strconv.Itoa(f.val))
+			err = s.Store.SetSetting(ctx, f.key, strconv.Itoa(f.val))
 		}
 		if err != nil {
 			return false, 0, 0, err
@@ -203,7 +210,11 @@ func (s *Server) saveHTTPSRedirect(r *http.Request) error {
 	if !r.PostForm.Has("http_port") {
 		return nil
 	}
-	on := r.PostFormValue("https_redirect") == "on"
+	return s.setHTTPSRedirect(r, r.PostFormValue("https_redirect") == "on")
+}
+
+// setHTTPSRedirect stellt den Schalter "HTTP auf HTTPS umleiten" (Formular und API).
+func (s *Server) setHTTPSRedirect(r *http.Request, on bool) error {
 	if on == s.httpsRedirect.Load() {
 		return nil
 	}

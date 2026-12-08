@@ -28,6 +28,8 @@ func (s *Server) apiRoutes() {
 	s.mux.Handle("GET /api/backup", s.admin(s.backupDownload)) // nur Administrator (Geheimnisse)
 	s.mux.Handle("GET /api/settings", s.auth(s.apiSettingsGet))
 	s.mux.Handle("PUT /api/settings", s.auth(s.apiSettingsPut))
+	s.mux.Handle("GET /api/web", s.auth(s.apiWebGet))
+	s.mux.Handle("PUT /api/web", s.auth(s.apiWebPut))
 	s.mux.Handle("GET /api/modules", s.auth(s.apiModules))
 	s.mux.Handle("GET /api/metrics", s.auth(s.apiMetrics))
 	s.mux.Handle("POST /api/modules/{name}/enable", s.auth(s.apiModuleToggle))

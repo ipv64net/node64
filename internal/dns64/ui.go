@@ -1,6 +1,7 @@
 package dns64
 
 import (
+	"context"
 	"embed"
 	"errors"
 	"io/fs"
@@ -378,34 +379,44 @@ func (m *Module) pageListRemove(w http.ResponseWriter, r *http.Request) {
 	m.apply(w, r, "/dns64/lists", c, "dns64.list.remove", url)
 }
 
-// pageListRename benennt eine eigene Blockliste um (#224); leer = Name aus der URL. Ohne Neustart des DNS-Dienstes:
-// die geladene Liste bekommt nur den neuen Namen.
-func (m *Module) pageListRename(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+// errListNotFound: keine eigene Blockliste mit dieser Adresse.
+var errListNotFound = errors.New("dns64: list not found")
+
+// renameList benennt eine eigene Blockliste um (#224); leer = Name aus der URL. Ohne Neustart des DNS-Dienstes: die
+// geladene Liste bekommt nur den neuen Namen. Formular und API.
+func (m *Module) renameList(ctx context.Context, url, name string) (old, now string, err error) {
 	c := m.loadConfig(ctx)
-	url := strings.TrimSpace(r.PostFormValue("url"))
+	url = strings.TrimSpace(url)
 	i := slices.IndexFunc(c.Lists, func(l listSetting) bool { return l.URL == url && l.Custom })
 	if i < 0 {
-		m.g.Flash(w, r, "danger", m.g.T(r, "dns64.err.list_not_found"))
-		http.Redirect(w, r, "/dns64/lists", http.StatusSeeOther)
-		return
+		return "", "", errListNotFound
 	}
-	name := cleanListName(r.PostFormValue("name"))
-	if name == "" {
-		name = listName(url)
+	if now = cleanListName(name); now == "" {
+		now = listName(url)
 	}
-	old := c.Lists[i].Name
-	c.Lists[i].Name = name
+	old = c.Lists[i].Name
+	c.Lists[i].Name = now
 	if err := m.saveConfig(ctx, c); err != nil {
-		m.g.Flash(w, r, "danger", m.errText(r, err))
-		http.Redirect(w, r, "/dns64/lists", http.StatusSeeOther)
-		return
+		return "", "", err
 	}
 	if e := m.running(); e != nil && e.lists != nil {
-		e.lists.Rename(url, name)
+		e.lists.Rename(url, now)
 	}
-	m.audit(r, "dns64.list.rename", url, old+" -> "+name)
-	m.g.Flash(w, r, "success", m.g.T(r, "common.saved"))
+	return old, now, nil
+}
+
+func (m *Module) pageListRename(w http.ResponseWriter, r *http.Request) {
+	url := strings.TrimSpace(r.PostFormValue("url"))
+	old, name, err := m.renameList(r.Context(), url, r.PostFormValue("name"))
+	switch {
+	case errors.Is(err, errListNotFound):
+		m.g.Flash(w, r, "danger", m.g.T(r, "dns64.err.list_not_found"))
+	case err != nil:
+		m.g.Flash(w, r, "danger", m.errText(r, err))
+	default:
+		m.audit(r, "dns64.list.rename", url, old+" -> "+name)
+		m.g.Flash(w, r, "success", m.g.T(r, "common.saved"))
+	}
 	http.Redirect(w, r, "/dns64/lists", http.StatusSeeOther)
 }
 

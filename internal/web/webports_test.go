@@ -235,3 +235,47 @@ func TestRedirectHTTPSDefaultAndProxy(t *testing.T) {
 		t.Fatalf("hinter HTTPS-Proxy umgeleitet: %d", w.Code)
 	}
 }
+
+// Ports der Oberflaeche und HTTPS-Umleitung ueber die API (GET/PUT /api/web): gleiche Pruefungen wie das Formular,
+// fehlende Felder bleiben, ein Wechsel der Ports antwortet mit 202 und startet neu.
+func TestAPIWebPorts(t *testing.T) {
+	restarted := make(chan struct{}, 1)
+	a := newTestAppDeps(t, func(d *Deps) {
+		d.Cfg.EnvHTTPPort = 8080
+		d.RestartInPlace = func() { restarted <- struct{}{} }
+	})
+	_, key := apiKeyUser(t, a, "admin")
+	ctx := context.Background()
+	asMap := func(v any) map[string]any { m, _ := v.(map[string]any); return m }
+
+	code, out := apiCall(t, a, key, "GET", "/api/web", nil)
+	if m := asMap(out); code != 200 || m["env_http_port"] != float64(8080) || m["https_redirect"] != true {
+		t.Fatalf("get: %d %v", code, out)
+	}
+	for _, bad := range []map[string]any{{"http_port": 0, "https_port": 0}, {"http_port": 70000}} {
+		if code, out := apiCall(t, a, key, "PUT", "/api/web", bad); code != http.StatusUnprocessableEntity || a.store.SettingOr(ctx, SettingHTTPPort, "") != "" {
+			t.Fatalf("%v: %d %v", bad, code, out)
+		}
+	}
+	// nur der Schalter: kein Neustart, Ports bleiben
+	code, out = apiCall(t, a, key, "PUT", "/api/web", map[string]any{"https_redirect": false})
+	if m := asMap(out); code != 200 || m["https_redirect"] != false || m["restart"] != nil || a.store.SettingOr(ctx, SettingHTTPSRedirect, "") != "0" {
+		t.Fatalf("redirect: %d %v", code, out)
+	}
+	select {
+	case <-restarted:
+		t.Fatal("Neustart ohne Aenderung der Ports")
+	default:
+	}
+	// neuer Port: gespeichert, 202 mit restart, Neustart
+	p := freeTCPPort(t)
+	code, out = apiCall(t, a, key, "PUT", "/api/web", map[string]any{"http_port": p})
+	if m := asMap(out); code != http.StatusAccepted || m["restart"] != true || m["http_port"] != float64(p) || a.store.SettingOr(ctx, SettingHTTPPort, "") != strconv.Itoa(p) {
+		t.Fatalf("switch: %d %v", code, out)
+	}
+	select {
+	case <-restarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("kein Neustart")
+	}
+}
