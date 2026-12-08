@@ -137,10 +137,11 @@ func (m *Module) blOffered(ctx context.Context) bool {
 	return m.bl.offered(manual, on)
 }
 
-// blKeepHidden ergaenzt die Auswahl aus dem Formular um eingeschaltete v64-Listen, die gerade nicht angeboten werden
-// und darum nicht im Formular standen: Sie bleiben vorgemerkt.
-func (m *Module) blKeepHidden(ctx context.Context, lists []string) []string {
-	if m.blOffered(ctx) {
+// blKeepHidden ergaenzt eine Auswahl um eingeschaltete v64-Listen, die dem Absender nicht angeboten wurden und darum
+// nicht in seiner Auswahl stehen koennen: Sie bleiben vorgemerkt. shown: die v64 Blocklist stand zur Auswahl (Formular:
+// Stand beim Aufbau der Seite, nicht beim Speichern - dazwischen kann die Berechtigung wechseln).
+func (m *Module) blKeepHidden(ctx context.Context, lists []string, shown bool) []string {
+	if shown {
 		return lists
 	}
 	for _, id := range m.blEnabled(ctx) {

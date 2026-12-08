@@ -96,6 +96,15 @@ func TestGroupBlockLocalAnswers(t *testing.T) {
 		}
 		return "?"
 	}
+	// Schutz gegen Umgehen geht vor: der Firefox-Pruefname und iCloud Private Relay bleiben NXDOMAIN, auch wenn die
+	// Gruppe sie (oder eine Domain darueber) sperrt - auf 0.0.0.0 hin schaltete Firefox sein eigenes DoH ein
+	p.Bypass = true
+	p.Block = filter.NewDomainSet([]string{"lan.example", "168.192.in-addr.arpa", "nas.lan", "cloud.example", "use-application-dns.net", "icloud.com"})
+	for _, n := range []string{"use-application-dns.net", "mask.icloud.com"} {
+		if m := ask(n, dns.TypeA, guest); m.Rcode != dns.RcodeNameError || len(m.Answer) != 0 {
+			t.Errorf("%s with a group block: rcode %s, %d answers, want NXDOMAIN", n, dns.RcodeToString[m.Rcode], len(m.Answer))
+		}
+	}
 	for _, c := range []struct {
 		name         string
 		qtype        uint16
@@ -115,5 +124,17 @@ func TestGroupBlockLocalAnswers(t *testing.T) {
 		if first(o) != c.other {
 			t.Errorf("%s %s without group: answer %q, want %q", c.name, dns.TypeToString[c.qtype], first(o), c.other)
 		}
+	}
+
+	// "Internet aus" fuer die Gruppe: gesperrte Namen bekommen weiter die Hinweisseite (Adresse der Node), auch lokale
+	s.HintV4 = net.ParseIP("192.168.241.250")
+	p.BlockUntil = Forever
+	for _, n := range []string{"dc1.lan.example", "nas.lan"} {
+		if got := first(ask(n, dns.TypeA, guest)); got != "192.168.241.250" {
+			t.Errorf("%s with Internet off: %q, want the hint page", n, got)
+		}
+	}
+	if got := first(ask("1.241.168.192.in-addr.arpa", dns.TypePTR, guest)); got != "" {
+		t.Errorf("blocked PTR with Internet off: %q", got)
 	}
 }

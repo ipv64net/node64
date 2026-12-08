@@ -423,8 +423,15 @@ func TestBlocklistAutoToken(t *testing.T) {
 	if listed() || view().V64 || liveHits.Load() != 0 {
 		t.Fatalf("offered without account: listed %v hits %d", listed(), liveHits.Load())
 	}
-	if got := e.m.blKeepHidden(ctx, []string{"feodo"}); len(got) != 2 || got[1] != "v64" {
+	if got := e.m.blKeepHidden(ctx, []string{"feodo"}, false); len(got) != 2 || got[1] != "v64" {
 		t.Fatalf("hidden list dropped on save: %v", got)
+	}
+	// API: GET zeigt die Liste nicht, PUT mit der gesehenen Auswahl schaltet sie nicht ab
+	rec := httptest.NewRecorder() // Handler direkt: mit eingeschaltetem Modul liefe die Schleife im Hintergrund mit
+	e.m.apiBlocklistsPut(rec, httptest.NewRequest("PUT", "/api/cdn64/blocklists", strings.NewReader(`{"enabled":["feodo"]}`)))
+	<-e.m.bl.kick
+	if rec.Code != 200 || e.m.core.SettingOr(ctx, setBlocklists, "") != "feodo,v64" || strings.Contains(rec.Body.String(), `"id":"v64"`) {
+		t.Fatalf("api put dropped the hidden list: %d lists=%q", rec.Code, e.m.core.SettingOr(ctx, setBlocklists, ""))
 	}
 
 	// API-Key, Account nicht berechtigt: weiter nicht angeboten, kein Abruf der Liste, kein Hinweis zum Token
@@ -452,8 +459,12 @@ func TestBlocklistAutoToken(t *testing.T) {
 	if v := e.m.core.SettingOr(ctx, setBlockTokenAuto, ""); !strings.HasPrefix(v, "enc:v1:") || strings.Contains(v, tokLive) {
 		t.Fatalf("auto token not encrypted: %q", v)
 	}
-	if got := e.m.blKeepHidden(ctx, []string{"feodo"}); len(got) != 1 {
+	if got := e.m.blKeepHidden(ctx, []string{"feodo"}, true); len(got) != 1 {
 		t.Fatalf("offered list kept against the form: %v", got)
+	}
+	// Seite ohne die Liste aufgebaut, beim Speichern ist sie inzwischen angeboten: sie bleibt eingeschaltet
+	if got := e.m.blKeepHidden(ctx, []string{"feodo"}, false); len(got) != 2 {
+		t.Fatalf("stale form switched the list off: %v", got)
 	}
 
 	// ohne eingeschaltete v64-Liste fragt PROXY64 nicht bei jedem Lauf nach, nach "jetzt aktualisieren" schon

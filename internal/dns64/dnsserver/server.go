@@ -241,9 +241,7 @@ func (s *Server) Answer(r *dns.Msg, clientIP netip.Addr, proto string) *dns.Msg 
 
 	var resp *dns.Msg
 	fromRouter := s.Local != nil && s.Local.IsRouter(clientIP)
-	if d, ok := pol.blocks(name); ok { // Sperre der Gruppe: auch vor den eigenen Namen im Heimnetz (Split)
-		entry.Status, entry.Reason = querylog.StatusBlocked, ReasonGroup+d
-		resp = s.blockedMsg(r)
+	if resp = s.groupBlock(r, name, &entry, pol); resp != nil { // Sperre der Gruppe: auch vor den eigenen Namen im Heimnetz (Split)
 	} else if s.Split != nil {
 		if rrs, ok := s.Split(name, q.Qtype, clientIP); ok {
 			entry.Status, entry.Reason = querylog.StatusCustom, ReasonSplit
@@ -273,6 +271,23 @@ func (s *Server) Admit(ip netip.Addr) bool { return localnet.MaskedGateway(ip) |
 // Refused: queries from outside the allowed networks since start.
 func (s *Server) Refused() Refused { return s.acl.stats() }
 
+// groupBlock beantwortet name, wenn die Gruppe ihn selbst sperrt (Policy.blocks); nil = nicht gesperrt. Ausgenommen
+// sind die Namen des Schutzes gegen Umgehen (Firefox-Pruefname, iCloud Private Relay): Sie brauchen NXDOMAIN - auf
+// eine Sperr-Antwort mit 0.0.0.0 hin schaltete Firefox sein eigenes DoH ein. Bei "Internet aus" bleibt es bei der
+// Hinweisseite (wie vor 1.46.2 fuer gesperrte Namen), sie gilt dann auch fuer gesperrte lokale Namen.
+func (s *Server) groupBlock(r *dns.Msg, name string, e *querylog.Entry, p *Policy) *dns.Msg {
+	d, ok := p.blocks(name)
+	if !ok || name == canaryName && (s.Canary || p.Bypass) || p.Bypass && relayNames[name] {
+		return nil
+	}
+	if st := p.State(time.Now()); st.Off {
+		e.Status, e.Reason = querylog.StatusBlocked, st.Why
+		return s.offMsg(r)
+	}
+	e.Status, e.Reason = querylog.StatusBlocked, ReasonGroup+d
+	return s.blockedMsg(r)
+}
+
 // resolve beantwortet eine Anfrage; fromRouter: sie kommt vom Router selbst (lokale Namen dann nicht zurueck an ihn,
 // sonst kreisen sie, z. B. Router mit Node64 als Upstream oder Docker-Bridge mit veroeffentlichtem Port 53).
 // depth: Tiefe verschachtelter Aufloesungen (CNAME eigener Eintraege, Umschreiben), ab maxDepth SERVFAIL.
@@ -282,9 +297,8 @@ func (s *Server) resolve(r *dns.Msg, name string, e *querylog.Entry, p *Policy, 
 		e.Status = querylog.StatusError
 		return errorMsg(r, dns.RcodeServerFailure)
 	}
-	if d, ok := p.blocks(name); ok { // Sperre der Gruppe vor allem anderen, auch am Ziel einer Umschreibung
-		e.Status, e.Reason = querylog.StatusBlocked, ReasonGroup+d
-		return s.blockedMsg(r)
+	if m := s.groupBlock(r, name, e, p); m != nil { // Sperre der Gruppe vor allem anderen, auch am Ziel einer Umschreibung
+		return m
 	}
 
 	if s.Records != nil {

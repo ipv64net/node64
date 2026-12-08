@@ -604,9 +604,9 @@ func TestHPInfoFirewall(t *testing.T) {
 		t.Fatalf("page without firewall:\n%s", body)
 	}
 	h.fw = &fakeFW{st: firewall.Status{Mode: "nftables", Active: true, V4: 12, V6: 3, Addresses4: 40, Updated: time.Now(), Changed: time.Now(), Allow: 2,
-		Lists: []firewall.ListStatus{{ID: "v64", Edition: "live", Entries: 15}, {ID: "v64_ssh", LiveDenied: true}}}}
+		Lists: []firewall.ListStatus{{ID: "v64", Edition: "live", Entries: 15}, {ID: "v64_ssh", LiveDenied: true, LiveError: "HTTP 403"}, {ID: "v64_alt", LiveDenied: true, LiveError: "HTTP 404"}}}}
 	body = hpDo(h, "GET", "/", "127.0.0.1:1", map[string]string{"Accept-Language": "de"}).Body.String()
-	for _, s := range []string{"nftables inet node64", "IPv4 12 (40 Adressen) · IPv6 3", "live · 15", "Die v64 Blocklist wird nur mit ipv64-Account geladen",
+	for _, s := range []string{"nftables inet node64", "IPv4 12 (40 Adressen) · IPv6 3", "live · 15", "Die v64 Blocklist wird nur mit ipv64-Account geladen", "v64_alt", "ipv64 kennt das Listen-Token nicht", "(HTTP 404)",
 		"beim Beenden gelöscht"} {
 		if !strings.Contains(body, s) {
 			t.Errorf("page lacks %q", s)

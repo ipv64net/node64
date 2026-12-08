@@ -10,7 +10,7 @@
 <div class="row g-3 mb-3">
 <div class="col-lg-6">
 <form method="post" action="/cdn64/blocklists" class="card h-100" id="blocklists">
-	<input type="hidden" name="_csrf" value="{{.CSRF}}">
+	<input type="hidden" name="_csrf" value="{{.CSRF}}">{{if $d.BL.V64}}<input type="hidden" name="v64" value="1">{{end}}
 	<div class="card-header d-flex flex-wrap align-items-center gap-2">
 		<span><img src="/static/img/ipv64_logo.svg" alt="" height="16" class="logo logo-light me-1 align-text-bottom"><img src="/static/img/ipv64_logo_white.svg" alt="" height="16" class="logo logo-dark me-1 align-text-bottom"> {{.T "cdn64.bl.title"}}{{$.Doc "cdn64#blocklisten"}}</span>
 		{{if $d.BL.Active}}<span class="badge text-bg-success"><i class="bi bi-shield-check"></i> {{.T "cdn64.bl.active"}}</span>{{else}}<span class="badge text-bg-light">{{.T "cdn64.bl.off"}}</span>{{end}}

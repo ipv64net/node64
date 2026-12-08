@@ -3,7 +3,7 @@
 ## 1.46.2 – 2026-12-08
 
 ### Behoben
-- Gerätegruppen: Eine Sperre der Gruppe gilt jetzt für jede Antwort – auch für eigene Einträge, lokale Zonen, lokale Namen, Rückwärtssuchen (PTR und SOA unter `in-addr.arpa` bzw. `ip6.arpa`) und die eigenen PROXY64-Namen im Heimnetz. Bisher wurden diese Namen beantwortet, bevor die Gruppe geprüft wurde; ein abgeschottetes Netz konnte so die Gerätenamen eines anderen erfragen. Die Freigabe der Gruppe geht weiter vor; Kategorien und Blocklisten gelten für lokale Namen wie bisher nicht (Forum 4974).
+- Gerätegruppen: Eine Sperre der Gruppe gilt jetzt für jede Antwort – auch für eigene Einträge, lokale Zonen, lokale Namen, Rückwärtssuchen (PTR und SOA unter `in-addr.arpa` bzw. `ip6.arpa`) und die eigenen PROXY64-Namen im Heimnetz. Bisher wurden diese Namen beantwortet, bevor die Gruppe geprüft wurde; ein abgeschottetes Netz konnte so die Gerätenamen eines anderen erfragen. Die Freigabe der Gruppe geht weiter vor; Kategorien und Blocklisten gelten für lokale Namen wie bisher nicht; der Schutz gegen Umgehen (Firefox-DoH, iCloud Private Relay) und „Internet aus“ gehen weiter vor (Forum 4974).
 
 ## 1.46.1 – 2026-12-07
 

@@ -20,7 +20,7 @@ func (m *Module) pageBlocklistsSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if !blTokenValid(tok) {
 		m.g.Flash(w, r, "danger", m.g.T(r, "cdn64.bl.err_token"))
-	} else if err := m.blSave(r.Context(), m.blKeepHidden(r.Context(), r.PostForm["list"]), allow); err != nil {
+	} else if err := m.blSave(r.Context(), m.blKeepHidden(r.Context(), r.PostForm["list"], r.PostFormValue("v64") == "1"), allow); err != nil {
 		m.g.Flash(w, r, "danger", m.g.T(r, "cdn64.bl.err_allow"))
 	} else {
 		m.g.Audit(r, "cdn64.blocklists", strings.Join(r.PostForm["list"], ","), "allow="+strings.Join(strings.Fields(allow), ","))
@@ -139,6 +139,8 @@ func (m *Module) apiBlocklistsPut(w http.ResponseWriter, r *http.Request) {
 		if in.Allow != nil {
 			allow = strings.Join(in.Allow, "\n")
 		}
+		// eine eingeschaltete v64 Blocklist, die gerade nicht in lists steht, bleibt vorgemerkt (wie im Formular)
+		in.Enabled = m.blKeepHidden(r.Context(), in.Enabled, m.blOffered(r.Context()))
 		if err := m.blSave(r.Context(), in.Enabled, allow); err != nil {
 			m.apiFail(w, err)
 			return

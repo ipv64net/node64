@@ -4,7 +4,7 @@
 
 ### Geändert
 - v64 Blocklist: Die Liste steht nur noch in der Auswahl, wenn dein ipv64-Account sie bekommt (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat). PROXY64 fragt das über den zentralen ipv64-API-Key ab. Ohne Berechtigung erscheint sie nicht mehr; der Hinweis „Nicht verfügbar“ entfällt. Eine eingeschaltete Liste bleibt vorgemerkt und lädt von selbst wieder, sobald der Account berechtigt ist (z. B. wenn dein Sensor wieder meldet).
-- API: `GET /api/cdn64/blocklists` liefert `v64_offered` und `token_bad`; `no_token` entfällt, die v64 Blocklist steht nur bei Berechtigung in `lists`.
+- API: `GET /api/cdn64/blocklists` liefert `v64_offered` und `token_bad`; `no_token` entfällt, die v64 Blocklist steht nur bei Berechtigung in `lists`. Eine eingeschaltete, gerade nicht angebotene Liste bleibt auch bei `PUT` mit `enabled` vorgemerkt.
 
 ### Behoben
 - v64 Blocklist: „Nicht verfügbar (HTTP 404)“ trotz berechtigtem Account, wenn das Listen-Token im ipv64-Account neu erzeugt wurde. PROXY64 holt das Token jetzt sofort neu statt erst beim nächsten Lauf. Ein von Hand hinterlegtes Token, das ipv64 nicht (mehr) annimmt, wird am Eingabefeld gemeldet; die Liste lädt dann mit dem Token des verbundenen Accounts weiter (Forum 5406).

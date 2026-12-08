@@ -3,7 +3,7 @@
 ## 0.27.1 – 2026-12-08
 
 ### Changed
-- Sensor without web interface, firewall helper: the info page lists the v64 Blocklist only if the ipv64 account gets it (a plan from Home / Supporter or a sensor that reported within the last 7 days); the note “not available” is gone.
+- Sensor without web interface, firewall helper: the info page lists the v64 Blocklist only if the ipv64 account gets it (a plan from Home / Supporter or a sensor that reported within the last 7 days); the note “not available” is gone. If ipv64 does not know the list token (e.g. regenerated in the account), the page still says so.
 
 ## 0.27.0 – 2026-12-07
 
