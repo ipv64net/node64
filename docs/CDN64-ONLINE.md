@@ -526,6 +526,14 @@ im Tunnel-Client (`SetEdges` passt die Verbindungen bleibender Server an). Tests
   verschlüsselt abgelegt.
 - Schutz der Server: nicht angemeldete Tunnel-Verbindungen nach 5 s zu, Limits je IP, ipv64-Blocklisten, Sperre
   je Account/Host von ipv64 aus (Missbrauch).
+- v64 Blocklist auf den Servern (cdn64-edge ab 0.23.0, `internal/cdnedge/v64.go`): Besucher, die die
+  Honeypot64-Sensoren der Community gemeldet haben, werden schon am Server abgewiesen. Geschaltet wird bei ipv64 für
+  alle Server (aus / nur zählen / sperren, Feld `v64` je Name in `edge/config`, wirkt binnen Sekunden); die Server
+  holen die Liste mit ihrer eigenen Anmeldung (`GET /cdn64o/edge/v64`), nicht mit einem Listen-Token. Die
+  Freigabeliste der Node (PROXY64, Zugriffslisten) und eine Zugriffsliste „nur diese erlauben“ gehen vor. Treffer
+  melden die Server je Name als `v64_hits`.
+- Betrieb der Server: Firewall mit Flutschutz, SSH nur mit Schlüssel, Kernel-Härtung (`deploy/server/edge-harden.sh`
+  im Portal-Git, seit 2026-12-08 auf srv07–srv10).
 - Logs auf den Servern ohne Inhalte, IPs nur für Limits/Statistik, kurze Aufbewahrung.
 - Modus 3: Ziele nur öffentlich erreichbare Adressen (Prüfung nach jeder Namensauflösung), keine Server-eigenen
   Adressen und Ports; Portmapper nur auf freigegebenen Port-Bereichen.

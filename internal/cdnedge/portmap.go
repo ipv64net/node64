@@ -343,6 +343,10 @@ func (p *portmapper) serveTCP(port int, c net.Conn, gs *gstate) {
 		return
 	}
 	st := p.s.stats.of(re.Name)
+	if p.s.v64Hit(re, st, addrOf(c.RemoteAddr())) { // v64 Blocklist (wenn fuer den Namen eingeschaltet)
+		_ = c.Close()
+		return
+	}
 	gs.mark(st)
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	up, counted, err := p.upstream(ctx, "tcp", re, tport, clientOf(c.RemoteAddr()))
@@ -582,12 +586,31 @@ func (u *udpPort) session(from netip.AddrPort) *udpSess {
 		}
 		return s
 	}
+	// v64 Blocklist vor dem Budget neuer Sitzungen: ein gesperrter Absender bekommt nie eine Sitzung, jedes seiner
+	// Pakete kaeme sonst bis newOK und naehme anderen Besuchern des Ports die neuen Sitzungen weg. Gezaehlt wird je
+	// Absender einmal, nicht je Paket (wie bei der Zugriffsliste).
+	v64First := false
+	if u.p.s.v64Listed(re, from.Addr()) {
+		if v64First = from != u.aclLast; v64First {
+			u.aclLast = from
+		}
+		if re.V64 == v64Block {
+			u.mu.Unlock()
+			if v64First {
+				u.p.s.v64Hit(re, nil, from.Addr())
+			}
+			return nil
+		}
+	}
 	if len(u.sess) >= udpMaxSessions || !u.newOK(time.Now()) {
 		u.mu.Unlock()
 		return nil
 	}
 	u.mu.Unlock()
 	st := u.p.s.stats.of(re.Name)
+	if v64First { // nur zaehlen: die Sitzung entsteht, weitere Pakete laufen ueber sie
+		u.p.s.v64Hit(re, st, from.Addr())
+	}
 	// UDP-Absender koennen gefaelscht sein: Sperrliste und eigenes UDP-Budget, nicht die Grenzen der Verbindungen
 	release, why := u.p.s.guard.admitUDP(from.Addr(), st)
 	if why != "" {

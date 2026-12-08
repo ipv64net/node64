@@ -45,7 +45,8 @@ func (s *Server) recheckLive() int {
 	s.live.mu.Lock()
 	for l := range s.live.m {
 		re := rs.lookup(l.name)
-		if re == nil || re.Mode != l.mode || re.Blocked != "" || (l.client.IsValid() && !re.allows(l.client)) {
+		if re == nil || re.Mode != l.mode || re.Blocked != "" || (l.client.IsValid() && !re.allows(l.client)) ||
+			(re.V64 == v64Block && s.v64Listed(re, l.client)) { // v64 Blocklist auf sperren: ohne zu zaehlen
 			delete(s.live.m, l)
 			cut = append(cut, l.cancel)
 		}

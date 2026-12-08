@@ -329,6 +329,11 @@ func TestBlocklistLiveToken(t *testing.T) {
 	if rec.Code != 200 || e.m.core.SettingOr(ctx, setBlocklists, "") != "v64" || e.m.core.SettingOr(ctx, setBlockAllow, "") != "192.0.2.7" {
 		t.Fatalf("allow only: %d %s lists=%q", rec.Code, rec.Body, e.m.core.SettingOr(ctx, setBlocklists, ""))
 	}
+	// mit einer oeffentlichen Liste: die v64 Blocklist ist hier ohne Token je nach Stand des Hintergrund-Abrufs gerade
+	// angeboten oder nicht und bliebe im zweiten Fall vorgemerkt (TestBlocklistAutoToken) - das machte den Test zeitabhaengig
+	if err := e.m.core.SetSetting(ctx, setBlocklists, "feodo"); err != nil {
+		t.Fatal(err)
+	}
 	rec = api("PUT", `{"enabled":[]}`)
 	if rec.Code != 200 || e.m.core.SettingOr(ctx, setBlocklists, "") != "" || e.m.core.SettingOr(ctx, setBlockAllow, "") != "192.0.2.7" {
 		t.Fatalf("enabled only: %d %s", rec.Code, rec.Body)

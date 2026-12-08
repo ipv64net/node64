@@ -49,6 +49,7 @@ type Server struct {
 	live       liveConns                 // offene Verbindungen je Name (live.go)
 	stats      *stats                    // je Name
 	guard      *guard                    // grober Schutz
+	v64        v64State                  // v64 Blocklist (v64.go)
 	peeking    atomic.Int64              // Blocklisten-Treffer, die gerade ihren Namen lesen (blockedPeek)
 	ja4List    atomic.Pointer[ja4Set]    // JA4 aus Honeypot64 (ja4.go)
 	local      *chanListener             // Port 80 ohne bekannten Namen -> eigene Seite
@@ -120,6 +121,7 @@ func (s *Server) Run(ctx context.Context) error {
 	bctx, bcancel := context.WithCancel(ctx)
 	defer bcancel()
 	go s.blocklistLoop(bctx)
+	go s.v64Loop(bctx)
 	go s.ja4Loop(bctx)
 	go s.certLoop(bctx)
 	go s.apiLoop(bctx)
@@ -479,6 +481,7 @@ type Health struct {
 	Open     int64               `json:"conns_open,omitempty"` // Besucher-Verbindungen gerade
 	Rejected int64               `json:"rejected,omitempty"`   // vom Schutz abgewiesen seit dem Start
 	Blocked  int                 `json:"blocklist_entries,omitempty"`
+	V64      *V64Info            `json:"v64,omitempty"` // v64 Blocklist (nur lokal sichtbar)
 	API      *APIInfo            `json:"api,omitempty"`
 	Certs    map[string]string   `json:"certs,omitempty"`     // Modus 2: Name -> gueltig bis
 	QUICPass int                 `json:"quic_pass,omitempty"` // Modus 1: durchgereichte QUIC-Besucher gerade
@@ -547,6 +550,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 		h.Open, h.Rejected, h.Blocked = s.guard.open.Load(), s.guard.rejected.Load(), s.guard.set.Load().Total()
+		h.V64 = s.v64Info()
 		if qd := s.qd.Load(); qd != nil {
 			h.QUICPass = qd.open()
 		}

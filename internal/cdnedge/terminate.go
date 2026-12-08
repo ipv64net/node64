@@ -359,6 +359,11 @@ func (s *Server) serveTerm(w http.ResponseWriter, r *http.Request) {
 		termPage(w, r, http.StatusForbidden, host, "Zugriff von dieser Adresse nicht erlaubt.", "Access from this address is not allowed.")
 		return
 	}
+	if aerr == nil && s.v64Hit(re, st, ap.Addr()) { // v64 Blocklist (wenn fuer den Namen eingeschaltet)
+		s.mx.termReject("v64")
+		termPage(w, r, http.StatusForbidden, host, "Zugriff von dieser Adresse nicht erlaubt.", "Access from this address is not allowed.")
+		return
+	}
 	if re.Blocked != "" {
 		s.mx.termReject("blocked")
 		termPage(w, r, http.StatusServiceUnavailable, host, "Dieser Dienst ist vorübergehend nicht verfügbar.", "This service is temporarily unavailable.")

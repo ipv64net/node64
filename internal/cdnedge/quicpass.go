@@ -322,6 +322,9 @@ func (f *qflow) run(re *route, sni string) {
 		st.block(bACL, f.addr.Addr())
 		return
 	}
+	if s.v64Hit(re, st, f.addr.Addr()) { // v64 Blocklist (wenn fuer den Namen eingeschaltet)
+		return
+	}
 	release, why := s.guard.admitUDP(f.addr.Addr(), st) // Adresse noch nicht nachgewiesen; Abweisungen beim Namen
 	if why != "" {
 		return
