@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/ipv64net/node64/internal/ipv64api"
 	"github.com/ipv64net/node64/internal/secrets"
@@ -136,7 +137,7 @@ func TestBlocklistLiveToken(t *testing.T) {
 	if err := e.m.blFetch(ctx, "v64"); err != nil {
 		t.Fatal(err)
 	}
-	if st := state(); st.Edition != "" || st.Entries != 0 || !st.LiveDenied || !st.NoToken || st.LiveError != "" || st.Error != "" || nets() != 0 {
+	if st := state(); st.Edition != "" || st.Entries != 0 || !st.LiveDenied || st.LiveError != "" || st.Error != "" || nets() != 0 {
 		t.Fatalf("no token: %+v", st)
 	}
 
@@ -154,7 +155,7 @@ func TestBlocklistLiveToken(t *testing.T) {
 	if v := e.m.core.SettingOr(ctx, setBlockToken, ""); !strings.HasPrefix(v, "enc:v1:") || strings.Contains(v, tokLive) {
 		t.Fatalf("token not encrypted: %q", v)
 	}
-	if e.m.blToken(ctx) != tokLive {
+	if e.m.blTokenOf(ctx, setBlockToken) != tokLive {
 		t.Fatal("token not readable")
 	}
 	if err := e.m.blFetch(ctx, "v64"); err != nil {
@@ -190,7 +191,7 @@ func TestBlocklistLiveToken(t *testing.T) {
 	if err := e.m.blFetch(ctx, "v64"); err != nil {
 		t.Fatal(err)
 	}
-	if st := state(); st.Edition != "" || !st.LiveDenied || st.NoToken || st.Entries != 0 || st.Error != "" || nets() != 0 {
+	if st := state(); st.Edition != "" || !st.LiveDenied || st.LiveError != "HTTP 403" || st.Entries != 0 || st.Error != "" || nets() != 0 {
 		t.Fatalf("daily header: %+v", st)
 	}
 	if _, err := os.Stat(cache); !os.IsNotExist(err) {
@@ -216,7 +217,7 @@ func TestBlocklistLiveToken(t *testing.T) {
 	if err := e.m.blFetch(ctx, "v64"); err != nil {
 		t.Fatal(err)
 	}
-	if st := state(); st.Edition != "live" || st.Entries != 3 || st.LiveDenied || st.NoToken {
+	if st := state(); st.Edition != "live" || st.Entries != 3 || st.LiveDenied {
 		t.Fatalf("entitled again: %+v", st)
 	}
 
@@ -227,7 +228,7 @@ func TestBlocklistLiveToken(t *testing.T) {
 	if err := e.m.blFetch(ctx, "v64"); err != nil {
 		t.Fatal(err)
 	}
-	if st := state(); st.Edition != "" || !st.LiveDenied || st.NoToken || st.LiveError != "HTTP 403" || st.Entries != 0 || st.Error != "" || nets() != 0 {
+	if st := state(); st.Edition != "" || !st.LiveDenied || st.LiveError != "HTTP 403" || st.Entries != 0 || st.Error != "" || nets() != 0 {
 		t.Fatalf("403: %+v", st)
 	}
 	if _, err := os.Stat(cache); !os.IsNotExist(err) {
@@ -313,7 +314,7 @@ func TestBlocklistLiveToken(t *testing.T) {
 	if rec.Code != 200 || strings.Contains(rec.Body.String(), tokDaily) || !strings.Contains(rec.Body.String(), `"token_set":true`) {
 		t.Fatalf("put token: %d %s", rec.Code, rec.Body)
 	}
-	if e.m.blToken(ctx) != tokDaily || e.m.core.SettingOr(ctx, setBlocklists, "") != "v64" {
+	if e.m.blTokenOf(ctx, setBlockToken) != tokDaily || e.m.core.SettingOr(ctx, setBlocklists, "") != "v64" {
 		t.Fatal("put token: token not set or lists changed")
 	}
 	rec = api("PUT", `{"token":""}`)
@@ -338,21 +339,24 @@ func TestBlocklistLiveToken(t *testing.T) {
 	}
 }
 
-// tokenAPI: ipv64 mit zentralem API-Key, liefert das Listen-Token (OnlineAPI eingebettet: andere Aufrufe nicht noetig).
+// tokenAPI: ipv64 mit zentralem API-Key, liefert das Listen-Token und die Berechtigung (OnlineAPI eingebettet: andere
+// Aufrufe nicht noetig).
 type tokenAPI struct {
 	OnlineAPI
-	tok   string
+	tok   atomic.Value // string
+	deny  atomic.Bool  // Account bekommt die Liste nicht
 	calls atomic.Int64
 }
 
 func (a *tokenAPI) Ready(context.Context) bool { return true }
 func (a *tokenAPI) ListToken(context.Context) (*ipv64api.ListToken, error) {
 	a.calls.Add(1)
-	return &ipv64api.ListToken{Token: a.tok, Live: true}, nil
+	return &ipv64api.ListToken{Token: a.tok.Load().(string), Live: !a.deny.Load()}, nil
 }
 
-// Ohne Token von Hand holt PROXY64 das Listen-Token ueber den API-Key (nur mit eingeschalteter Honeypot-Liste, nur
-// einmal), laedt damit die Live-Fassung; ein Token von Hand geht vor; 404 verwirft das geholte Token.
+// v64 Blocklist ueber den zentralen API-Key: PROXY64 fragt die Berechtigung ab und holt das Listen-Token selbst. Die
+// Liste wird nur angeboten, wenn der Account sie bekommt; ein bei ipv64 unbekanntes Token (404) wird sofort neu
+// geholt; lehnt ipv64 das Token von Hand ab, gilt das des verbundenen Accounts.
 func TestBlocklistAutoToken(t *testing.T) {
 	ctx := context.Background()
 	e := newEnv(t)
@@ -360,8 +364,15 @@ func TestBlocklistAutoToken(t *testing.T) {
 	_, _ = rand.Read(key)
 	box, _ := secrets.New(key)
 	e.m.SetSecrets(box)
+	logs := &syncBuf{}
+	e.m.log = slog.New(slog.NewTextHandler(logs, nil))
+	const tokNew = "NewToken00123456789abcdefABCDEFx" // im Account neu erzeugt
 	gone := atomic.Bool{}
+	var liveHits atomic.Int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/live/") {
+			liveHits.Add(1)
+		}
 		switch r.URL.Path {
 		case "/index.json":
 			w.Header().Set("Content-Type", "application/json")
@@ -375,6 +386,12 @@ func TestBlocklistAutoToken(t *testing.T) {
 			}
 			w.Header().Set("X-IPv64-List", "live")
 			_, _ = w.Write([]byte("198.51.100.1\n198.51.100.2\n"))
+		case "/live/" + tokNew + "/ipv64_blocklist_v64.txt":
+			w.Header().Set("X-IPv64-List", "live")
+			_, _ = w.Write([]byte("198.51.100.1\n198.51.100.2\n198.51.100.3\n"))
+		case "/live/" + tokDenied + "/ipv64_blocklist_v64.txt":
+			w.Header().Set("X-IPv64-List", "denied")
+			http.Error(w, "denied", http.StatusForbidden)
 		default:
 			http.NotFound(w, r)
 		}
@@ -382,78 +399,149 @@ func TestBlocklistAutoToken(t *testing.T) {
 	defer srv.Close()
 	e.m.bl.base = srv.URL + "/"
 	e.m.SetDataDir(t.TempDir())
-	api := &tokenAPI{tok: tokLive}
-	e.m.SetOnlineAPI(api)
 	state := func() BlocklistState {
 		e.m.bl.mu.Lock()
 		defer e.m.bl.mu.Unlock()
 		return *e.m.bl.stateOf("v64")
 	}
+	listed := func() bool { // steht die v64 Blocklist in der Auswahl (Seite und API)?
+		for _, st := range e.m.blStates(ctx) {
+			if st.ID == "v64" {
+				return true
+			}
+		}
+		return false
+	}
+	view := func() blocklistsView { return e.m.blView(httptest.NewRequest(http.MethodGet, "/", nil)) }
+	auto := func() string { return e.m.blTokenOf(ctx, setBlockTokenAuto) }
 
-	// nur feodo eingeschaltet: kein Token holen (legt sonst bei ipv64 ohne Bedarf eins an)
-	if err := e.m.core.SetSetting(ctx, setBlocklists, "feodo"); err != nil {
+	// ohne API-Key und ohne Token: die Liste wird nicht angeboten, eine eingeschaltete bleibt vorgemerkt
+	if err := e.m.core.SetSetting(ctx, setBlocklists, "feodo,v64"); err != nil {
 		t.Fatal(err)
 	}
 	e.m.blRefresh(ctx)
-	if api.calls.Load() != 0 || e.m.blToken(ctx) != "" {
-		t.Fatalf("token fetched without honeypot list: %d", api.calls.Load())
+	if listed() || view().V64 || liveHits.Load() != 0 {
+		t.Fatalf("offered without account: listed %v hits %d", listed(), liveHits.Load())
+	}
+	if got := e.m.blKeepHidden(ctx, []string{"feodo"}); len(got) != 2 || got[1] != "v64" {
+		t.Fatalf("hidden list dropped on save: %v", got)
 	}
 
-	// v64 eingeschaltet: Token geholt, verschluesselt gemerkt, Live-Fassung; zweiter Lauf fragt nicht noch einmal
-	if err := e.m.core.SetSetting(ctx, setBlocklists, "v64"); err != nil {
-		t.Fatal(err)
+	// API-Key, Account nicht berechtigt: weiter nicht angeboten, kein Abruf der Liste, kein Hinweis zum Token
+	api := &tokenAPI{}
+	api.tok.Store(tokLive)
+	api.deny.Store(true)
+	e.m.SetOnlineAPI(api)
+	e.m.blRefresh(ctx)
+	if v := view(); listed() || v.V64 || v.TokenBad != "" || liveHits.Load() != 0 || api.calls.Load() != 1 {
+		t.Fatalf("offered without entitlement: listed %v hits %d calls %d", listed(), liveHits.Load(), api.calls.Load())
 	}
+	if st := state(); !st.LiveDenied || st.Entries != 0 {
+		t.Fatalf("not entitled: %+v", st)
+	}
+
+	// berechtigt (z. B. Sensor meldet wieder): die vorgemerkte Liste laedt von selbst, Token verschluesselt gemerkt
+	api.deny.Store(false)
 	e.m.blRefresh(ctx)
-	e.m.blRefresh(ctx)
-	if api.calls.Load() != 1 || e.m.blToken(ctx) != tokLive {
-		t.Fatalf("auto token: calls %d", api.calls.Load())
+	if v := view(); !listed() || !v.V64 || v.TokenSet || !v.TokenAuto {
+		t.Fatalf("entitled: listed %v view %+v", listed(), v)
+	}
+	if st := state(); st.Edition != "live" || st.Entries != 2 || st.LiveDenied {
+		t.Fatalf("live: %+v", st)
 	}
 	if v := e.m.core.SettingOr(ctx, setBlockTokenAuto, ""); !strings.HasPrefix(v, "enc:v1:") || strings.Contains(v, tokLive) {
 		t.Fatalf("auto token not encrypted: %q", v)
 	}
-	if st := state(); st.Edition != "live" || st.Entries != 2 {
-		t.Fatalf("live: %+v", st)
-	}
-	if v := e.m.blView(httptest.NewRequest(http.MethodGet, "/", nil)); v.TokenSet || !v.TokenAuto {
-		t.Fatalf("view: set %v auto %v", v.TokenSet, v.TokenAuto)
+	if got := e.m.blKeepHidden(ctx, []string{"feodo"}); len(got) != 1 {
+		t.Fatalf("offered list kept against the form: %v", got)
 	}
 
-	// Token bei ipv64 unbekannt (404): verworfen, Liste nicht verwendet, beim naechsten Lauf neu geholt
-	gone.Store(true)
+	// ohne eingeschaltete v64-Liste fragt PROXY64 nicht bei jedem Lauf nach, nach "jetzt aktualisieren" schon
+	if err := e.m.core.SetSetting(ctx, setBlocklists, "feodo"); err != nil {
+		t.Fatal(err)
+	}
+	n := api.calls.Load()
 	e.m.blRefresh(ctx)
-	if st := state(); e.m.core.SettingOr(ctx, setBlockTokenAuto, "") != "" || st.Edition != "" || !st.LiveDenied || st.Entries != 0 {
-		t.Fatalf("404 keeps auto token: %+v", st)
+	e.m.blRefresh(ctx)
+	if api.calls.Load() != n || !listed() {
+		t.Fatalf("asked without honeypot list: %d -> %d, listed %v", n, api.calls.Load(), listed())
+	}
+	e.m.blKick(ctx)
+	<-e.m.bl.kick
+	e.m.blRefresh(ctx)
+	if api.calls.Load() != n+1 {
+		t.Fatalf("kick did not ask again: %d -> %d", n, api.calls.Load())
+	}
+	if err := e.m.core.SetSetting(ctx, setBlocklists, "v64"); err != nil {
+		t.Fatal(err)
+	}
+	e.m.blRefresh(ctx)
+
+	// Token im Account neu erzeugt (das gemerkte ist bei ipv64 unbekannt, 404): im selben Lauf neu geholt und geladen
+	gone.Store(true)
+	api.tok.Store(tokNew)
+	if err := e.m.core.SetSetting(ctx, setBlockTokenAuto, box.Encrypt(tokLive)); err != nil { // noch das alte gemerkt
+		t.Fatal(err)
+	}
+	e.m.bl.mu.Lock()
+	e.m.bl.v64At = time.Now() // die Abfrage zu Beginn des Laufs liefe sonst schon mit dem neuen Token
+	e.m.bl.mu.Unlock()
+	if err := e.m.blFetch(ctx, "v64"); err != nil {
+		t.Fatal(err)
+	}
+	if st := state(); auto() != tokNew || st.Edition != "live" || st.Entries != 3 || st.LiveDenied {
+		t.Fatalf("regenerated token: auto ok %v %+v", auto() == tokNew, st)
+	}
+
+	// ipv64 kennt auch das neu geholte Token nicht: Liste nicht verwendet, Token verworfen, Meldung statt "nicht berechtigt"
+	api.tok.Store(tokLive)
+	if err := e.m.core.SetSetting(ctx, setBlockTokenAuto, box.Encrypt(tokLive)); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.blFetch(ctx, "v64"); err != nil {
+		t.Fatal(err)
+	}
+	if st := state(); auto() != "" || st.Edition != "" || !st.LiveDenied || st.LiveError != "HTTP 404" || st.Entries != 0 {
+		t.Fatalf("404 twice: auto %q %+v", auto(), st)
+	}
+	if !listed() { // der Account ist berechtigt: die Liste bleibt sichtbar, mit der Antwort von ipv64
+		t.Fatal("entitled account: list hidden after 404")
 	}
 	gone.Store(false)
 	e.m.blRefresh(ctx)
-	if api.calls.Load() != 2 || state().Edition != "live" {
-		t.Fatalf("refetch: calls %d %+v", api.calls.Load(), state())
+	if st := state(); st.Edition != "live" || st.Entries != 2 {
+		t.Fatalf("back: %+v", st)
 	}
 
-	// Token von Hand geht vor
-	if err := e.m.blSetToken(ctx, tokDaily); err != nil {
+	// Token von Hand, das ipv64 ablehnt (veraltet bzw. Account dazu nicht berechtigt): Hinweis am Token, die Liste
+	// laedt mit dem Token des verbundenen Accounts weiter
+	if err := e.m.blSetToken(ctx, tokDenied); err != nil {
 		t.Fatal(err)
 	}
-	if e.m.blToken(ctx) != tokDaily {
-		t.Fatal("manual token must win")
+	e.m.blRefresh(ctx)
+	if v := view(); !v.TokenSet || v.TokenBad != "HTTP 403" || !listed() {
+		t.Fatalf("stale manual token: %+v listed %v", v, listed())
 	}
-}
-
-// Reihenfolge: Gesamtlisten vorne, die v64 Blocklist direkt dahinter (in index.json steht sie am Ende).
-func TestParseBlIndexV64First(t *testing.T) {
-	raw := `{"lists":[{"id":"spamhaus_drop","files":{"all":"ipv64_blocklist_spamhaus_drop.txt"}},
-	 {"id":"feodo","files":{"all":"ipv64_blocklist_feodo.txt"}},
-	 {"id":"v64","category":"honeypot","files":{"all":"ipv64_blocklist_v64.txt"}}],
-	 "combined":[{"id":"all","files":{"all":"ipv64_blocklist_all.txt"}},{"id":"all_notor","files":{"all":"ipv64_blocklist_all_notor.txt"}}]}`
-	cat, _, err := parseBlIndex([]byte(raw))
-	if err != nil {
+	if st := state(); st.Edition != "live" || st.Entries != 2 || st.LiveDenied {
+		t.Fatalf("fallback to the account token: %+v", st)
+	}
+	// ... und ohne berechtigten Account dahinter: nicht angeboten
+	api.deny.Store(true)
+	e.m.blRefresh(ctx)
+	if v := view(); listed() || v.V64 || v.TokenBad != "HTTP 403" {
+		t.Fatalf("stale manual token, account not entitled: %+v listed %v", v, listed())
+	}
+	// gueltiges Token von Hand (anderer Account): angeboten und geladen, auch wenn der verbundene nicht berechtigt ist
+	if err := e.m.blSetToken(ctx, tokNew); err != nil {
 		t.Fatal(err)
 	}
-	var ids []string
-	for _, b := range cat {
-		ids = append(ids, b.ID)
+	e.m.blRefresh(ctx)
+	if v := view(); !listed() || v.TokenBad != "" || state().Entries != 3 {
+		t.Fatalf("manual token of another account: %+v %+v", v, state())
 	}
-	if strings.Join(ids, ",") != "all,all_notor,v64,spamhaus_drop,feodo" {
-		t.Fatalf("order: %v", ids)
+	for _, tok := range []string{tokLive, tokNew, tokDenied} {
+		if strings.Contains(logs.String(), tok) {
+			t.Fatal("token in log")
+		}
 	}
 }

@@ -4,6 +4,9 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- PROXY64, Honeypot64: Die v64 Blocklist wird nur noch angeboten, wenn der ipv64-Account sie bekommt (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat); ohne Berechtigung erscheint sie nicht mehr, der Hinweis „Nicht verfügbar“ entfällt. Behoben: „Nicht verfügbar (HTTP 404)“ trotz berechtigtem Account, wenn das Listen-Token im Account neu erzeugt wurde (Forum 5406).
+- DNS64: Sperren einer Gerätegruppe gelten auch für eigene Einträge, lokale Zonen, lokale Namen und Rückwärtssuchen (PTR, SOA) – ein abgeschottetes Netz erfährt die Gerätenamen eines anderen nicht mehr (Forum 4974).
+
 ## 1.7.19 – 2026-12-07
 
 - Monitor64: Proxmox Backup Server – „Letztes Backup zu alt“ bleibt nicht mehr stehen, obwohl das Backup gelaufen ist: Die Backup-Gruppen großer oder beschäftigter Datastores haben mehr Zeit zum Antworten, und aus einem veralteten Stand entsteht keine Meldung mehr.

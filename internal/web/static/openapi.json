@@ -3329,11 +3329,7 @@
                 },
                 "live_denied": {
                   "type": "boolean",
-                  "description": "nur Kategorie honeypot: der ipv64-Account bekommt die Liste nicht (Klasse ab Home / Supporter oder aktiver Honeypot64-Sensor nötig, oder kein Listen-Token); sie ist nicht geladen und sperrt nichts"
-                },
-                "no_token": {
-                  "type": "boolean",
-                  "description": "zusammen mit live_denied: es gibt kein Listen-Token (kein zentraler ipv64-API-Key hinterlegt und keins von Hand)"
+                  "description": "nur Kategorie honeypot: ipv64 hat den Abruf abgelehnt, obwohl die Liste angeboten wird; sie ist nicht geladen und sperrt nichts (nächster Versuch beim nächsten Lauf)"
                 },
                 "live_error": {
                   "type": "string",
@@ -3425,6 +3421,14 @@
           "token_set": {
             "type": "boolean",
             "description": "Listen-Token für die v64 Blocklist von Hand hinterlegt (das Token selbst wird nie ausgegeben)"
+          },
+          "token_bad": {
+            "type": "string",
+            "description": "ipv64 nimmt das von Hand hinterlegte Listen-Token nicht an (z. B. \"HTTP 404\": unbekannt, \"HTTP 403\": Account dazu nicht berechtigt); fehlt, wenn es angenommen oder noch nicht geprüft ist"
+          },
+          "v64_offered": {
+            "type": "boolean",
+            "description": "der ipv64-Account bekommt die v64 Blocklist (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat); nur dann steht sie in lists"
           },
           "ai_bots": {
             "type": "object",
@@ -23512,7 +23516,7 @@
           "PROXY64"
         ],
         "summary": "ipv64-Blocklisten ein-/ausschalten, Freigabeliste und eigene Sperrliste setzen",
-        "description": "Abgewiesen wird am Eingang vor TLS und vor jeder Zugriffsliste, für Proxy-Hosts, Durchreich-Hosts und Streams. Die Listen kommen von ipv64.net und werden alle 30 Minuten aktualisiert. Listen der Kategorie honeypot (v64 Blocklist) gibt es nur für ipv64-Accounts ab Home / Supporter oder mit aktivem Honeypot64-Sensor: PROXY64 lädt sie mit dem Listen-Token, ohne Berechtigung ist die Liste nicht verfügbar (live_denied) und sperrt nichts.",
+        "description": "Abgewiesen wird am Eingang vor TLS und vor jeder Zugriffsliste, für Proxy-Hosts, Durchreich-Hosts und Streams. Die Listen kommen von ipv64.net und werden alle 30 Minuten aktualisiert. Listen der Kategorie honeypot (v64 Blocklist) gibt es nur für ipv64-Accounts ab Home / Supporter oder mit aktivem Honeypot64-Sensor: PROXY64 fragt die Berechtigung über den zentralen ipv64-API-Key ab (v64_offered) und lädt die Liste mit dem Listen-Token. Ohne Berechtigung steht sie nicht in lists und sperrt nichts; eine eingeschaltete Liste bleibt vorgemerkt.",
         "requestBody": {
           "required": true,
           "content": {

@@ -1,5 +1,10 @@
 # Änderungen – Honeypot64
 
+## 0.27.1 – 2026-12-08
+
+### Geändert
+- Sensor ohne Oberfläche, Firewall-Helfer: Die Info-Seite führt die v64 Blocklist nur noch auf, wenn der ipv64-Account sie bekommt (Klasse ab Home / Supporter oder ein Sensor, der in den letzten 7 Tagen gemeldet hat); der Hinweis „nicht verfügbar“ entfällt.
+
 ## 0.27.0 – 2026-12-07
 
 ### Neu

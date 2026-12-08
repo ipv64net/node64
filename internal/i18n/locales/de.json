@@ -1047,14 +1047,14 @@
       },
       "token": "Listen-Token für die v64 Blocklist",
       "token_placeholder": "Listen-Token aus dem ipv64-Account (32 Zeichen)",
-      "token_hint": "Die v64 Blocklist holt PROXY64 automatisch über den ipv64-API-Key, wenn dein Account berechtigt ist (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat). Nur eintragen, wenn du ein anderes Listen-Token nutzen willst; leer = unverändert.",
+      "token_hint": "Die v64 Blocklist erscheint in der Auswahl, sobald dein ipv64-Account sie bekommt: Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat. PROXY64 fragt das über den zentralen ipv64-API-Key ab und holt das Token selbst. Hier nur eintragen, wenn du das Listen-Token eines anderen Accounts nutzen willst; leer = unverändert.",
       "token_set": "Token hinterlegt.",
       "token_deleted": "Listen-Token gelöscht. PROXY64 holt das Token wieder über den ipv64-API-Key.",
       "token_delete_confirm": "Listen-Token löschen? PROXY64 holt das Token dann wieder über den ipv64-API-Key.",
       "err_token": "Listen-Token prüfen: 32 Zeichen, nur Buchstaben und Ziffern.",
       "edition_live": "live",
-      "live_denied": "Nicht verfügbar, die Liste sperrt nichts: Die v64 Blocklist gibt es nur für ipv64-Accounts ab Home / Supporter oder mit einem Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat.",
-      "no_token": "Nicht verfügbar, die Liste sperrt nichts: Die v64 Blocklist braucht einen ipv64-Account. Hinterlege den zentralen ipv64-API-Key (Account ab Home / Supporter oder mit aktivem Honeypot64-Sensor).",
+      "live_failed": "ipv64 hat den Abruf abgelehnt, die Liste sperrt gerade nichts. PROXY64 versucht es beim nächsten Lauf erneut.",
+      "token_bad": "ipv64 nimmt dieses Listen-Token nicht an ({err}): Es ist unbekannt (z. B. im Account neu erzeugt) oder der Account dazu bekommt die v64 Blocklist nicht. Trage das aktuelle Token ein oder lösche es.",
       "token_auto": "Token automatisch über den zentralen ipv64-API-Key geholt."
     },
     "hp": {

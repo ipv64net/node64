@@ -557,7 +557,7 @@ docker run -d --name honeypot64 --network host --cap-add NET_ADMIN --restart unl
   Die v64 Blocklist gibt es seit 2026-12 nur noch für berechtigte Accounts (Beitragende: ein Sensor hat in den letzten
   7 Tagen gemeldet; oder Klasse ab Home / Supporter): Mit `NODE64_IPV64_KEY` holt Node64 das Listen-Token selbst (oder
   `NODE64_IPV64_LIST_TOKEN` von Hand) und lädt die Liste. Ohne Token oder ohne Berechtigung wird sie nicht geladen und
-  sperrt nichts; die Info-Seite nennt den Grund.
+  sperrt nichts; die Info-Seite führt sie dann nicht auf.
 - **Aktualisierung:** alle 30 Minuten, nur bei Änderung (ETag/If-Modified-Since). Die Sets werden in einer
   Transaktion geleert und neu gefüllt; es gibt keinen Moment ohne Schutz. Fehlt die Tabelle (z. B. nach
   `nft flush ruleset`), legt Node64 sie beim nächsten Abruf neu an. Die letzte Fassung liegt unter

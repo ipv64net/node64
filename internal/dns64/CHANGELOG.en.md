@@ -1,5 +1,10 @@
 # Changes – DNS64
 
+## 1.46.2 – 2026-12-08
+
+### Fixed
+- Device groups: a block rule of the group now applies to every answer – also to own records, local zones, local names, reverse lookups (PTR and SOA below `in-addr.arpa` and `ip6.arpa`) and your own PROXY64 names inside the home network. So far these names were answered before the group was checked; an isolated network could look up the device names of another one. The group's allow rules still win; categories and blocklists still do not apply to local names (forum 4974).
+
 ## 1.46.1 – 2026-12-07
 
 ### Fixed

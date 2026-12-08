@@ -20,7 +20,7 @@ func (m *Module) pageBlocklistsSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if !blTokenValid(tok) {
 		m.g.Flash(w, r, "danger", m.g.T(r, "cdn64.bl.err_token"))
-	} else if err := m.blSave(r.Context(), r.PostForm["list"], allow); err != nil {
+	} else if err := m.blSave(r.Context(), m.blKeepHidden(r.Context(), r.PostForm["list"]), allow); err != nil {
 		m.g.Flash(w, r, "danger", m.g.T(r, "cdn64.bl.err_allow"))
 	} else {
 		m.g.Audit(r, "cdn64.blocklists", strings.Join(r.PostForm["list"], ","), "allow="+strings.Join(strings.Fields(allow), ","))
@@ -68,8 +68,11 @@ type blocklistsView struct {
 	// GeoData: Standortdaten (DB-IP ueber ipv64.net), nach denen die Laendersperre entscheidet (#139)
 	GeoData geoip.Status `json:"geo_data"`
 
-	TokenSet  bool `json:"token_set"`  // Listen-Token von Hand hinterlegt (das Token wird nie ausgegeben)
-	TokenAuto bool `json:"token_auto"` // Listen-Token automatisch ueber den zentralen API-Key geholt
+	TokenSet  bool `json:"token_set"`   // Listen-Token von Hand hinterlegt (das Token wird nie ausgegeben)
+	TokenAuto bool `json:"token_auto"`  // Listen-Token automatisch ueber den zentralen API-Key geholt
+	V64       bool `json:"v64_offered"` // der Account bekommt die v64 Blocklist, sie steht in lists
+	// TokenBad: ipv64 lehnt das Token von Hand ab (z. B. "HTTP 404": unbekannt, "HTTP 403": Account nicht berechtigt)
+	TokenBad string `json:"token_bad,omitempty"`
 
 	AIBots AIBotsState `json:"ai_bots"` // User-Agent-Liste der KI-Bots (Hosts mit KI-Sperre)
 }
@@ -80,6 +83,12 @@ func (m *Module) blView(r *http.Request) blocklistsView {
 		Active: m.bl.set.Load() != nil, Countries: m.geoStates(), GeoBlocked: m.bl.geo.blocked.Load(), GeoData: geoip.Current(), AIBots: m.aiState()}
 	v.TokenSet = m.blTokenOf(r.Context(), setBlockToken) != ""
 	v.TokenAuto = !v.TokenSet && m.blTokenOf(r.Context(), setBlockTokenAuto) != ""
+	v.V64 = m.blOffered(r.Context())
+	if v.TokenSet {
+		m.bl.mu.Lock()
+		v.TokenBad = m.bl.tokenBad
+		m.bl.mu.Unlock()
+	}
 	if v.Allow == nil {
 		v.Allow = []string{}
 	}

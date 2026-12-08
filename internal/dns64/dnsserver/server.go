@@ -62,6 +62,19 @@ type Policy struct {
 	Loc        *time.Location // Zeitzone der Node fuer die Zeitplaene
 }
 
+// blocks: eigene Sperre der Gruppe fuer name (die Freigabe der Gruppe geht vor). Sie gilt fuer jede Antwort, auch fuer
+// eigene Eintraege, lokale Zonen, lokale Namen und Rueckwaertssuchen im eigenen Netz - ein abgeschottetes Netz soll
+// die Namen eines anderen nicht erfahren (Forum 4974). Kategorien und Blocklisten gelten fuer lokale Namen nicht.
+func (p *Policy) blocks(name string) (string, bool) {
+	if p == nil {
+		return "", false
+	}
+	if _, ok := p.Allow.Match(name); ok {
+		return "", false
+	}
+	return p.Block.Match(name)
+}
+
 // Records are own DNS entries from the settings. ok = the name is known (then the answer may be empty).
 type Records interface {
 	Lookup(name string, qtype uint16) (rrs []dns.RR, ok bool)
@@ -228,7 +241,10 @@ func (s *Server) Answer(r *dns.Msg, clientIP netip.Addr, proto string) *dns.Msg 
 
 	var resp *dns.Msg
 	fromRouter := s.Local != nil && s.Local.IsRouter(clientIP)
-	if s.Split != nil {
+	if d, ok := pol.blocks(name); ok { // Sperre der Gruppe: auch vor den eigenen Namen im Heimnetz (Split)
+		entry.Status, entry.Reason = querylog.StatusBlocked, ReasonGroup+d
+		resp = s.blockedMsg(r)
+	} else if s.Split != nil {
 		if rrs, ok := s.Split(name, q.Qtype, clientIP); ok {
 			entry.Status, entry.Reason = querylog.StatusCustom, ReasonSplit
 			resp = s.custom(r, rrs, fromRouter, 0)
@@ -265,6 +281,10 @@ func (s *Server) resolve(r *dns.Msg, name string, e *querylog.Entry, p *Policy, 
 	if depth > maxDepth { // Schleife aus eigenen Eintraegen und Umschreiben
 		e.Status = querylog.StatusError
 		return errorMsg(r, dns.RcodeServerFailure)
+	}
+	if d, ok := p.blocks(name); ok { // Sperre der Gruppe vor allem anderen, auch am Ziel einer Umschreibung
+		e.Status, e.Reason = querylog.StatusBlocked, ReasonGroup+d
+		return s.blockedMsg(r)
 	}
 
 	if s.Records != nil {
@@ -355,8 +375,8 @@ func (s *Server) resolve(r *dns.Msg, name string, e *querylog.Entry, p *Policy, 
 		return errorMsg(r, dns.RcodeNameError)
 	}
 
-	// Geraetegruppe: eigene Freigabe vor eigener Sperre vor Kategorien vor den Blocklisten der Gruppe. Die Pause
-	// setzt Kategorien und Blocklisten aus, nicht die Sperren der Gruppe.
+	// Geraetegruppe: eigene Freigabe vor eigener Sperre (oben, Policy.blocks) vor Kategorien vor den Blocklisten der
+	// Gruppe. Die Pause setzt Kategorien und Blocklisten aus, nicht die Sperren der Gruppe.
 	mask, groupAllowed := s.Filter.Global(), false
 	var cats []Category
 	if p != nil {
@@ -368,9 +388,6 @@ func (s *Server) resolve(r *dns.Msg, name string, e *querylog.Entry, p *Policy, 
 		} else if st.Off { // Internet aus (Knopf oder Zeitplan): Adresse der Node mit Hinweisseite
 			e.Status, e.Reason = querylog.StatusBlocked, st.Why
 			return s.offMsg(r)
-		} else if d, ok := p.Block.Match(name); ok {
-			e.Status, e.Reason = querylog.StatusBlocked, ReasonGroup+d
-			return s.blockedMsg(r)
 		}
 	}
 	var blocked bool

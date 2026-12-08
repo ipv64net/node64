@@ -104,11 +104,10 @@ type BlocklistState struct {
 	Changed time.Time `json:"changed,omitzero"` // Inhalt zuletzt geaendert
 	Error   string    `json:"error,omitempty"`
 
-	// Kategorie honeypot (blocklist_live.go): geladene Fassung (live), Account ohne Zugang zur Liste (sie wird dann
-	// nicht verwendet: kein Listen-Token bzw. keine Berechtigung), Antwort von ipv64 dazu (ohne Token)
+	// Kategorie honeypot (blocklist_live.go): geladene Fassung (live); ipv64 hat den Abruf abgelehnt, obwohl die Liste
+	// angeboten wird (sie wird dann nicht verwendet), und die Antwort von ipv64 dazu (ohne Token)
 	Edition    string `json:"edition,omitempty"`
 	LiveDenied bool   `json:"live_denied,omitempty"`
-	NoToken    bool   `json:"no_token,omitempty"`
 	LiveError  string `json:"live_error,omitempty"`
 }
 
@@ -134,6 +133,12 @@ type blocklists struct {
 	src map[string]string // je Liste: Pfad, von dem sie geladen wurde (ETag gilt nur dafuer; live/daily)
 
 	ai aiBots // User-Agent-Liste der KI-Bots (aibots.go)
+
+	// v64 Blocklist (blocklist_live.go): Berechtigung des verbundenen ipv64-Accounts und Stand des Tokens von Hand
+	v64Known bool      // ipv64 hat zur Berechtigung geantwortet (zentraler API-Key)
+	v64Live  bool      // ... und der Account bekommt die Liste
+	v64At    time.Time // letzte Antwort dazu
+	tokenBad string    // Token von Hand: Antwort von ipv64, die es ablehnt ("HTTP 404"); leer = angenommen oder ungeprueft
 }
 
 func newBlocklists() *blocklists {
@@ -347,7 +352,7 @@ func (m *Module) blRefresh(ctx context.Context) {
 	if err := m.blFetchIndex(ctx); err != nil && ctx.Err() == nil {
 		m.log.Warn("cdn64 blocklist index not loaded", "err", err)
 	}
-	m.blAutoToken(ctx) // Listen-Token der v64 Blocklist ohne Token von Hand
+	m.blEntitle(ctx, false) // v64 Blocklist: Berechtigung und Listen-Token des verbundenen Accounts
 	for _, id := range m.blEnabled(ctx) {
 		if err := m.blFetch(ctx, id); err != nil && ctx.Err() == nil {
 			m.log.Warn("cdn64 blocklist not loaded", "list", id, "err", err)
@@ -381,22 +386,31 @@ func (m *Module) blLoop(ctx context.Context) {
 // blKick: Einstellungen geaendert oder "jetzt aktualisieren".
 func (m *Module) blKick(ctx context.Context) {
 	m.blRebuild(ctx) // ausgeschaltete Listen sofort weg
+	m.bl.mu.Lock()
+	m.bl.v64At = time.Time{} // Berechtigung fuer die v64 Blocklist gleich neu nachfragen
+	m.bl.mu.Unlock()
 	select {
 	case m.bl.kick <- struct{}{}:
 	default:
 	}
 }
 
-// blStates liefert den Stand aller Listen.
+// blStates liefert den Stand aller Listen. Die v64 Blocklist steht nur darin, wenn der Account sie bekommt
+// (blocklist_live.go).
 func (m *Module) blStates(ctx context.Context) []BlocklistState {
 	on := map[string]bool{}
 	for _, id := range m.blEnabled(ctx) {
 		on[id] = true
 	}
+	manual := m.blTokenOf(ctx, setBlockToken) != ""
 	m.bl.mu.Lock()
 	defer m.bl.mu.Unlock()
+	offered := m.bl.offered(manual, on)
 	out := make([]BlocklistState, 0, len(m.bl.list()))
 	for _, info := range m.bl.list() {
+		if info.Category == blCatHoneypot && !offered {
+			continue
+		}
 		st := *m.bl.stateOf(info.ID)
 		st.BlocklistInfo = info // Name und Text koennen sich mit index.json aendern
 		st.Enabled = on[info.ID]

@@ -1,5 +1,14 @@
 # Changes – PROXY64
 
+## 1.58.6 – 2026-12-08
+
+### Changed
+- v64 Blocklist: the list is only offered in the selection if your ipv64 account gets it (a plan from Home / Supporter or a Honeypot64 sensor that reported within the last 7 days). PROXY64 asks for that with the central ipv64 API key. Without entitlement the list no longer appears; the note “Not available” is gone. An enabled list stays remembered and loads again on its own as soon as the account is entitled (e.g. when your sensor reports again).
+- API: `GET /api/cdn64/blocklists` returns `v64_offered` and `token_bad`; `no_token` is gone, the v64 Blocklist is only part of `lists` when the account is entitled.
+
+### Fixed
+- v64 Blocklist: “Not available (HTTP 404)” despite an entitled account after the list token had been regenerated in the ipv64 account. PROXY64 now fetches the token again right away instead of on the next run. A manually stored token that ipv64 does not (or no longer) accept is reported at the input field; the list then keeps loading with the token of the connected account (forum 5406).
+
 ## 1.58.5 – 2026-12-07
 
 ### Changed

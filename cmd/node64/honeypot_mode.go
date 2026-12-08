@@ -935,8 +935,8 @@ var (
 {{with .FW}}<tr><td>{{$.T.State}}</td><td>{{if .Active}}<span class="ok">{{$.T.On}}</span> · nftables inet node64{{else}}<span class="bad">{{$.T.FWWait}}</span>{{end}}</td></tr>
 <tr><td>{{$.T.FWEntries}}</td><td class="n">IPv4 {{.V4}} ({{.Addresses4}} {{$.T.FWAddrs}}) · IPv6 {{.V6}}</td></tr>
 <tr><td>{{$.T.FWUpdated}}</td><td>{{if .Updated.IsZero}}{{$.T.Never}}{{else}}{{when .Updated}}{{end}}{{if not .Changed.IsZero}} · {{$.T.FWChanged}} {{when .Changed}}{{end}}</td></tr>
-{{range .Lists}}<tr><td class="k">{{.ID}}</td><td>{{if .Edition}}{{.Edition}} · {{.Entries}}{{else}}–{{end}}{{if .LiveDenied}} · {{$.T.FWDenied}}{{end}}{{if .LiveError}} · {{short .LiveError}}{{end}}{{if .Error}} <span class="bad">{{short .Error}}</span>{{end}}</td></tr>
-{{end}}<tr><td>{{$.T.FWAllow}}</td><td class="n">{{.Allow}}{{if .Skipped}} · {{$.T.FWSkipped}}: {{.Skipped}}{{end}}</td></tr>
+{{range .Lists}}{{if not .LiveDenied}}<tr><td class="k">{{.ID}}</td><td>{{if .Edition}}{{.Edition}} · {{.Entries}}{{else}}–{{end}}{{if .Error}} <span class="bad">{{short .Error}}</span>{{end}}</td></tr>
+{{end}}{{end}}<tr><td>{{$.T.FWAllow}}</td><td class="n">{{.Allow}}{{if .Skipped}} · {{$.T.FWSkipped}}: {{.Skipped}}{{end}}</td></tr>
 <tr><td>{{$.T.RepErrors}}</td><td class="n">{{.Errors}}</td></tr>
 {{if .LastError}}<tr><td>{{$.T.LastErr}}</td><td class="bad">{{when .LastErrorAt}}: {{short .LastError}}</td></tr>{{end}}
 {{else}}<tr><td class="mut">{{$.T.Off}} (NODE64_FIREWALL)</td></tr>{{end}}
@@ -966,7 +966,7 @@ type hpTexts struct {
 	// Log-Sensor und Syslog (H5)
 	Logs, File, Lines, FileOK, FileErr, PermHint, Messages, Denied, LogNote, Origins string
 	// Firewall-Helfer (H6)
-	FW, FWWait, FWEntries, FWAddrs, FWUpdated, FWChanged, FWDenied, FWAllow, FWSkipped, FWLive, FWDaily, FWKeep, FWRemove string
+	FW, FWWait, FWEntries, FWAddrs, FWUpdated, FWChanged, FWAllow, FWSkipped, FWLive, FWDaily, FWKeep, FWRemove string
 	// Herkunft der Angreifer (GeoAttr: Namensnennung der Laenderdaten, DB-IP Lite CC BY 4.0)
 	Countries, NoGeo, NoCountry, GeoAttr string
 	// Laenderkarte
@@ -985,8 +985,8 @@ var hpTextsByLang = map[string]hpTexts{
 		PermHint: "Keine Leserechte: Container mit --group-add 4 (Gruppe adm) starten.", Messages: "Nachrichten", Denied: "abgewiesen",
 		LogNote: "Aus echten Logs werden nur IP, Art, Dienst, Port, Anzahl und Regel gemeldet.", Origins: "Quellen (7 Tage)",
 		FW: "Firewall-Helfer", FWWait: "noch nicht aktiv", FWEntries: "Einträge (Bereiche)", FWAddrs: "Adressen", FWUpdated: "Zuletzt geprüft",
-		FWChanged: "geändert", FWDenied: "nicht verfügbar (Account ab Home / Supporter oder aktiver Honeypot64-Sensor nötig)", FWAllow: "Ausnahmen (NODE64_FIREWALL_ALLOW)", FWSkipped: "zu große Netze verworfen",
-		FWLive: "v64 Blocklist mit Listen-Token (über NODE64_IPV64_KEY automatisch geholt oder NODE64_IPV64_LIST_TOKEN); nur für Accounts ab Home / Supporter oder mit aktivem Honeypot64-Sensor. Abruf alle 30 Minuten.", FWDaily: "Kein Listen-Token: Die v64 Blocklist ist nicht verfügbar (NODE64_IPV64_KEY setzen). Abruf alle 30 Minuten.",
+		FWChanged: "geändert", FWAllow: "Ausnahmen (NODE64_FIREWALL_ALLOW)", FWSkipped: "zu große Netze verworfen",
+		FWLive: "v64 Blocklist mit Listen-Token (über NODE64_IPV64_KEY automatisch geholt oder NODE64_IPV64_LIST_TOKEN); sie steht hier, sobald der Account sie bekommt (Klasse ab Home / Supporter oder ein Sensor, der in den letzten 7 Tagen gemeldet hat). Abruf alle 30 Minuten.", FWDaily: "Die v64 Blocklist wird nur mit ipv64-Account geladen (NODE64_IPV64_KEY). Abruf alle 30 Minuten.",
 		FWKeep: "Die Tabelle bleibt beim Beenden stehen.", FWRemove: "Die Tabelle wird beim Beenden gelöscht.",
 		Countries: "Herkunft nach Land (7 Tage)", NoGeo: "Noch keine Länderdaten von ipv64.net.", NoCountry: "Ereignisse ohne Land (privat oder unbekannt)",
 		GeoAttr: "IP-Länderdaten: DB-IP.com", Map: "Herkunft auf der Karte (7 Tage)", MapEvents: "Ereignisse", MapLegend: "Ereignisse je Land"},
@@ -1001,8 +1001,8 @@ var hpTextsByLang = map[string]hpTexts{
 		PermHint: "No read permission: start the container with --group-add 4 (group adm).", Messages: "messages", Denied: "denied",
 		LogNote: "From real logs only IP, kind, service, port, count and rule are reported.", Origins: "Sources (7 days)",
 		FW: "Firewall helper", FWWait: "not active yet", FWEntries: "Entries (ranges)", FWAddrs: "addresses", FWUpdated: "Last checked",
-		FWChanged: "changed", FWDenied: "not available (needs a plan from Home / Supporter or an active Honeypot64 sensor)", FWAllow: "Exceptions (NODE64_FIREWALL_ALLOW)", FWSkipped: "networks too large, dropped",
-		FWLive: "v64 Blocklist with list token (fetched automatically with NODE64_IPV64_KEY, or NODE64_IPV64_LIST_TOKEN); only for accounts with a plan from Home / Supporter or with an active Honeypot64 sensor. Fetched every 30 minutes.", FWDaily: "No list token: the v64 Blocklist is not available (set NODE64_IPV64_KEY). Fetched every 30 minutes.",
+		FWChanged: "changed", FWAllow: "Exceptions (NODE64_FIREWALL_ALLOW)", FWSkipped: "networks too large, dropped",
+		FWLive: "v64 Blocklist with list token (fetched automatically with NODE64_IPV64_KEY, or NODE64_IPV64_LIST_TOKEN); it is shown here as soon as the account gets it (a plan from Home / Supporter or a sensor that reported within the last 7 days). Fetched every 30 minutes.", FWDaily: "The v64 Blocklist is only loaded with an ipv64 account (NODE64_IPV64_KEY). Fetched every 30 minutes.",
 		FWKeep: "The table stays when Node64 stops.", FWRemove: "The table is removed when Node64 stops.",
 		Countries: "Origin by country (7 days)", NoGeo: "No country data from ipv64.net yet.", NoCountry: "Events without country (private or unknown)",
 		GeoAttr: "IP country data: DB-IP.com", Map: "Origin on the map (7 days)", MapEvents: "events", MapLegend: "Events per country"},
