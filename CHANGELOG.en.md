@@ -6,6 +6,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 - CDN64: the CDN64 servers can reject visitors that are on the v64 Blocklist of the Honeypot64 community right at the server – before they reach the tunnel or the target (cdn64-edge 0.23.0, switched by ipv64 for all names). The allow list from PROXY64 takes precedence.
 
+- Monitor64: a removed or failed disk that is no longer listed now reports critical ("Disk no longer present") instead of just "Unknown"; other vanished services warn instead of showing "Unknown".
+
 ## 1.7.20 – 2026-12-08
 
 - PROXY64, Honeypot64: the v64 Blocklist is only offered if the ipv64 account gets it (a plan from Home / Supporter or a Honeypot64 sensor that reported within the last 7 days); without entitlement it no longer appears, the note “Not available” is gone. Fixed: “Not available (HTTP 404)” despite an entitled account after the list token had been regenerated in the account (forum 5406).

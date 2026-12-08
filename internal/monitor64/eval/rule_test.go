@@ -260,7 +260,7 @@ func TestDefaultsTable(t *testing.T) {
 		KindHostRestarted: {SevWarn, 0}, KindIfDown: {SevWarn, 0}, KindIfSpeedLow: {SevWarn, 0}, KindIfHalfDuplex: {SevWarn, 0},
 		KindUPSAlarm: {SevWarn, 0}, KindPrinterError: {SevWarn, 0}, KindPaperEmpty: {SevWarn, 0}, KindHWFailed: {SevCrit, 0},
 		KindPoEFault: {SevWarn, 0}, KindTrapReceived: {SevWarn, 0},
-		KindServiceGone: {SevWarn, 0}, KindAccessFailed: {SevWarn, 0},
+		KindServiceGone: {SevWarn, 0}, KindDiskGone: {SevCrit, 0}, KindAccessFailed: {SevWarn, 0},
 		KindCtrUnhealthy: {SevWarn, 0}, KindBackupOld: {SevWarn, 0}, KindJobFailed: {SevWarn, 0},
 		KindStoreInactive: {SevCrit, 0}, KindClusterQuorum: {SevCrit, 0}, KindClusterNodeDown: {SevWarn, 0},
 		KindHAError: {SevWarn, 0}, KindCephWarn: {SevWarn, 0}, KindCephErr: {SevCrit, 0},

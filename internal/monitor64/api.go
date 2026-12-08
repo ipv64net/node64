@@ -1666,7 +1666,7 @@ func (m *Module) ruleKindsOfService(hostUID string, row *ServiceRow) []string {
 		add(k)
 	}
 	if !row.VanishedAt.IsZero() { // "Dienst verschwunden" ist bestaetigbar, solange er verschwunden ist
-		add(eval.KindServiceGone)
+		add(goneKind(row.Kind))
 	}
 	for k := range parseHostRules(row.HostRule) {
 		add(k)

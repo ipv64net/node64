@@ -58,6 +58,7 @@ const (
 	KindPoEFault        = "poe.fault"            // PoE-Port ueberlastet bzw. fehlerhaft
 	KindTrapReceived    = "trap.received"        // SNMP-Trap empfangen (bis quittiert)
 	KindServiceGone     = "svc.vanished"         // Dienst verschwunden (bleibt bis "Entfernen")
+	KindDiskGone        = "disk.vanished"        // Platte nicht mehr vorhanden (statt svc.vanished, Standard kritisch)
 	KindAccessFailed    = "access.failed"        // einzelner Zugang antwortet nicht
 	KindCtrUnhealthy    = "ctr.unhealthy"        // Container meldet unhealthy
 	KindBackupOld       = "backup.old"           // letztes Backup einer Gruppe zu alt (PBS)
@@ -164,6 +165,7 @@ func Defaults() Table {
 		KindPoEFault:        stateRule(SevWarn, 0),
 		KindTrapReceived:    stateRule(SevWarn, 0),
 		KindServiceGone:     stateRule(SevWarn, 0),
+		KindDiskGone:        stateRule(SevCrit, 0),
 		KindAccessFailed:    stateRule(SevWarn, 0),
 		KindCtrUnhealthy:    stateRule(SevWarn, 0),
 		KindBackupOld:       stateRule(SevWarn, 0),

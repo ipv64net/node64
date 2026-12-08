@@ -1,6 +1,12 @@
 # Monitor64 – Änderungen
 
-## 0.1.31 – unveröffentlicht
+## 0.1.32 – unveröffentlicht
+
+Behoben:
+
+- Fehlende Platte ist kritisch: Wird eine Platte aus dem Host entfernt oder fällt sie so aus, dass sie nicht mehr in der Liste steht (z. B. Proxmox VE, PBS, TrueNAS, Agent, SNMP), stand ihr Dienst bisher nur auf „Unbekannt“. „Dienst verschwunden“ warnte zwar, die fehlenden Messwerte (Temperatur, Verschleiß, SMART) wurden aber „Unbekannt“, und das zählt schwerer als eine Warnung. Jetzt gilt für Platten die neue Regel „Platte nicht mehr vorhanden“ (Standard: kritisch, unter Schwellen einstellbar), mit „nicht mehr vorhanden seit …“. Auch andere verschwundene Dienste stehen nicht mehr auf „Unbekannt“, sondern wie vorgesehen auf Warnung. Ist die Platte gewollt entfernt: Dienst entfernen oder den Zustand bestätigen; eine frühere Bestätigung von „Dienst verschwunden“ an einer Platte gilt weiter.
+
+## 0.1.31 – 2026-12-07
 
 Behoben:
 

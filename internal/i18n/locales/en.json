@@ -6417,7 +6417,7 @@
       "unifi": "UniFi"
     },
     "sd": {
-      "vanished": "This service is no longer delivered. It stays a warning until you remove it.",
+      "vanished": "This service is no longer delivered. It stays reported (a disk as critical) until you remove it.",
       "pending_hint": "Short spikes trigger nothing: all measurements in the period must be above the threshold.",
       "trend": "Trend: full in about {n} days (linear fit over 7 days).",
       "threshold": "Threshold",
@@ -6720,6 +6720,7 @@
       "systemd_failed": "Failed systemd units",
       "winsvc_stopped": "Windows service stopped (automatic start, updaters ignored)",
       "svc_vanished": "Service vanished",
+      "disk_vanished": "Disk no longer present (removed or failed)",
       "access_failed": "An access method does not answer",
       "ctr_unhealthy": "Container reports “unhealthy”",
       "backup_old": "Last backup too old (PBS)",

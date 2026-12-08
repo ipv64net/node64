@@ -6,6 +6,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 - CDN64: Die CDN64-Server können Besucher, die auf der v64 Blocklist der Honeypot64-Community stehen, schon am Server abweisen – bevor sie den Tunnel oder das Ziel erreichen (cdn64-edge 0.23.0, von ipv64 für alle Namen geschaltet). Die Freigabeliste aus PROXY64 geht vor.
 
+- Monitor64: Eine entfernte oder ausgefallene Platte, die nicht mehr in der Liste steht, meldet jetzt kritisch („Platte nicht mehr vorhanden“) statt nur „Unbekannt“; andere verschwundene Dienste warnen, statt auf „Unbekannt“ zu stehen.
+
 ## 1.7.20 – 2026-12-08
 
 - PROXY64, Honeypot64: Die v64 Blocklist wird nur noch angeboten, wenn der ipv64-Account sie bekommt (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat); ohne Berechtigung erscheint sie nicht mehr, der Hinweis „Nicht verfügbar“ entfällt. Behoben: „Nicht verfügbar (HTTP 404)“ trotz berechtigtem Account, wenn das Listen-Token im Account neu erzeugt wurde (Forum 5406).

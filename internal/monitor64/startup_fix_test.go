@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -185,8 +186,9 @@ func TestStartupGraceAfterUnreachable(t *testing.T) {
 	if s := svcAt(t, rt, "updates"); s.State != eval.OK {
 		t.Errorf("Updates in der Anlaufzeit: %s", s.State)
 	}
-	if s := svcAt(t, rt, "reboot"); s.State != eval.Unknown {
-		t.Errorf("schon vorher fehlender Wert in der Anlaufzeit: %s, erwartet weiter unbekannt", s.State)
+	// fehlt inzwischen drei vollstaendige Runden: "Dienst verschwunden" (Warnung) statt weiter "Unbekannt" - aber nie OK
+	if s := svcAt(t, rt, "reboot"); s.State != eval.Warn || !slices.Contains(s.Firing, eval.KindServiceGone) {
+		t.Errorf("schon vorher fehlender Wert in der Anlaufzeit: %s %v, erwartet verschwunden (Warnung)", s.State, s.Firing)
 	}
 }
 

@@ -6417,7 +6417,7 @@
       "unifi": "UniFi"
     },
     "sd": {
-      "vanished": "Dieser Dienst wird nicht mehr geliefert. Er bleibt als Warnung, bis du ihn entfernst.",
+      "vanished": "Dieser Dienst wird nicht mehr geliefert. Er bleibt gemeldet (eine Platte als kritisch), bis du ihn entfernst.",
       "pending_hint": "Kurze Spitzen lösen nichts aus: alle Messungen im Zeitraum müssen über der Schwelle liegen.",
       "trend": "Trend: voll in ca. {n} Tagen (lineare Ausgleichsgerade über 7 Tage).",
       "threshold": "Schwelle",
@@ -6720,6 +6720,7 @@
       "systemd_failed": "fehlgeschlagene systemd-Dienste",
       "winsvc_stopped": "Windows-Dienst gestoppt (Starttyp Automatisch, Updater ausgenommen)",
       "svc_vanished": "Dienst verschwunden",
+      "disk_vanished": "Platte nicht mehr vorhanden (entfernt oder ausgefallen)",
       "access_failed": "ein Zugang antwortet nicht",
       "ctr_unhealthy": "Container meldet „unhealthy“",
       "backup_old": "Letztes Backup zu alt (PBS)",

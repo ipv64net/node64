@@ -74,6 +74,7 @@ var ruleKinds = []ruleKind{
 	{Kind: eval.KindPoEFault, Group: "fixed", State: true},
 	{Kind: eval.KindTrapReceived, Group: "fixed", State: true},
 	{Kind: eval.KindServiceGone, Group: "fixed", State: true},
+	{Kind: eval.KindDiskGone, Group: "fixed", State: true},
 	{Kind: eval.KindAccessFailed, Group: "fixed", State: true},
 	{Kind: eval.KindCtrUnhealthy, Group: "fixed", State: true},
 	{Kind: eval.KindBackupOld, Group: "fixed", State: true},

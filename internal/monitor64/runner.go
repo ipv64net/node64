@@ -653,6 +653,12 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			sv.Detail = "smart"
 		}
 		hostRules := parseHostRules(r.HostRule)
+		if old, has := hostRules[eval.KindServiceGone]; has && r.Kind == "disk" {
+			// bis 0.1.31 bestaetigt bzw. eingestellt als "Dienst verschwunden": gilt fuer "Platte nicht mehr vorhanden" weiter
+			if _, own := hostRules[eval.KindDiskGone]; !own {
+				hostRules[eval.KindDiskGone] = old
+			}
+		}
 		var ms []eval.MetricStatus
 		delivered := map[string]bool{}
 		metrics := g.svc.Metrics
@@ -733,6 +739,9 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			if ok && tr.Level == eval.OK {
 				continue // Dienst geliefert, Wert gewollt weggelassen (gestoppte VM, schlafende Platte, Port ohne Link)
 			}
+			if !r.VanishedAt.IsZero() {
+				continue // Dienst verschwunden: es zaehlt die Regel "verschwunden", nicht "Unbekannt" der fehlenden Werte
+			}
 			e := eval.Resolve(cfg.std, cfg.overrides, ref, m.hostLevel(r.HostUID, hostRules, kind), kind)
 			st := rt.missingStatus(tr, e, now, iv, startup)
 			if ok && st.State == eval.Unknown && (svcStopped(g.svc) || smartOff[g.acc] && smartMetric(kind)) {
@@ -777,8 +786,9 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 				kinds[k] = true
 			}
 		}
+		goneK := goneKind(r.Kind)
 		if !r.VanishedAt.IsZero() {
-			kinds[eval.KindServiceGone] = true
+			kinds[goneK] = true
 		}
 		kindList := make([]string, 0, len(kinds))
 		for k := range kinds {
@@ -805,7 +815,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 				}
 			}
 			switch k {
-			case eval.KindServiceGone:
+			case goneK:
 				cond, text = true, i18nText("monitor64.detail.vanished", "since", r.VanishedAt.UTC().Format(time.RFC3339))
 			case eval.KindSmartSectorsUp:
 				if until := rt.Rising[r.Key]; now.Before(until) {
@@ -838,7 +848,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			// "in Ordnung, bis sich der Zustand aendert": solange die Bedingung gilt, meldet sie nichts; entfaellt sie
 			// (Dienst geliefert bzw. wieder da), ist die Ausnahme erledigt
 			isSmart := k == eval.KindSmartFailed || k == eval.KindSmartSectors || k == eval.KindSmartSectorsUp
-			if hr := hostRules[k]; hr.Accepted != nil && *hr.Accepted && (ok || k == eval.KindServiceGone) {
+			if hr := hostRules[k]; hr.Accepted != nil && *hr.Accepted && (ok || k == goneK) {
 				switch {
 				case cond:
 					// mit gespeicherter Menge: ein neues Element (weitere Unit fehlgeschlagen) beendet die Ausnahme
@@ -861,8 +871,10 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			tr := rt.tracker(r.Key+"|state:"+k, iv)
 			var st eval.Status
 			switch {
-			case k == eval.KindServiceGone:
+			case k == goneK:
 				st = tr.Observe(e, eval.Sample{At: now, Value: eval.Bool(cond)})
+			case !r.VanishedAt.IsZero():
+				continue // Dienst verschwunden: seine uebrigen Regeln sind nicht mehr zu beurteilen (nicht "Unbekannt")
 			case isSmart && smartUnreadable && !cond && tr.Level == eval.OK:
 				continue // SMART nicht lesbar (z. B. virtuelle Platte) und vorher kein Problem: nicht bewerten
 			case !ok || (isSmart && smartUnreadable && !cond):
@@ -1434,6 +1446,15 @@ func (m *Module) defaultChannelIDs(ctx context.Context) map[int64]bool {
 
 // defaultChannels steht in der Benachrichtigung fuer "Standardkanaele der Node" (keine eigene Auswahl).
 const defaultChannels = "default"
+
+// goneKind ist die Regel fuer einen verschwundenen Dienst dieser Art: eine Platte, die nicht mehr da ist (gezogen,
+// ausgefallen), ist kritisch (disk.vanished), alles andere eine Warnung (svc.vanished).
+func goneKind(svcKind string) string {
+	if svcKind == "disk" {
+		return eval.KindDiskGone
+	}
+	return eval.KindServiceGone
+}
 
 // lastValues merkt sich die Messwerte eines gelieferten Dienstes bzw. zeigt fuer einen fehlenden (Host nicht
 // erreichbar, Geraet offline) die zuletzt gelieferten als "letzter Wert" an: Diagramme der Host-Seite und der Verlauf

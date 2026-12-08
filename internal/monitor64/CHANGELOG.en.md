@@ -1,6 +1,12 @@
 # Monitor64 – Changes
 
-## 0.1.31 – unreleased
+## 0.1.32 – unreleased
+
+Fixed:
+
+- A missing disk is critical: when a disk is removed from the host or fails so that it is no longer listed (e.g. Proxmox VE, PBS, TrueNAS, agent, SNMP), its service only showed "Unknown" so far. "Service vanished" did warn, but the missing values (temperature, wear, SMART) became "Unknown", which ranks above a warning. Now disks use the new rule "Disk no longer present" (default: critical, adjustable under thresholds), with "no longer present since …". Other vanished services no longer show "Unknown" either but a warning as intended. If the disk was removed on purpose: remove the service or confirm the state; an earlier confirmation of "Service vanished" on a disk still applies.
+
+## 0.1.31 – 2026-12-07
 
 Fixed:
 
