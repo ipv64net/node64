@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+## 1.7.20 – 2026-12-08
+
 - PROXY64, Honeypot64: the v64 Blocklist is only offered if the ipv64 account gets it (a plan from Home / Supporter or a Honeypot64 sensor that reported within the last 7 days); without entitlement it no longer appears, the note “Not available” is gone. Fixed: “Not available (HTTP 404)” despite an entitled account after the list token had been regenerated in the account (forum 5406).
 - DNS64: block rules of a device group also apply to own records, local zones, local names and reverse lookups (PTR, SOA) – an isolated network can no longer look up the device names of another one (forum 4974).
 - AI interface (MCP): the Honeypot64 kind `token:used` arrived as `token:***` – kinds now stay unchanged, plus the name of the bait credentials that were used. New to read: targeted vulnerabilities (`by_cve`), bait files, “accept commands” and service profiles of Honeypot64, access to the v64 Blocklist in PROXY64 (never the list token), held values in Monitor64, more fields for DNS64, DynDNS and streams.

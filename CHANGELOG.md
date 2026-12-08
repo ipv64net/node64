@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+## 1.7.20 – 2026-12-08
+
 - PROXY64, Honeypot64: Die v64 Blocklist wird nur noch angeboten, wenn der ipv64-Account sie bekommt (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat); ohne Berechtigung erscheint sie nicht mehr, der Hinweis „Nicht verfügbar“ entfällt. Behoben: „Nicht verfügbar (HTTP 404)“ trotz berechtigtem Account, wenn das Listen-Token im Account neu erzeugt wurde (Forum 5406).
 - DNS64: Sperren einer Gerätegruppe gelten auch für eigene Einträge, lokale Zonen, lokale Namen und Rückwärtssuchen (PTR, SOA) – ein abgeschottetes Netz erfährt die Gerätenamen eines anderen nicht mehr (Forum 4974).
 - KI-Schnittstelle (MCP): Die Honeypot64-Art `token:used` kam als `token:***` an – Arten bleiben jetzt unverändert, dazu der Name der benutzten Köder-Zugangsdaten. Neu lesbar: angegriffene Lücken (`by_cve`), Köder-Dateien, „Befehle annehmen“ und Dienst-Profile von Honeypot64, der Zugang zur v64 Blocklist in PROXY64 (nie das Listen-Token), gehaltene Werte in Monitor64, weitere Felder bei DNS64, DynDNS und Streams.
