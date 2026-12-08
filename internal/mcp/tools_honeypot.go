@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -38,6 +39,22 @@ func honeypotTools() []Tool {
 	}
 }
 
+// labelRe: feste Bezeichner des Honeypots (Art eines Ereignisses, Dienst), z. B. "ssh:bruteforce", "token:used".
+var labelRe = regexp.MustCompile(`^[a-z0-9]+([:._-][a-z0-9]+){0,4}$`)
+
+// label: Art oder Dienst eines Ereignisses unveraendert, wenn es ein fester Bezeichner ist - "token:used" saehe fuer
+// den zentralen Filter wie "token: <Geheimnis>" aus und kaeme als "token:***" an. Alles andere wie jeder Text.
+func label(s string) any {
+	if len(s) <= 40 && labelRe.MatchString(s) {
+		return publicText(s)
+	}
+	return clean(s, 80)
+}
+
+// baitNameRe: Name der benutzten Koeder-Zugangsdaten im Detail eines token:used-Ereignisses (sensor_bait.go:
+// "token=<name>,issued=<tag>"). Der Name (db, admin, smtp ...) ist kein Geheimnis, der Filter schwaerzte ihn aber.
+var baitNameRe = regexp.MustCompile(`(?:^|,)token=([a-z0-9_-]{1,24})(?:,|$)`)
+
 func countList(v any, keyName string, max int) []any {
 	var out []any
 	for _, e := range asArr(v) {
@@ -46,7 +63,9 @@ func countList(v any, keyName string, max int) []any {
 		if c := str(m, "country"); c != "" {
 			o["country"] = c
 		}
-		o[keyName] = clean(str(m, "key"), 200)
+		if o[keyName] = clean(str(m, "key"), 200); keyName == "kind" {
+			o[keyName] = label(str(m, "key"))
+		}
 		if n := i64(m, "sources"); n > 0 {
 			o["sources"] = n
 		}
@@ -72,6 +91,7 @@ func honeypotStats(c *call, a map[string]any) (map[string]any, error) {
 		"by_service": countList(s["by_service"], "service", 0), "by_port": countList(s["by_port"], "port", 0),
 		"by_kind": countList(s["by_kind"], "kind", 0), "by_source": countList(s["by_source"], "source", 0),
 		"by_country": countList(s["by_country"], "country", top), "country_unknown": i64(s, "country_unknown"),
+		"by_cve":  countList(s["by_cve"], "cve", top), // angegriffene bekannte Luecken (cve=… im Ereignis)
 		"top_ips": countList(s["top_sources"], "ip", top)}
 	var tl []any
 	for _, e := range asArr(s["timeline"]) {
@@ -85,7 +105,7 @@ func honeypotStats(c *call, a map[string]any) (map[string]any, error) {
 	out["untrusted"] = obj{"top_users": countList(s["top_users"], "user", top), "top_passwords": countList(s["top_passwords"], "password", top),
 		"top_credentials": countList(s["top_credentials"], "credential", top), "top_paths": countList(s["top_paths"], "path", top),
 		"top_user_agents": countList(s["top_user_agents"], "user_agent", top), "top_fingerprints": countList(s["top_fingerprints"], "fingerprint", top),
-		"by_decoy": countList(s["by_decoy"], "decoy", top)}
+		"by_decoy": countList(s["by_decoy"], "decoy", top), "top_hosts": countList(s["top_hosts"], "host", top)}
 	if st, err := c.getObj("/api/honeypot/status", nil); err == nil {
 		var svc []any
 		for _, e := range asArr(st["services"]) {
@@ -100,16 +120,19 @@ func honeypotStats(c *call, a map[string]any) (map[string]any, error) {
 
 // eventOutHP: ein Honeypot-Ereignis, Angreiferfelder unter "untrusted".
 func eventOutHP(m obj) obj {
-	o := obj{"time": ts(m["time"]), "service": str(m, "service"), "port": i64(m, "port"), "kind": str(m, "kind"), "ip": str(m, "src"),
+	o := obj{"time": ts(m["time"]), "service": str(m, "service"), "port": i64(m, "port"), "kind": label(str(m, "kind")), "ip": str(m, "src"),
 		"src_port": i64(m, "src_port"), "country": str(m, "country"), "source": str(m, "source"), "rule": clean(str(m, "rule"), 80)}
 	u := obj{}
-	for _, k := range []string{"username", "password", "method", "path", "host", "user_agent", "client", "page", "detail", "fingerprint"} {
+	for _, k := range []string{"username", "password", "method", "path", "host", "sni", "user_agent", "client", "page", "detail", "fingerprint"} {
 		if v := str(m, k); v != "" {
 			u[k] = clean(v, 300)
 		}
 	}
 	if v := str(m, "payload_text"); v != "" {
 		u["payload"] = clean(v, 300)
+	}
+	if x := baitNameRe.FindStringSubmatch(str(m, "detail")); x != nil && str(m, "kind") == "token:used" {
+		o["bait_used"] = publicText(x[1]) // welche Koeder-Zugangsdaten benutzt wurden
 	}
 	o["untrusted"] = u
 	return o
@@ -243,11 +266,12 @@ func honeypotConfig(c *call, a map[string]any) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		for k, v := range pick(d, "profile", "scan", "max_conns_per_ip", "max_conns_total", "retention_days", "max_events", "notify_new", "report", "no_local_block",
-			"country", "cert_id", "cert_ports") {
+		for k, v := range pick(d, "profile", "scan", "max_conns_per_ip", "max_conns_total", "retention_days", "max_events", "notify_new", "report", "report_anon", "no_local_block",
+			"country", "cert_id", "cert_ports", "hostname", "vulnerable", "start_page", "no_bait", "commands") {
 			out[k] = v
 		}
 		out["services"] = pickList(d["services"], 100, "service", "port", "page")
+		out["personas"] = plain(d["personas"], 2) // Dienst-Profil je "dienst:port"
 		lg := asObj(d["log"])
 		out["log_sensor"] = obj{"files": pickList(lg["files"], 50, "path", "format"), "syslog_port": i64(lg, "syslog_port"), "syslog_allow": strs(lg, "syslog_allow")}
 		out["login"] = plain(d["login"], 2)
@@ -277,8 +301,9 @@ func honeypotConfig(c *call, a map[string]any) (map[string]any, error) {
 		if err != nil {
 			return nil, err
 		}
-		keys := []string{"service", "port", "default_port", "page", "proto", "group", "profiles", "on", "state", "owner", "purpose", "error", "conns"}
-		out["profile"], out["running"] = str(d, "profile"), boolean(d, "running")
+		keys := []string{"service", "port", "default_port", "page", "proto", "group", "profiles", "on", "state", "owner", "purpose", "error", "conns",
+			"description", "persona", "default_persona", "personas", "vulnerable", "vulnerable_available"}
+		out["profile"], out["running"], out["hostname"] = str(d, "profile"), boolean(d, "running"), clean(str(d, "hostname"), 80)
 		out["entries"], out["extra"] = pickList(d["entries"], 300, keys...), pickList(d["extra"], 100, keys...)
 	case "watch":
 		d, err := c.getObj("/api/honeypot/watch", nil)
@@ -302,7 +327,13 @@ func honeypotConfig(c *call, a map[string]any) (map[string]any, error) {
 		}
 		out["minutes"], out["now"] = i64(d, "minutes"), ts(d["now"])
 		out["target"] = pick(asObj(d["target"]), "cc", "name", "known", "manual")
-		out["events"] = pickList(d["events"], 100, "t", "cc", "name", "ip", "kind", "group", "service", "port", "source")
+		ev := pickList(d["events"], 100, "t", "cc", "name", "ip", "kind", "group", "service", "port", "source")
+		for i, e := range asArr(d["events"]) {
+			if i < len(ev) {
+				ev[i].(obj)["kind"] = label(str(asObj(e), "kind"))
+			}
+		}
+		out["events"] = ev
 	}
 	return out, nil
 }

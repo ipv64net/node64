@@ -192,6 +192,13 @@ func (s *Server) apiSettingsPut(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if k == notify.SetBaseURL { // wie das Formular: nur http(s), ohne Schraegstrich am Ende
+			if v = strings.TrimSpace(v); v != "" && !strings.HasPrefix(v, "http://") && !strings.HasPrefix(v, "https://") {
+				writeErr(w, http.StatusUnprocessableEntity, k+" must start with http:// or https://")
+				return
+			}
+			in[k] = strings.TrimRight(v, "/")
+		}
 		if notify.IsSyncedSetting(k) {
 			nv, err := notify.NormalizeSetting(k, v)
 			if err != nil {

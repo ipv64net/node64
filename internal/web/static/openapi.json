@@ -311,6 +311,10 @@
           },
           "maintenance": {
             "type": "boolean"
+          },
+          "unchecked": {
+            "type": "boolean",
+            "description": "noch nie geprüft (kein Messwert seit dem Anlegen)"
           }
         }
       },
@@ -1038,7 +1042,7 @@
           "upstream_count": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 3,
+            "maximum": 6,
             "default": 2,
             "description": "fastest: so viele Upstreams gleichzeitig"
           },
@@ -1069,14 +1073,23 @@
           },
           "rebind_allow": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "description": "Weitere Endungen ohne Rebinding-Schutz (z. B. die eigene Domain, deren oeffentliche Eintraege auf das Heimnetz zeigen)",
-            "example": ["example.com"]
+            "example": [
+              "example.com"
+            ]
           },
           "docker_domains": {
             "type": "string",
             "description": "Weitere erlaubte Endungen fuer Namen aus Docker-Labels (Komma), z. B. die eigene Domain; ohne Eintrag nur lokale Endungen (.lan, .home.arpa ...) und lokale Zonen",
             "example": "example.com"
+          },
+          "split": {
+            "type": "boolean",
+            "description": "CDN64-Namen der eigenen PROXY64-Hosts im Heimnetz direkt mit der Adresse der Node beantworten (Split-DNS)",
+            "default": true
           }
         }
       },
@@ -1962,6 +1975,18 @@
           "key_type": {
             "type": "string",
             "description": "ecdsa, rsa (2048) oder rsa4096; leer = ECDSA P-256. Gilt ab der nächsten Erneuerung"
+          },
+          "uid": {
+            "type": "string",
+            "description": "stabile Kennung (im Cluster gleich)"
+          },
+          "renewed_by": {
+            "type": "string",
+            "description": "Cluster: Node, die das Zertifikat erneuert (fehlt = diese)"
+          },
+          "ref_missing": {
+            "type": "boolean",
+            "description": "Cluster: ACME-Stelle, DNS-Zugang oder CA fehlt auf dieser Node (keine Erneuerung hier)"
           }
         }
       },
@@ -2408,6 +2433,16 @@
           "status_page_id": {
             "type": "integer",
             "description": "nur kind status: ID der Statusseite der Healthchecks (Pflicht, > 0); sonst 0. Gibt es die Seite nicht (z. B. nach Import), antwortet der Host mit 404, ohne Healthchecks mit 503."
+          },
+          "docker_container": {
+            "type": "string",
+            "description": "von Docker verwaltet: Name des Containers (fehlt = von Hand angelegt); Namen, Schema und Ziel kommen dann aus den Labels",
+            "readOnly": true
+          },
+          "docker_router": {
+            "type": "string",
+            "description": "von Docker verwaltet: Traefik-Router (fehlt = node64.proxy.*)",
+            "readOnly": true
           }
         }
       },
@@ -2615,6 +2650,10 @@
               "type": "object"
             },
             "description": "CDN64: angemeldete Ports der Server (Portmapper Modus 1/2)"
+          },
+          "online_name": {
+            "type": "string",
+            "description": "Portmapper: Port über CDN64 unter diesem Namen (Modus 3), \"\" = nur lokal"
           }
         }
       },
@@ -2981,6 +3020,66 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "login_page": {
+            "type": "boolean",
+            "description": "Anmeldung über eine Login-Seite statt des Browser-Dialogs"
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "",
+              "authentik",
+              "authelia",
+              "oauth2-proxy",
+              "custom"
+            ],
+            "description": "Anmeldedienst (Forward-Auth); \"\" = Benutzer der Liste"
+          },
+          "forward": {
+            "type": "object",
+            "description": "Einstellung des Anmeldedienstes",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Prüf-Adresse, z. B. http://authentik-server:9000/outpost.goauthentik.io/auth/traefik"
+              },
+              "headers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Antwort-Header, die ans Ziel gehen"
+              },
+              "callback": {
+                "type": "string",
+                "description": "Pfad des Rückwegs auf dem Host"
+              }
+            }
+          },
+          "pass_user": {
+            "type": "boolean",
+            "description": "Remote-User, -Email, -Groups, -Name an das Ziel"
+          },
+          "keys": {
+            "type": "array",
+            "description": "API-Keys der Liste (der Schlüssel selbst steht nur einmal in der Antwort auf das Anlegen, Feld key)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string",
+                  "description": "Anfang des Schlüssels"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
           }
         }
       },
@@ -3334,6 +3433,14 @@
                 "live_error": {
                   "type": "string",
                   "description": "Antwort von ipv64 zur Ablehnung (z. B. \"HTTP 403\"); enthält nie das Token"
+                },
+                "file": {
+                  "type": "string",
+                  "description": "Dateiname der Liste bei ipv64.net"
+                },
+                "desc": {
+                  "type": "string",
+                  "description": "Schlüssel der übersetzten Beschreibung (bekannte Listen), sonst leer"
                 }
               }
             }
@@ -3461,6 +3568,10 @@
                 "description": "abgewiesen seit dem Start"
               }
             }
+          },
+          "token_auto": {
+            "type": "boolean",
+            "description": "Listen-Token der v64 Blocklist über den zentralen ipv64-API-Key geholt (keins von Hand hinterlegt; das Token selbst wird nie ausgegeben)"
           }
         }
       },
@@ -3607,6 +3718,18 @@
           "reported": {
             "type": "integer",
             "description": "an den Log-Sensor gegeben seit dem Start"
+          },
+          "default_close": {
+            "type": "boolean",
+            "description": "Standardseite für unbekannte Namen steht auf „Verbindung schließen“ (der Köder antwortet trotzdem)"
+          },
+          "proxy_only": {
+            "type": "boolean",
+            "description": "Honeypot64 läuft mit der Vorlage „Nur über PROXY64“ – der Köder gilt dann als eingeschaltet"
+          },
+          "block_by_honeypot": {
+            "type": "boolean",
+            "description": "Honeypot64 schaltet die Sofort-Sperre ein (Schalter im Honeypot, dort Standard an)"
           }
         }
       },
@@ -3807,6 +3930,25 @@
           "udp_buffer_low": {
             "type": "boolean",
             "description": "zu klein für volle QUIC-Geschwindigkeit"
+          },
+          "conns_up": {
+            "type": "integer",
+            "description": "aufgebaute Tunnel-Verbindungen"
+          },
+          "conns_wanted": {
+            "type": "integer",
+            "description": "eingestellte Verbindungen (Server × Verbindungen je Server)"
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "Verbindungen noch im Aufbau"
+          },
+          "failover": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Failover laut ipv64: ausgefallener Server → Ersatz (leer = noch keiner)"
           }
         }
       },
@@ -3880,6 +4022,10 @@
                 },
                 "error": {
                   "type": "string"
+                },
+                "other_node": {
+                  "type": "boolean",
+                  "description": "Antwort kam, aber nicht durch diesen Tunnel (der Name liegt bei einer anderen Node)"
                 }
               }
             }
@@ -3893,6 +4039,14 @@
           },
           "dns_ok": {
             "type": "boolean"
+          },
+          "route_error": {
+            "type": "string",
+            "description": "der Host wird hier nicht geroutet (z. B. Name von DNS64 belegt)"
+          },
+          "stream_only": {
+            "type": "boolean",
+            "description": "Host „nur Streams“: kein HTTP/HTTPS, nur die Ports der Streams"
           }
         }
       },
@@ -4471,7 +4625,7 @@
         "properties": {
           "service": {
             "type": "string",
-            "description": "ssh, telnet, http, https, tcp, ftp, smtp, imap, pop3, mysql, postgres, mssql, redis, vnc, rdp, mqtt, mikrotik-api, snmp (UDP), sip (UDP); vollstaendige Liste: GET /api/honeypot/catalog (services)"
+            "description": "ssh, telnet, http, https, tcp, ftp, smtp, imap, pop3, mysql, postgres, mssql, redis, vnc, rdp, mqtt, mikrotik-api, socks, adb, modbus, s7, snmp (UDP), sip (UDP), bacnet (UDP); vollständige Liste: GET /api/honeypot/catalog (services)"
           },
           "port": {
             "type": "integer",
@@ -4484,9 +4638,24 @@
               "generic",
               "wp-login",
               "phpmyadmin",
-              "admin"
+              "admin",
+              "pve",
+              "pbs",
+              "nas",
+              "unifi",
+              "sslvpn",
+              "grafana",
+              "jenkins",
+              "portainer",
+              "homeassistant",
+              "webmin",
+              "docker",
+              "elastic",
+              "kubelet",
+              "proxy",
+              "ollama"
             ],
-            "description": "Nur http/https: Koeder; leer = Auswahl je Pfad."
+            "description": "Nur http/https: Köder; leer = Auswahl je Pfad. proxy = offener HTTP-Proxy (fremde Verbindungen werden abgelehnt), ollama = offener KI-Server (Ollama-API)."
           }
         }
       },
@@ -4496,12 +4665,14 @@
           "profile": {
             "type": "string",
             "enum": [
+              "proxy",
               "minimal",
               "standard",
               "full",
               "custom"
             ],
-            "default": "standard"
+            "default": "proxy",
+            "description": "proxy = nur über PROXY64 (keine eigenen Ports); custom = eigene Auswahl in services"
           },
           "services": {
             "type": "array",
@@ -4546,8 +4717,8 @@
           },
           "report": {
             "type": "boolean",
-            "default": false,
-            "description": "Meldung an ipv64 (Opt-in): alle 10 Minuten Quell-IPs, Arten, Ports, Zugangsdaten aus dem Honeypot, Pfade, User-Agents, Fingerabdrücke (JA4, HASSH) und Payload-Anfang; nie die eigene IP, keine privaten/reservierten Quellen. Einschalten nur mit eingetragenem zentralem API-Key (sonst 400 mit fields.report)."
+            "default": true,
+            "description": "Meldung an ipv64 (Standard an, wirkt mit dem zentralen API-Key): alle 10 Minuten Quell-IPs, Arten, Ports, Zugangsdaten aus dem Honeypot, Pfade, User-Agents, Fingerabdrücke (JA4, HASSH) und Payload-Anfang; nie die eigene IP, keine privaten/reservierten Quellen."
           },
           "no_local_block": {
             "type": "boolean",
@@ -4598,6 +4769,49 @@
                 "type": "boolean"
               }
             }
+          },
+          "report_anon": {
+            "type": "boolean",
+            "description": "ohne API-Key anonym melden (Standard aus)"
+          },
+          "expert": {
+            "type": "boolean",
+            "description": "Oberfläche im Expertenmodus (alle Einstellungen); ohne Wirkung auf den Sensor"
+          },
+          "personas": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Dienst-Profil je \"dienst:port\" (fehlt = Standard für Port und Köder; Auswahl in GET /honeypot/catalog). PUT führt die Angaben mit den gespeicherten zusammen; ein leerer Wert entfernt einen Eintrag."
+          },
+          "hostname": {
+            "type": "string",
+            "description": "Hostname der Fallen (leer = aus der Sensor-Kennung erzeugt)"
+          },
+          "vulnerable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "„Verwundbar wirken“ je \"dienst:port\": ältere, bekannt verwundbare Versionen in Banner und Kopfzeilen (nur Dienste mit vulnerable_available im Katalog; Standard leer)"
+          },
+          "start_page": {
+            "type": "string",
+            "enum": [
+              "",
+              "gateway",
+              "neutral"
+            ],
+            "description": "Startseite der Web-Falle (auch des PROXY64-Köders): leer bzw. gateway = Gateway-Terminal, neutral = schlichtes Anmeldeformular"
+          },
+          "no_bait": {
+            "type": "boolean",
+            "description": "Köder-Dateien aus: /.env, /.git/config, /backup.sql u. ä. antworten wieder mit 403/404 statt mit einer erfundenen Datei samt Köder-Zugangsdaten (Standard false = Köder-Dateien an)"
+          },
+          "commands": {
+            "type": "boolean",
+            "description": "SSH und Telnet: Befehle annehmen – ein Teil der Anmeldungen gelingt scheinbar, Befehle und Adressen nachgeladener Dateien werden notiert (Arten ssh:exploit, telnet:exploit); nichts wird ausgeführt oder geladen (Standard aus)"
           }
         }
       },
@@ -4674,6 +4888,29 @@
           "conns": {
             "type": "integer",
             "format": "int64"
+          },
+          "persona": {
+            "type": "string",
+            "description": "eingestelltes Dienst-Profil (ohne Einstellung das Standard-Profil)"
+          },
+          "default_persona": {
+            "type": "string",
+            "description": "Standard-Profil für Port und Köder"
+          },
+          "personas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "wählbare Dienst-Profile (leer = keine Auswahl)"
+          },
+          "vulnerable": {
+            "type": "boolean",
+            "description": "„verwundbar wirken“ ist für diesen Dienst eingeschaltet"
+          },
+          "vulnerable_available": {
+            "type": "boolean",
+            "description": "„verwundbar wirken“ ist für diesen Dienst möglich"
           }
         }
       },
@@ -4727,6 +4964,10 @@
               }
             },
             "description": "Profile als Vorlage"
+          },
+          "hostname": {
+            "type": "string",
+            "description": "Hostname der Fallen (eingestellt oder erzeugt)"
           }
         }
       },
@@ -5004,6 +5245,13 @@
               "$ref": "#/components/schemas/Honeypot64Count"
             },
             "description": "Koeder und erkannte Geraete, Key = \"page:<koeder>\" bzw. \"device:<geraet>\" (Detail device=…), Laenge wie top"
+          },
+          "by_cve": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Honeypot64Count"
+            },
+            "description": "Angegriffene bekannte Lücken, Key = Nummer der Lücke (Detail cve=CVE-… im Ereignis), Länge wie top"
           }
         }
       },
@@ -5155,6 +5403,10 @@
               "type": "integer"
             },
             "description": "Gruende dazu mit Anzahl, z. B. {\"not_public\": 3}"
+          },
+          "anonymous": {
+            "type": "boolean",
+            "description": "Meldung ohne API-Key (anonym)"
           }
         }
       },
@@ -6157,6 +6409,14 @@
           "accepted_at": {
             "type": "number",
             "description": "Nur Stufe „dieser Dienst“, Zahlenregeln: der Wert ist bis zu diesem Stand gewollt (z. B. SSD-Verschleiß 100 %) und meldet nichts. Wird er schlechter (Richtung der Regel, Hysterese als Spielraum) oder fällt er unter die Warnschwelle, entfernt Monitor64 die Ausnahme selbst (setzen über `accept` beim Ändern des Dienstes)."
+          },
+          "accepted_items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Elemente, deren Wert als in Ordnung bestätigt ist (setzt der Server bei accept mit mode change)",
+            "readOnly": true
           }
         }
       },
@@ -7090,12 +7350,14 @@
             "enum": [
               "cpu",
               "ram",
-              "disk"
-            ]
+              "disk",
+              "svc"
+            ],
+            "description": "svc = eigener Wert eines Dienstes auf der Kachel"
           },
           "value": {
             "type": "number",
-            "description": "Prozent"
+            "description": "Prozent; bei svc der Wert in unit"
           },
           "state": {
             "type": "string",
@@ -7106,6 +7368,18 @@
               "crit",
               "unknown"
             ]
+          },
+          "name": {
+            "type": "string",
+            "description": "bei svc: Name des Werts"
+          },
+          "unit": {
+            "type": "string",
+            "description": "bei svc: Einheit"
+          },
+          "key": {
+            "type": "string",
+            "description": "bei svc: Schlüssel des Dienstes"
           }
         }
       },
@@ -7458,6 +7732,15 @@
           },
           "rule_kind": {
             "type": "string"
+          },
+          "held": {
+            "type": "boolean",
+            "description": "letzter bekannter Wert: die Quelle hat ihn zuletzt nicht geliefert"
+          },
+          "stale_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "seit wann der Wert gehalten wird"
           }
         }
       },
@@ -7563,6 +7846,16 @@
             "items": {
               "$ref": "#/components/schemas/Monitor64Metric"
             }
+          },
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "je meldender Regel-Art die betroffenen Elemente (z. B. Datenträger, Schnittstellen)"
           }
         }
       },
@@ -7620,6 +7913,10 @@
               "",
               "show"
             ]
+          },
+          "tile": {
+            "type": "boolean",
+            "description": "Wert steht auf der Kachel der Übersicht"
           }
         }
       },
@@ -14411,7 +14708,7 @@
           "DNS64"
         ],
         "summary": "Einstellungen",
-        "description": "`port`, `bind`, `router`, `retention_days`, `upstream_mode` (parallel|ordered), `upstreams` (name, url = https://… fuer DoH, tls://name[:853] fuer DoT, quic://name[:853] fuer DoQ, ips, enabled, custom), `lists` (name, url, enabled, custom), `list_hours`, `block_mode` (zero|nxdomain), `cache_size`, `anonymize` (off|mask|hide), `allow_nets`. Verschluesselt fuer Geraete: `doh`, `dot`, `doq` (an/aus), `doh_port` (443), `dot_port` (853, DoT TCP und DoQ UDP), `names` (Namen fuer Geraete und Zertifikat), `cert_mode` (self = eigene Heimnetz-CA, node64 = Zertifikat der Weboberflaeche, acme = Let's Encrypt), `acme_domain` (ipv64-Domain), `acme_prefix`, `acme_email`, `acme_staging`. Den Abruf startet die Oberflaeche (Nutzungsbedingungen von Let's Encrypt).",
+        "description": "`port`, `bind`, `router`, `retention_days`, `upstream_mode` (parallel|ordered|fastest), `upstreams` (name, url = https://… fuer DoH, tls://name[:853] fuer DoT, quic://name[:853] fuer DoQ, ips, enabled, custom), `lists` (name, url, enabled, custom), `list_hours`, `block_mode` (zero|nxdomain), `cache_size`, `anonymize` (off|mask|hide), `allow_nets`. Verschluesselt fuer Geraete: `doh`, `dot`, `doq` (an/aus), `doh_port` (443), `dot_port` (853, DoT TCP und DoQ UDP), `names` (Namen fuer Geraete und Zertifikat), `cert_mode` (self = eigene Heimnetz-CA, node64 = Zertifikat der Weboberflaeche, acme = Let's Encrypt, central = Zertifikat aus der Zertifikatsverwaltung mit `cert_id`), `acme_domain` (ipv64-Domain), `acme_prefix`, `acme_email`, `acme_staging`. Den Abruf startet die Oberflaeche (Nutzungsbedingungen von Let's Encrypt).",
         "responses": {
           "200": {
             "description": "OK",
@@ -15848,6 +16145,10 @@
                                 },
                                 "enabled": {
                                   "type": "boolean"
+                                },
+                                "hint_key": {
+                                  "type": "string",
+                                  "description": "Schlüssel eines Hinweistexts zum Bereich (fehlt = keiner)"
                                 }
                               }
                             }
@@ -16160,6 +16461,10 @@
                                 },
                                 "enabled": {
                                   "type": "boolean"
+                                },
+                                "hint_key": {
+                                  "type": "string",
+                                  "description": "Schlüssel eines Hinweistexts zum Bereich (fehlt = keiner)"
                                 }
                               }
                             }
@@ -16450,6 +16755,10 @@
                                 },
                                 "enabled": {
                                   "type": "boolean"
+                                },
+                                "hint_key": {
+                                  "type": "string",
+                                  "description": "Schlüssel eines Hinweistexts zum Bereich (fehlt = keiner)"
                                 }
                               }
                             }
@@ -16613,6 +16922,12 @@
                         "all"
                       ],
                       "description": "API-Log: jede Anfrage an /api/ als Zeile im Log (off = aus, keys = nur per API-Key, all = auch die Oberfläche); unabhängig vom Level, ohne Inhalte"
+                    },
+                    "known_modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   }
                 }
@@ -23315,6 +23630,14 @@
                     "public": {
                       "type": "boolean",
                       "description": "auch aus dem Internet (Standard: nur eigenes Netz)"
+                    },
+                    "cert": {
+                      "type": "string",
+                      "description": "Zertifikat der Oberfläche (HTTPS-Port und Name am Eingang): auto (passend zum Namen, sonst selbst signiert), self oder Kennung aus /certs"
+                    },
+                    "cert_from_env": {
+                      "type": "boolean",
+                      "description": "NODE64_TLS_CERT gesetzt: der HTTPS-Port nutzt diese Datei"
                     }
                   }
                 }

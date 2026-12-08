@@ -214,3 +214,18 @@ func TestAPILinkCode(t *testing.T) {
 		t.Fatalf("cancel without linker: %d", st)
 	}
 }
+
+// Basis-Adresse der Node per API: wie im Formular nur http(s), ohne Schraegstrich am Ende.
+func TestAPISettingsBaseURL(t *testing.T) {
+	a := newTestApp(t)
+	_, key := apiKeyUser(t, a, "admin")
+	if code, _ := apiCall(t, a, key, "PUT", "/api/settings", map[string]string{notify.SetBaseURL: "ftp://node.example"}); code != http.StatusUnprocessableEntity {
+		t.Fatalf("invalid base url: %d", code)
+	}
+	if code, _ := apiCall(t, a, key, "PUT", "/api/settings", map[string]string{notify.SetBaseURL: " https://node.example:8443/ "}); code != http.StatusOK {
+		t.Fatalf("base url: %d", code)
+	}
+	if got := a.store.SettingOr(context.Background(), notify.SetBaseURL, ""); got != "https://node.example:8443" {
+		t.Fatalf("stored %q", got)
+	}
+}

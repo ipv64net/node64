@@ -176,10 +176,10 @@ Alle Werkzeuge tragen `readOnlyHint: true`, `destructiveHint: false`. Zeiten sin
 | DNS64 | `dns64_dhcp` | DHCP: Netze, Vergaben, feste Adressen, fremde DHCP-Server, Ereignisse, IPv6-DNS per Router Advertisement |
 | PROXY64 | `proxy_hosts` | Hosts, Ziele, Erreichbarkeit, Zertifikat, Zähler (ohne Header-Werte) |
 | PROXY64 | `proxy_access_log` | Zugriffs-Log, Filter Host, Statusklasse, abgewiesen, Text; Pfade ohne Query |
-| PROXY64 | `proxy_blocked` | Sofortsperren aus Honeypot64, Rate-Limit-Sperren, Blocklisten, Ländersperren |
+| PROXY64 | `proxy_blocked` | Sofortsperren aus Honeypot64, Rate-Limit-Sperren, Blocklisten (v64 Blocklist: angeboten, Zugang, Ablehnung durch ipv64 – nie das Listen-Token), Ländersperren |
 | PROXY64 | `proxy_config` | `part`: `host` (alle Einstellungen eines Hosts), `streams`, `access_lists`, `limits`, `protection`, `settings`, `online` (CDN64), `status`, `stats`, `docker`, `geo_lookup` |
-| Honeypot64 | `honeypot_stats` | Zeitraum: Ereignisse, IPs, Anmeldeversuche, Dienste, Länder, Top-Listen |
-| Honeypot64 | `honeypot_events` | letzte Ereignisse, Filter Quelle, Land, Dienst, Art |
+| Honeypot64 | `honeypot_stats` | Zeitraum: Ereignisse, IPs, Anmeldeversuche, Dienste, Arten, Länder, angegriffene Lücken (`by_cve`), Top-Listen |
+| Honeypot64 | `honeypot_events` | letzte Ereignisse, Filter Quelle, Land, Dienst, Art; bei `token:used` der Name der benutzten Köder-Zugangsdaten (`bait_used`) |
 | Honeypot64 | `honeypot_lookup_ip` | alles lokal zu einer IP (Honeypot, mit Recht auch PROXY64-Sperren und -Log) |
 | Honeypot64 | `honeypot_config` | `part`: `config`, `status`, `catalog`, `watch` (Frühwarnung), `live` |
 | Sonar64 | `sonar64_status` | `part`: `status`, `recent`, `inbound`, `settings` |
@@ -217,7 +217,7 @@ Der Prompt `plan_change` führt durch diese Schritte. Die Server-Hinweise sagen 
 
 | Prompt | Inhalt |
 |---|---|
-| `incident_analysis` | Störung analysieren (Parameter `check` und/oder `time`): Check, Verlauf, PROXY64, DNS64, Audit im selben Zeitraum |
+| `incident_analysis` | Störung analysieren (Parameter `check` und/oder `time`): Check, Verlauf, Monitor64, PROXY64, DNS64, Audit im selben Zeitraum |
 | `weekly_report` | Wochenbericht über alle freigegebenen Bereiche |
 | `security_overview` | Sicherheitslage: Honeypot64 und PROXY64-Sperren, Anmeldungen |
 | `plan_change` | Änderung vorbereiten (Parameter `task`): Endpunkt über `api_reference`, Zustand lesen, Anfrage zeigen und bestätigen lassen |
@@ -273,3 +273,14 @@ Fehler eines Werkzeugs (z. B. Check nicht gefunden, Modul gestoppt) kommen als W
   Problemen `still_failing` und `in_maintenance`; DNS64 bei Listen `hint`/`skipped`/`limit` und bei Einträgen und
   festen DHCP-Adressen `origin` (IPAM64); PROXY64 bei Streams `online_name` und `cdn64_error`. `api_reference` kennt
   die Module IPAM64 und Benutzerverwaltung, `audit_log` den Bereich `ipam64`.
+- **IPAM64:** Bereich `ipam64` mit den Werkzeugen `ipam64_overview`, `ipam64_addresses`, `ipam64_conflicts` und
+  `ipam64_available`. 48 Werkzeuge.
+- **2026-12-08:** Honeypot64: Die Art `token:used` kam als `token:***` an (der Filter für Geheimnisse hielt sie für
+  ein Token) – Arten bleiben jetzt unverändert, der Name der benutzten Köder-Zugangsdaten steht als `bait_used`.
+  Neu in `honeypot_stats`: `by_cve`, `top_hosts`; in `honeypot_config`: `no_bait`, `commands`, `personas`,
+  `hostname`, `vulnerable`, `start_page`, `report_anon`, im Katalog Dienst-Profile und „verwundbar wirken“.
+  `proxy_blocked` nennt zur v64 Blocklist `v64_offered`, `v64_access_manual`, `v64_access_from_account`,
+  `v64_access_rejected` und je Liste `edition`, `fetch_refused`, `fetch_refused_reason` (Feldnamen ohne „token“, der
+  Filter entfernte sie sonst; das Listen-Token selbst gibt es nie). Dazu `no_probe` bei Streams, `split` in den
+  DNS64-Einstellungen, `prefix_iface` bei DynDNS-Zielen, bei Monitor64 `held`/`stale_at` an Werten und `pending`,
+  `items`, `tile` an Diensten.

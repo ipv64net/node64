@@ -140,10 +140,22 @@ func m64Host(c *call, a map[string]any) (map[string]any, error) {
 		if a := strs(m, "accepted"); len(a) > 0 { // als in Ordnung bestaetigt (Zustand bzw. Wert bis accepted_at)
 			s["accepted"] = a
 		}
+		if p := strs(m, "pending"); len(p) > 0 { // Regel-Arten, deren Wartezeit bis zur Meldung laeuft
+			s["pending"] = p
+		}
+		if it := plain(m["items"], 3); it != nil { // je Regel-Art die betroffenen Elemente
+			s["items"] = it
+		}
+		if boolean(m, "tile") {
+			s["tile"] = true // Wert steht auf der Kachel der Uebersicht
+		}
 		var metrics []any
 		for _, x := range asArr(m["metrics"]) {
 			mx := asObj(x)
 			v := obj{"name": str(mx, "name"), "value": round(num(mx, "value"), 3), "unit": str(mx, "unit")}
+			if boolean(mx, "held") { // letzter bekannter Wert, gerade nicht lesbar (stale_at: seit wann)
+				v["held"], v["stale_at"] = true, ts(mx["stale_at"])
+			}
 			if st := asObj(mx["status"]); len(st) > 0 {
 				v["state"] = str(st, "level")
 				if n, ok := st["threshold"].(json.Number); ok && str(st, "level") != "ok" { // Antworten kommen mit UseNumber

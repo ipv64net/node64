@@ -73,7 +73,7 @@ func dns64Config(c *call, a map[string]any) (map[string]any, error) {
 		}
 		for k, v := range pick(s, "port", "bind", "router", "retention_days", "upstream_mode", "list_hours", "block_mode", "cache_size", "anonymize", "allow_nets",
 			"doh", "dot", "doq", "doh_port", "dot_port", "names", "cert_mode", "cert_id", "notify_upstream", "notify_lists", "acme_domain", "acme_prefix", "acme_staging",
-			"upstream_count", "firefox_canary", "rebind", "rebind_allow", "mdns", "docker", "docker_ip", "docker_domains") {
+			"upstream_count", "firefox_canary", "rebind", "rebind_allow", "split", "mdns", "docker", "docker_ip", "docker_domains") {
 			out[k] = v
 		}
 		ups := []any{}
@@ -376,7 +376,7 @@ func proxyConfig(c *call, a map[string]any) (map[string]any, error) {
 		for _, e := range list {
 			m := asObj(e)
 			x := pick(m, "id", "name", "enabled", "listen_port", "tcp", "udp", "target_host", "target_port", "tls_cert_id", "cert_name", "running", "geo_mode",
-				"geo_countries", "bw_down_mbit", "bw_up_mbit", "proxy_protocol", "online_name", "cdn64_error", "created_at", "updated_at")
+				"geo_countries", "bw_down_mbit", "bw_up_mbit", "proxy_protocol", "no_probe", "online_name", "cdn64_error", "created_at", "updated_at")
 			x["reach"], x["listen_errors"] = plain(m["reach"], 2), plain(m["listen_errors"], 2)
 			x["stats"] = pick(asObj(m["stats"]), "connections", "active", "bytes_in", "bytes_out")
 			streams = append(streams, x)
@@ -560,7 +560,7 @@ func dyndnsConfig(c *call, a map[string]any) (map[string]any, error) {
 		tl := []any{}
 		for _, e := range list {
 			m := asObj(e)
-			x := pick(m, "id", "domain", "host", "fqdn", "record_id", "mode4", "fixed4", "mode6", "fixed6", "suffix6", "iface", "enabled", "paused", "status",
+			x := pick(m, "id", "domain", "host", "fqdn", "record_id", "mode4", "fixed4", "mode6", "fixed6", "suffix6", "iface", "prefix_iface", "enabled", "paused", "status",
 				"last_ipv4", "last_ipv6", "last_prefix", "last_ok_at", "last_error_at", "dns_state")
 			x["auth_kind"] = str(m, "token_kind") // Art der Berechtigung, nie das Token selbst
 			if le := str(m, "last_error"); le != "" {

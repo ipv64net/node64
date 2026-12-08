@@ -312,8 +312,12 @@ func proxyBlocked(c *call, _ map[string]any) (map[string]any, error) {
 			if !boolean(m, "enabled") {
 				continue
 			}
-			lists = append(lists, obj{"id": str(m, "id"), "name": clean(str(m, "name"), 80), "entries": i64(m, "entries"), "updated": ts(m["updated"]),
-				"untrusted": obj{"error": clean(str(m, "error"), 200)}}) // Fehler beim Abruf: Antworttext des Servers
+			l := obj{"id": str(m, "id"), "name": clean(str(m, "name"), 80), "entries": i64(m, "entries"), "updated": ts(m["updated"]),
+				"untrusted": obj{"error": clean(str(m, "error"), 200)}} // Fehler beim Abruf: Antworttext des Servers
+			if str(m, "category") == "honeypot" { // v64 Blocklist: geladene Fassung bzw. Ablehnung durch ipv64 ("HTTP 403")
+				l["edition"], l["fetch_refused"], l["fetch_refused_reason"] = str(m, "edition"), boolean(m, "live_denied"), clean(str(m, "live_error"), 20)
+			}
+			lists = append(lists, l)
 		}
 		var geo []any
 		for _, e := range asArr(bl["countries"]) {
@@ -321,7 +325,11 @@ func proxyBlocked(c *call, _ map[string]any) (map[string]any, error) {
 			geo = append(geo, obj{"country": str(m, "code"), "entries": i64(m, "entries"), "untrusted": obj{"error": clean(str(m, "error"), 200)}})
 		}
 		out["blocklists"] = obj{"active": boolean(bl, "active"), "enabled_lists": lists, "blocked_since_start": i64(bl, "blocked"),
-			"blocked_countries": geo, "geo_blocked_since_start": i64(bl, "geo_blocked")}
+			"blocked_countries": geo, "geo_blocked_since_start": i64(bl, "geo_blocked"),
+			// v64 Blocklist: steht nur bei Berechtigung des ipv64-Accounts in der Auswahl; Art des Zugangs ohne das
+			// Listen-Token selbst (Namen ohne "token": der zentrale Filter entfernte sie sonst)
+			"v64_offered": boolean(bl, "v64_offered"), "v64_access_manual": boolean(bl, "token_set"), "v64_access_from_account": boolean(bl, "token_auto"),
+			"v64_access_rejected": clean(str(bl, "token_bad"), 20)}
 	}
 	return out, nil
 }
