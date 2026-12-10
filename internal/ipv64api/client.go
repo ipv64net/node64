@@ -33,7 +33,7 @@ type APIError struct {
 	Code       string // z. B. limit_reached, domain_not_in_account
 	Limit      string // bei limit_reached: welche Grenze (CDN64: domains, subdomains, mappings, tunnels; leer = keine Angabe)
 	Detail     string
-	RetryAfter time.Duration // aus Retry-After (bisher nur HoneypotReport), 0 = keine Angabe
+	RetryAfter time.Duration // aus Retry-After (bei 429/503), 0 = keine Angabe
 }
 
 // Is: ein APIError mit 401 gilt als ErrUnauthorized.
@@ -146,6 +146,8 @@ type Domain struct {
 	IPv6Prefix  *string `json:"ipv6_prefix"`
 	Active      bool    `json:"active"`
 	UpdateToken string  `json:"update_token"`
+	// Records nur bei DomainsRecords (include=records); nil = vom Portal nicht mitgeliefert.
+	Records []Record `json:"records"`
 }
 
 // Record ist ein DNS-Record einer Domain (GET /domains/{domain}/records).
@@ -204,7 +206,7 @@ func (c *Client) do(ctx context.Context, method, key, path string, in any, out a
 		return ErrUnauthorized
 	}
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
-		e := &APIError{Status: resp.StatusCode}
+		e := &APIError{Status: resp.StatusCode, RetryAfter: parseRetryAfter(resp.Header.Get("Retry-After"), time.Now())}
 		var p struct {
 			Detail string `json:"detail"`
 			Code   string `json:"code"`
@@ -252,6 +254,20 @@ func (c *Client) APIKeys(ctx context.Context, key string) ([]APIKey, error) {
 func (c *Client) Domains(ctx context.Context, key string) ([]Domain, error) {
 	var out []Domain
 	return out, c.get(ctx, key, "/domains", &out)
+}
+
+// DomainsRecords liefert alle Domains samt Records in einer Anfrage (GET /domains?include=records) statt einer
+// Anfrage je Domain. ok = false: das Portal kennt include=records nicht, die Records fehlen dann.
+func (c *Client) DomainsRecords(ctx context.Context, key string) (out []Domain, ok bool, err error) {
+	if err = c.get(ctx, key, "/domains?include=records", &out); err != nil {
+		return nil, false, err
+	}
+	for i := range out {
+		if out[i].Records == nil {
+			return out, false, nil
+		}
+	}
+	return out, true, nil
 }
 
 // Records liefert die Records einer Domain.

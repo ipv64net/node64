@@ -1,5 +1,10 @@
 # Changes – DynDNS updater
 
+## 1.7.2 – unreleased
+
+### Fixed
+- “Add target”: on accounts with a very large number of domains the selection “Domains and records from your account” took long to load and ended with “Too many requests (429)”, because the records were requested from ipv64 one domain at a time. The selection now arrives with a single request. If ipv64 does not know the new request yet, it is asked per domain as before and a short pause requested by ipv64 is waited out.
+
 ## 1.7.1 – 2026-12-07
 
 ### Changed

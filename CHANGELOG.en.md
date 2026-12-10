@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- DynDNS: “Add target” – on accounts with a very large number of domains the selection from the account ended with “Too many requests (429)”; it now arrives with a single request.
+
 ## 1.7.22 – 2026-12-10
 
 - Self-update: if shutting down before the restart hangs, Node64 restarts after 90 seconds anyway; if the restart fails, the service exits with an error so that systemd or Docker start it again – also on older package installations (forum 5422).

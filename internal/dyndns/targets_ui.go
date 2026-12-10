@@ -83,9 +83,29 @@ func suffixOf(content string) string {
 	return s.String()
 }
 
+// recordsWait ist die laengste Pause, die recordsPaced auf Bitte der API einlegt.
+const recordsWait = 5 * time.Second
+
+// recordsPaced holt die Records einer Domain und wartet bei "zu viele Anfragen" (429) die von der API genannte
+// Zeit ab, statt die ganze Auswahl scheitern zu lassen (Accounts mit sehr vielen Domains). Die Frist setzt ctx.
+func (m *Module) recordsPaced(ctx context.Context, key, domain string) ([]ipv64api.Record, error) {
+	for {
+		recs, err := m.key.Client().Records(ctx, key, domain)
+		var ae *ipv64api.APIError
+		if err == nil || !errors.As(err, &ae) || ae.Status != http.StatusTooManyRequests || ae.RetryAfter <= 0 || ae.RetryAfter > recordsWait {
+			return recs, err
+		}
+		select {
+		case <-ctx.Done():
+			return nil, err
+		case <-time.After(ae.RetryAfter):
+		}
+	}
+}
+
 // accountNames laedt Domains und Records und fasst sie je Name zusammen (Tokens nur intern).
 func (m *Module) accountNames(ctx context.Context, key string) ([]*pickName, error) {
-	doms, err := m.key.Client().Domains(ctx, key)
+	doms, all, err := m.key.Client().DomainsRecords(ctx, key) // alle Records in einer Anfrage
 	if err != nil {
 		return nil, err
 	}
@@ -100,9 +120,11 @@ func (m *Module) accountNames(ctx context.Context, key string) ([]*pickName, err
 		if !d.Active {
 			continue
 		}
-		recs, err := m.key.Client().Records(ctx, key, d.Name)
-		if err != nil {
-			return nil, err
+		recs := d.Records
+		if !all { // aelteres Portal: je Domain eine Anfrage
+			if recs, err = m.recordsPaced(ctx, key, d.Name); err != nil {
+				return nil, err
+			}
 		}
 		byHost := map[string]*pickName{}
 		for _, rec := range recs {

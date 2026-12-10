@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- DynDNS: „Ziel hinzufügen“ – bei Accounts mit sehr vielen Domains endete die Auswahl aus dem Account mit „Too many requests (429)“; sie kommt jetzt mit einer einzigen Anfrage.
+
 ## 1.7.22 – 2026-12-10
 
 - Selbst-Update: Hängt das Beenden vor dem Neustart, startet Node64 nach 90 Sekunden trotzdem neu; scheitert der Neustart, endet der Dienst mit einem Fehler, damit systemd bzw. Docker ihn wieder starten – auch bei älteren Paket-Installationen (Forum 5422).
