@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+## 1.7.22 – 2026-12-10
+
 - Selbst-Update: Hängt das Beenden vor dem Neustart, startet Node64 nach 90 Sekunden trotzdem neu; scheitert der Neustart, endet der Dienst mit einem Fehler, damit systemd bzw. Docker ihn wieder starten – auch bei älteren Paket-Installationen (Forum 5422).
 - Monitor64: SNMP – antwortet ein Gerät auf die Printer- oder UPS-MIB gar nicht (z. B. QNAP-NAS), fehlen die Werte des Geräteprofils nicht mehr wegen „context deadline exceeded“ (#320).
 - DNS64: „IPv6: DNS per Router Advertisement“ kündigt bei mehreren globalen Adressen einer Schnittstelle die aus dem Netz dieser Schnittstelle an (#321).
