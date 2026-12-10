@@ -1,5 +1,10 @@
 # Änderungen – Healthchecks
 
+## 3.4.1 – 2026-12-10
+
+### Behoben
+- Übersicht: Die Leiste „Ausgewählte“ (Pausieren, Tag, Anwenden) hatte keinen Abstand zur Tabelle darüber und zur Karte „Online-Messungen heute“ darunter (#323).
+
 ## 3.4.0 – 2026-11-30
 
 ### Neu

@@ -1,6 +1,12 @@
 # Monitor64 – Changes
 
-## 0.1.32 – unreleased
+## 0.1.33 – unreleased
+
+Fixed:
+
+- SNMP: if a device does not answer the Printer or UPS MIB at all (e.g. QNAP NAS), waiting for it used up the time limit of the whole query – the device profile was no longer reached and reported “context deadline exceeded”. The profile and custom OIDs are now queried first, and a MIB that has never answered is skipped for 15 minutes (#320).
+
+## 0.1.32 – 2026-12-08
 
 Fixed:
 

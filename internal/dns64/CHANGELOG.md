@@ -1,5 +1,10 @@
 # Änderungen – DNS64
 
+## 1.46.3 – 2026-12-10
+
+### Behoben
+- IPv6: DNS per Router Advertisement – hat eine Schnittstelle mehrere globale IPv6-Adressen (z. B. einen Rest aus einem anderen VLAN), wurde die erste angekündigt, auch wenn sie nicht zum Netz dieser Schnittstelle gehört. Angekündigt wird jetzt die Adresse aus dem Präfix, das der Router in diesem Netz verteilt. Die Auswahl zeigt genau die Adresse, die auch angekündigt wird (eine eingestellte Bind-Adresse wird berücksichtigt) (#321).
+
 ## 1.46.2 – 2026-12-08
 
 ### Neu

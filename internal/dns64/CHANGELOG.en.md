@@ -1,5 +1,10 @@
 # Changes – DNS64
 
+## 1.46.3 – 2026-12-10
+
+### Fixed
+- IPv6: DNS via router advertisement – if an interface has several global IPv6 addresses (e.g. a leftover from another VLAN), the first one was announced even if it does not belong to the network of that interface. The address from the prefix the router distributes in this network is now announced. The selection shows exactly the address that is announced (a configured bind address is taken into account) (#321).
+
 ## 1.46.2 – 2026-12-08
 
 ### New

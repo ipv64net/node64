@@ -28,6 +28,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"time"
@@ -92,9 +93,7 @@ func main() {
 	}
 	err := run()
 	if restartAfterStop.Load() { // Selbst-Update: sauber beendet, jetzt in-place neu (der Starter waehlt die Version)
-		if rerr := selfupdate.Reexec(); rerr != nil {
-			fmt.Fprintln(os.Stderr, "node: restart after update:", rerr)
-		}
+		inPlace.now()
 	}
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "node:", err)
@@ -104,6 +103,47 @@ func main() {
 
 // restartAfterStop: run endete fuer einen Neustart (Selbst-Update).
 var restartAfterStop atomic.Bool
+
+// restartGrace: so lange darf das Beenden vor einem Neustart in-place dauern. Haengt danach noch etwas (Modul,
+// Verbindung), startet die Frist trotzdem neu - sonst liefe der Prozess ohne Oberflaeche weiter, ohne Neustart und
+// ohne Rueckfall (der zaehlt nur Starts). Grosszuegig bemessen: ein langsames, aber laufendes Beenden (Oberflaeche 10 s,
+// je Modul bis 10 s) soll die Frist nicht reissen - sie wirkt auf die Datenbank wie ein hartes Prozessende.
+const restartGrace = 90 * time.Second
+
+// inPlace: Neustart in-place dieses Prozesses (Selbst-Update, Ports der Oberflaeche).
+var inPlace = &restarter{reexec: selfupdate.Reexec, exit: os.Exit,
+	logf: func(format string, a ...any) { fmt.Fprintf(os.Stderr, format+"\n", a...) }}
+
+// restarter startet in-place neu, und zwar genau einmal: vom normalen Weg (now, run ist zu Ende) oder von der Frist
+// (deadline). Scheitert der Neustart, endet der Prozess mit Exit 1, damit Docker bzw. systemd neu starten (auch
+// aeltere Units mit Restart=on-failure).
+type restarter struct {
+	once   sync.Once
+	reexec func() error // kehrt nur bei einem Fehler zurueck
+	exit   func(int)
+	logf   func(format string, a ...any)
+}
+
+// now: jetzt neu starten (normaler Weg).
+func (r *restarter) now() { r.do(0) }
+
+// deadline: nach d neu starten, falls das Beenden bis dahin nicht beim normalen Weg angekommen ist.
+func (r *restarter) deadline(d time.Duration) {
+	time.AfterFunc(d, func() { r.do(d) })
+}
+
+// do: hung > 0 = die Frist ist abgelaufen.
+func (r *restarter) do(hung time.Duration) {
+	r.once.Do(func() {
+		if hung > 0 {
+			r.logf("node: shutdown before the restart did not finish within %s (something is hanging), restarting in place now", hung)
+		}
+		if err := r.reexec(); err != nil {
+			r.logf("node: restart after update: %v", err)
+			r.exit(1)
+		}
+	})
+}
 
 func run() error {
 	cfg, err := config.Load()
@@ -549,7 +589,9 @@ func run() error {
 	// Selbst-Update: stuendlich pruefen (Einstellung), Rueckfall bzw. Erfolg melden
 	upd := selfupdate.New(cfg.DataDir, Version)
 	upd.Backup = st.Backup
-	upd.Restart = func() { restartAfterStop.Store(true); stop() }
+	// Neustart in-place (Selbst-Update, Ports der Oberflaeche): beenden, mit Frist fuer ein haengendes Beenden
+	restartInPlace := func() { restartAfterStop.Store(true); stop(); inPlace.deadline(restartGrace) }
+	upd.Restart = restartInPlace
 	getSetting := func(k, d string) string { return st.SettingOr(ctx, k, d) }
 	if run, _, _ := selfupdate.Running(Version); run != "" {
 		selfupdate.MigrateChannel(getSetting, func(k string) time.Time { return st.SettingSavedAt(ctx, k) },
@@ -590,7 +632,7 @@ func run() error {
 		Cfg: cfg, Store: st, Log: logger, I18n: bundle, Modules: modules, Notify: nfStore, Dispatcher: dispatcher,
 		Sync: syncClient, Linker: syncClient, HC: hcModule, IPv64: ipv64Key, Peer: peerMgr, Version: Version, StartedAt: time.Now(), Restart: stop,
 		Ports: portReg, Edge: edgeSrv, Certs: certMgr, Box: box, Updater: upd,
-		Users: userCluster, Env: envSvc, RestartInPlace: func() { restartAfterStop.Store(true); stop() },
+		Users: userCluster, Env: envSvc, RestartInPlace: restartInPlace,
 	})
 	if err != nil {
 		return err

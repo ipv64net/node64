@@ -137,28 +137,64 @@ func (m *Module) raHaltLocked() {
 }
 
 // raDNS: Adresse, die der Sender auf iface als DNS-Server ankuendigt - nur wenn DNS64 laeuft und dort per IPv6 auf
-// Port 53 antwortet. Bevorzugt ULA (bleibt beim Praefixwechsel gleich), sonst die globale Adresse.
+// Port 53 antwortet. Bevorzugt ULA (bleibt beim Praefixwechsel gleich), sonst die globale Adresse (raPick).
 func (m *Module) raDNS(iface string) []netip.Addr {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if m.engNow.Load() == nil || m.port(ctx) != 53 {
 		return nil
 	}
-	var bind netip.Addr
-	if b, err := netip.ParseAddr(strings.TrimSpace(m.core.SettingOr(ctx, setBind, ""))); err == nil && !b.IsUnspecified() {
-		if b.Is4() {
-			return nil
-		}
-		bind = b
+	bind, ok := m.raBind(ctx)
+	if !ok {
+		return nil
 	}
-	if a := raPick(ifaceAddrs6(iface), bind); a.IsValid() {
+	if a := raPick(ifaceAddrs6(iface), bind, m.raRouted(iface)); a.IsValid() {
 		return []netip.Addr{a}
 	}
 	return nil
 }
 
-// raPick waehlt die DNS-Adresse unter den IPv6-Adressen der Schnittstelle (bind gesetzt: nur diese).
-func raPick(addrs []netip.Addr, bind netip.Addr) netip.Addr {
+// raBind: feste Bind-Adresse von DNS64 (ungueltig = keine, jede Adresse der Schnittstelle kommt in Frage). false bei
+// einer IPv4-Bind-Adresse: DNS64 antwortet dann nicht per IPv6, es wird nichts angekuendigt.
+func (m *Module) raBind(ctx context.Context) (netip.Addr, bool) {
+	if b, err := netip.ParseAddr(strings.TrimSpace(m.core.SettingOr(ctx, setBind, ""))); err == nil && !b.IsUnspecified() {
+		return b, !b.Is4()
+	}
+	return netip.Addr{}, true
+}
+
+// raRouted: Praefixe, die Router auf der Schnittstelle ankuendigen - vom laufenden Sender, sonst aus der letzten
+// Pruefung.
+func (m *Module) raRouted(iface string) []netip.Prefix {
+	if s := m.dh.ra.srv.Load(); s != nil {
+		return raPrefixes(s.Routers(), iface)
+	}
+	if p := m.dh.ra.probe.Load(); p != nil {
+		return raPrefixes(p.Routers, iface)
+	}
+	return nil
+}
+
+// raPrefixes: gueltige Praefixe aus den RAs der Router auf iface.
+func raPrefixes(routers []ra.Router, iface string) []netip.Prefix {
+	var out []netip.Prefix
+	for _, r := range routers {
+		if r.Iface != iface {
+			continue
+		}
+		for _, p := range r.Prefixes {
+			if p.Valid > 0 {
+				out = append(out, p.Prefix)
+			}
+		}
+	}
+	return out
+}
+
+// raPick waehlt die DNS-Adresse unter den IPv6-Adressen der Schnittstelle (bind gesetzt: nur diese). Unter mehreren
+// globalen Adressen gewinnt die, deren Praefix ein Router auf dieser Schnittstelle ankuendigt (routed) - eine Adresse
+// aus einem fremden oder alten Praefix erreichen die Geraete dort nicht unbedingt (#321). Ohne Treffer die erste.
+func raPick(addrs []netip.Addr, bind netip.Addr, routed []netip.Prefix) netip.Addr {
 	if bind.IsValid() {
 		if slices.Contains(addrs, bind) {
 			return bind
@@ -166,12 +202,15 @@ func raPick(addrs []netip.Addr, bind netip.Addr) netip.Addr {
 		return netip.Addr{}
 	}
 	var global netip.Addr
+	match := false
 	for _, a := range addrs {
 		switch {
 		case a.Is6() && a.IsPrivate(): // ULA fc00::/7
 			return a
-		case a.Is6() && a.IsGlobalUnicast() && !global.IsValid():
-			global = a
+		case a.Is6() && a.IsGlobalUnicast() && !match:
+			if in := slices.ContainsFunc(routed, func(p netip.Prefix) bool { return p.Contains(a) }); in || !global.IsValid() {
+				global, match = a, in
+			}
 		}
 	}
 	return global
@@ -243,6 +282,13 @@ func (m *Module) raView(ctx context.Context, scopes []DHCPScope) raView {
 			break
 		}
 	}
+	var routers []ra.Router
+	if s := m.dh.ra.srv.Load(); s != nil {
+		v.Running, v.Err, v.Status, routers = true, s.Err(), s.Status(), s.Routers()
+	} else if p := m.dh.ra.probe.Load(); p != nil {
+		v.Probed, v.ProbeAt, v.ProbeErr, routers = true, p.At, p.Err, p.Routers
+	}
+	bind, bindOK := m.raBind(ctx) // wie der Sender (raDNS): Anzeige und Ankuendigung sollen nicht abweichen
 	own := map[netip.Addr]bool{}
 	ifs, _ := net.Interfaces()
 	for _, ifi := range ifs {
@@ -254,13 +300,11 @@ func (m *Module) raView(ctx context.Context, scopes []DHCPScope) raView {
 		if !sel && (ifi.Flags&net.FlagLoopback != 0 || ifi.Flags&net.FlagUp == 0 || virtualIface(ifi.Name) || len(addrs) == 0) {
 			continue
 		}
-		v.Ifaces = append(v.Ifaces, raIface{Name: ifi.Name, Addrs: addrs, Pick: raPick(addrs, netip.Addr{}), Selected: sel})
-	}
-	var routers []ra.Router
-	if s := m.dh.ra.srv.Load(); s != nil {
-		v.Running, v.Err, v.Status, routers = true, s.Err(), s.Status(), s.Routers()
-	} else if p := m.dh.ra.probe.Load(); p != nil {
-		v.Probed, v.ProbeAt, v.ProbeErr, routers = true, p.At, p.Err, p.Routers
+		var pick netip.Addr
+		if bindOK {
+			pick = raPick(addrs, bind, raPrefixes(routers, ifi.Name))
+		}
+		v.Ifaces = append(v.Ifaces, raIface{Name: ifi.Name, Addrs: addrs, Pick: pick, Selected: sel})
 	}
 	addrs := false
 	for _, r := range routers {

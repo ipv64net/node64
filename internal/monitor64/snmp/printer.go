@@ -3,6 +3,7 @@ package snmp
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/ipv64net/node64/internal/monitor64/model"
 )
@@ -48,10 +49,13 @@ func (c *Collector) collectPrinter(r *round) {
 	if c.isAbsent("printer", r.now) {
 		return
 	}
+	start := time.Now()
 	t, err := walkColumns(r.ctx, r.c, []string{prtSupplyClass, prtSupplyType, prtSupplyDescr, prtSupplyMax, prtSupplyLevel,
 		prtInputType, prtInputMax, prtInputLevel, prtInputName, prtInputDescr, prtLifeCount, hrPrinterState, hrPrinterErr}, c.cfg.MaxRep)
 	if err != nil {
-		r.part.add("Printer-MIB", err, "printer", "supply:", "tray:")
+		if !c.noAnswer(r, "printer", err, len(t.rows()) == 0, start) {
+			r.part.add("Printer-MIB", err, "printer", "supply:", "tray:")
+		}
 		return
 	}
 	present := len(t.col(prtSupplyLevel)) > 0 || len(t.col(hrPrinterState)) > 0
@@ -59,6 +63,7 @@ func (c *Collector) collectPrinter(r *round) {
 	if !present {
 		return
 	}
+	c.seen["printer"] = true
 	// Status
 	ps := model.Service{Key: "printer", Name: model.T("monitor64.svc.printer"), Kind: "printer", Default: true}
 	var parts, errs []string

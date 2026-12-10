@@ -1,5 +1,10 @@
 # Changes – Healthchecks
 
+## 3.4.1 – 2026-12-10
+
+### Fixed
+- Overview: the “Selected” bar (pause, tag, apply) had no spacing to the table above and to the “Online measurements today” card below (#323).
+
 ## 3.4.0 – 2026-11-30
 
 ### New

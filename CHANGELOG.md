@@ -4,6 +4,10 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- Selbst-Update: Hängt das Beenden vor dem Neustart, startet Node64 nach 90 Sekunden trotzdem neu; scheitert der Neustart, endet der Dienst mit einem Fehler, damit systemd bzw. Docker ihn wieder starten – auch bei älteren Paket-Installationen (Forum 5422).
+- Monitor64: SNMP – antwortet ein Gerät auf die Printer- oder UPS-MIB gar nicht (z. B. QNAP-NAS), fehlen die Werte des Geräteprofils nicht mehr wegen „context deadline exceeded“ (#320).
+- DNS64: „IPv6: DNS per Router Advertisement“ kündigt bei mehreren globalen Adressen einer Schnittstelle die aus dem Netz dieser Schnittstelle an (#321).
+- Healthchecks: Abstand der Leiste „Ausgewählte“ zur Tabelle und zur Kontingent-Karte (#323).
 - Honeypot64: Köder mit nachgebildeter API – offene Docker-API, Kubelet und Elasticsearch zeigen einen erfundenen Bestand; was ein Bot starten, ausführen oder löschen will, wird bestätigt und nur erfasst (Image, Befehl, Lösegeld-Notiz). Neue Fallen SMB, LDAP und MongoDB im Profil „full“.
 - Honeypot64: mehr Köder-Dateien (`docker-compose.yml`, `.git-credentials`, `.kube/config`, `backup.zip` …), ein Köder-SSH-Schlüssel und eine Adresse, die nur kennt, wer eine Köder-Datei gelesen hat; Geräte-Rollen als Vorlage (NAS, Router, Web-Server …); über 200 bekannte Lücken; Fingerabdruck auch bei HTTP ohne TLS.
 

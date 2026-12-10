@@ -1,6 +1,12 @@
 # Monitor64 – Änderungen
 
-## 0.1.32 – unveröffentlicht
+## 0.1.33 – unveröffentlicht
+
+Behoben:
+
+- SNMP: Antwortet ein Gerät auf die Printer- oder UPS-MIB gar nicht (z. B. QNAP-NAS), verbrauchte das Warten darauf das Zeitlimit der ganzen Abfrage – das Geräteprofil kam nicht mehr dran und meldete „context deadline exceeded“. Das Profil und eigene OIDs werden jetzt zuerst abgefragt, und eine MIB, die nie geantwortet hat, wird 15 Minuten übersprungen (#320).
+
+## 0.1.32 – 2026-12-08
 
 Behoben:
 
