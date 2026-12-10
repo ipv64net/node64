@@ -5085,13 +5085,21 @@
       "saved_as": "saved: {profile}",
       "intro": "Switch on what should be online. Port and bait can be changed; the state shows whether the port is free, open or used by another part of Node64.",
       "presets": "Template:",
+      "roles": "Device role:",
+      "roles_hint": "Fills the table with a coherent selection for one device – an address with a great many different services stands out as a trap. Nothing is saved until you click “Save”.",
       "preset": {
         "minimal": "Minimal",
         "standard": "Standard",
         "full": "Full",
         "free": "Switch on all free",
         "none": "All off",
-        "proxy": "Only via PROXY64"
+        "proxy": "Only via PROXY64",
+        "role_nas": "NAS",
+        "role_virt": "Virtualisation host",
+        "role_web": "Web and developer server",
+        "role_router": "Router",
+        "role_smarthome": "Smart home",
+        "role_office": "Office (Windows network)"
       },
       "unsaved": "Template applied – not saved yet. Check it and confirm with “Save”.",
       "on": "On",
@@ -5148,7 +5156,10 @@
         "smtps": "SMTP over TLS (SMTPS): logins recorded and rejected, no relay",
         "imaps": "IMAP over TLS (IMAPS): logins recorded and rejected",
         "pop3s": "POP3 over TLS (POP3S): logins recorded and rejected",
-        "socks": "SOCKS proxy (bots looking for open proxies)"
+        "socks": "SOCKS proxy (bots looking for open proxies)",
+        "smb": "SMB / Windows shares (sign-in with user, domain and computer name)",
+        "ldap": "LDAP directory (sign-in, search requests)",
+        "mongodb": "MongoDB without access control (delete commands and ransom notes are only recorded)"
       },
       "tcp": {
         "445": "SMB / Windows shares (connection, first bytes)",
@@ -5170,9 +5181,9 @@
         "portainer": "Portainer",
         "homeassistant": "Home Assistant",
         "webmin": "Webmin",
-        "docker": "Docker API without TLS",
-        "elastic": "Elasticsearch API",
-        "kubelet": "Kubernetes kubelet API",
+        "docker": "Open Docker API (which image and command a bot wants to start)",
+        "elastic": "Open Elasticsearch (indices; deletions and ransom notes are only recorded)",
+        "kubelet": "Kubernetes kubelet with anonymous access (commands in pods are only recorded)",
         "proxy": "Open HTTP proxy (CONNECT is refused)",
         "ollama": "Open AI server (Ollama API)"
       },

@@ -3,8 +3,11 @@ package honeypot
 import (
 	"bytes"
 	"crypto/md5"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
+	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/ipv64net/node64/internal/fingerprint"
@@ -17,7 +20,9 @@ import (
 //   - HASSH (Salesforce) aus dem SSH_MSG_KEXINIT des Clients: MD5 (hex) ueber
 //     kex_algorithms;encryption_algorithms_client_to_server;mac_algorithms_client_to_server;compression_algorithms_client_to_server.
 //
-// Event.Fingerprint ist "ja4:<ja4>" bzw. "hassh:<md5>". Mitgeschnitten werden hoechstens sensorFPMax Bytes; was
+//   - h1 (eigenes Verfahren, H10) aus dem Kopf einer unverschluesselten HTTP-Anfrage, siehe sensorH1.
+//
+// Event.Fingerprint ist "ja4:<ja4>", "hassh:<md5>" bzw. "h1:<wert>". Mitgeschnitten werden hoechstens sensorFPMax Bytes; was
 // laenger ist oder nicht passt, bekommt keinen Fingerabdruck.
 
 const sensorFPMax = 8 << 10
@@ -75,7 +80,72 @@ func sensorFingerprint(b []byte) (fp string, more bool) {
 		}
 		return "", more
 	}
+	if m, ok := sensorH1Method(b); ok { // H10: unverschluesseltes HTTP (Reihenfolge der Kopfzeilen)
+		if m == "" {
+			return "", true
+		}
+		i := bytes.Index(b, []byte("\r\n\r\n"))
+		if i < 0 {
+			return "", true
+		}
+		return sensorH1(m, b[:i]), false
+	}
 	return "", false
+}
+
+// sensorHTTPMethods: Methoden, an denen eine HTTP-Anfrage erkannt wird, mit dem Kuerzel fuer den Fingerabdruck.
+var sensorHTTPMethods = map[string]string{"GET": "ge", "POST": "po", "HEAD": "he", "PUT": "pu", "DELETE": "de", "OPTIONS": "op",
+	"PATCH": "pa", "CONNECT": "co", "TRACE": "tr", "PROPFIND": "pr"}
+
+// sensorH1Method erkennt den Anfang einer HTTP-Anfrage: ok = sieht nach HTTP aus, m = Kuerzel der Methode ("" =
+// die Methode ist noch nicht vollstaendig da).
+func sensorH1Method(b []byte) (m string, ok bool) {
+	for i := 0; i < len(b) && i <= 8; i++ {
+		switch {
+		case b[i] == ' ':
+			m = sensorHTTPMethods[string(b[:i])]
+			return m, m != ""
+		case b[i] < 'A' || b[i] > 'Z':
+			return "", false
+		}
+	}
+	return "", len(b) <= 8
+}
+
+// sensorH1 ist der Fingerabdruck einer HTTP/1.x-Anfrage aus dem Kopf (ohne Leerzeile), angelehnt an JA4H, aber ohne
+// Werte: "h1:" + Methode (2) + Version (10/11) + c/n (Cookie da) + r/n (Referer da) + Anzahl der Kopfzeilen (2
+// Stellen) + "_" + die ersten 12 Hex-Zeichen von SHA-256 ueber die Namen der Kopfzeilen (klein, in der gesendeten
+// Reihenfolge, mit Komma). Werkzeuge schicken ihre Kopfzeilen in fester Reihenfolge - so faellt dasselbe Werkzeug
+// hinter vielen Adressen auf, auch ohne TLS. Beispiel: h1:ge11nn04_5d1f3a7c9e02. "" = nicht lesbar.
+func sensorH1(m string, head []byte) string {
+	lines := bytes.Split(head, []byte("\r\n"))
+	ver := "00"
+	switch {
+	case bytes.HasSuffix(lines[0], []byte(" HTTP/1.1")):
+		ver = "11"
+	case bytes.HasSuffix(lines[0], []byte(" HTTP/1.0")):
+		ver = "10"
+	default:
+		return ""
+	}
+	cookie, referer := "n", "n"
+	var names []string
+	for _, l := range lines[1:] {
+		name, _, found := bytes.Cut(l, []byte(":"))
+		if !found || len(name) == 0 || len(name) > 64 {
+			continue
+		}
+		n := strings.ToLower(string(name))
+		switch n {
+		case "cookie":
+			cookie = "c"
+		case "referer":
+			referer = "r"
+		}
+		names = append(names, n)
+	}
+	sum := sha256.Sum256([]byte(strings.Join(names, ",")))
+	return fmt.Sprintf("h1:%s%s%s%s%02d_%s", m, ver, cookie, referer, min(len(names), 99), hex.EncodeToString(sum[:])[:12])
 }
 
 // sensorHASSH berechnet HASSH aus Versionszeile und erstem Binaerpaket (KEXINIT) des Clients. "" und more = true:

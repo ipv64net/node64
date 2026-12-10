@@ -507,9 +507,7 @@ func (s *Sensor) admit(t *trapService, c net.Conn) *trapConn {
 		tc.left.Store(sensorTelBudget)
 	case SvcHTTP, SvcHTTPS:
 		tc.left.Store(sensorWebBudget)
-		if t.key.Service == SvcHTTPS {
-			tc.fp = &sensorFPCap{} // JA4 (sensor_fp.go)
-		}
+		tc.fp = &sensorFPCap{} // HTTPS: JA4, HTTP: Reihenfolge der Kopfzeilen (sensor_fp.go)
 	default:
 		if p := tcpProtos[t.key.Service]; p != nil && p.Budget > 0 {
 			tc.left.Store(p.Budget)

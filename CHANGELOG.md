@@ -4,6 +4,9 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- Honeypot64: Köder mit nachgebildeter API – offene Docker-API, Kubelet und Elasticsearch zeigen einen erfundenen Bestand; was ein Bot starten, ausführen oder löschen will, wird bestätigt und nur erfasst (Image, Befehl, Lösegeld-Notiz). Neue Fallen SMB, LDAP und MongoDB im Profil „full“.
+- Honeypot64: mehr Köder-Dateien (`docker-compose.yml`, `.git-credentials`, `.kube/config`, `backup.zip` …), ein Köder-SSH-Schlüssel und eine Adresse, die nur kennt, wer eine Köder-Datei gelesen hat; Geräte-Rollen als Vorlage (NAS, Router, Web-Server …); über 200 bekannte Lücken; Fingerabdruck auch bei HTTP ohne TLS.
+
 ## 1.7.21 – 2026-12-08
 
 - CDN64: Die CDN64-Server können Besucher, die auf der v64 Blocklist der Honeypot64-Community stehen, schon am Server abweisen – bevor sie den Tunnel oder das Ziel erreichen (cdn64-edge 0.23.0). ipv64 schaltet das zentral für alle Namen: aus, nur zählen oder sperren – zum Start wird nur gezählt. Die Freigabeliste aus PROXY64 geht vor.

@@ -2,8 +2,10 @@ package honeypot
 
 import (
 	"context"
+	"crypto/sha256"
 	"crypto/tls"
 	_ "embed"
+	"encoding/hex"
 	"encoding/json"
 	"html"
 	"io"
@@ -124,10 +126,14 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 	if web && lure && !s.noBait.Load() && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 		bait = sensorBaitFile(r.URL.Path) // Koeder-Datei mit Koeder-Zugangsdaten (sensor_bait.go)
 	}
+	canary := web && lure && s.baitPathHit(r.URL.Path) // Adresse, die nur in den Koeder-Dateien steht (sensor_bait.go)
 	page := ""
 	if !owasp && kind != KindHTTPExploit {
 		if web {
 			page = sensorPageFor(t.key.Page, r.URL.Path)
+			if canary {
+				page = "admin"
+			}
 		} else if sensorHTTPAppMain(persona, r.URL.Path) {
 			page = sensorPersonaPage[persona]
 		}
@@ -161,6 +167,16 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 			kind = KindHTTPExploit
 		}
 	}
+	call := ""
+	if !web {
+		call = sensorAppCall(persona, r, body) // Docker-API, Kubelet, Elasticsearch: etwas starten, ausfuehren, loeschen (sensor_http_h10.go)
+	}
+	if call != "" {
+		tags = append(tags, call)
+		if !owasp && !isLogin {
+			kind = KindHTTPExploit
+		}
+	}
 	if cve := sensorCVE(r, body); cve != "" { // bekannte Luecke (sensor_cve.go)
 		tags = append(tags, "cve="+cve)
 		if !owasp && !isLogin && kind != KindScannerResch {
@@ -178,12 +194,19 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 	if r.TLS != nil && r.TLS.ServerName != "" { // angefragter Name (SNI), z. B. Bots, die Namen aus CT-Logs lesen
 		tags = append(tags, "sni="+r.TLS.ServerName)
 	}
+	if len(body) > 0 { // Hash des gelesenen Bodys: dieselbe Nutzlast faellt hinter vielen Adressen auf
+		sum := sha256.Sum256(body)
+		tags = append(tags, "sha="+hex.EncodeToString(sum[:8]))
+	}
 	e.Kind, e.Page, e.Detail = kind, page, strings.Join(tags, ",")
 	if isLogin {
 		e.Username, e.Password = user, pass
 		s.login(e)
 	} else {
 		s.emit(e)
+	}
+	if canary {
+		s.baitEmit(e, "adminurl")
 	}
 	if tok, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok { // Koeder-Token als Bearer
 		s.baitUsed(e, strings.TrimSpace(tok))
@@ -206,7 +229,7 @@ func (s *Sensor) serveHTTP(t *trapService, w http.ResponseWriter, r *http.Reques
 	case dev != nil && !owasp && persona != PersonaWebmin: // Webmin: Login-Seite der Anwendung
 		dev.reply(w, isLogin)
 	case !web:
-		sensorHTTPApp(w, r, persona, pid, isLogin)
+		sensorHTTPApp(w, r, persona, pid, isLogin, call)
 	case page != "":
 		h.Set("Content-Type", "text/html; charset=UTF-8")
 		h.Set("Cache-Control", "no-store")
@@ -381,9 +404,13 @@ func sensorFormHTML(title, heading, button, action, userLabel, uf, pf, extra str
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>` + title + `</title>
-<style>body{font-family:sans-serif;background:#f2f2f2;margin:0}form{max-width:320px;margin:12vh auto;background:#fff;padding:24px;border:1px solid #ddd}
-label{display:block;margin:8px 0 4px}input[type=text],input[type=password]{width:100%;box-sizing:border-box;padding:8px}
-button{margin-top:16px;padding:8px 16px}.err{color:#b00}</style>
+<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#eef1f4;color:#1f2933;margin:0}
+form{max-width:340px;margin:12vh auto;background:#fff;padding:28px 28px 24px;border:1px solid #d9dee4;border-radius:6px;box-shadow:0 2px 8px rgba(0,0,0,.08)}
+h1{font-size:20px;font-weight:600;margin:0 0 18px}label{display:block;font-size:13px;margin:12px 0 4px;color:#52606d}
+input[type=text],input[type=password]{width:100%;box-sizing:border-box;padding:9px 10px;border:1px solid #c5ccd3;border-radius:4px;font-size:14px}
+input[type=text]:focus,input[type=password]:focus{outline:0;border-color:#3b82c4;box-shadow:0 0 0 2px rgba(59,130,196,.25)}
+button{margin-top:18px;width:100%;padding:10px 16px;border:0;border-radius:4px;background:#2f6fb0;color:#fff;font-size:14px;font-weight:600;cursor:pointer}
+.err{color:#b42318;background:#fdecea;border:1px solid #f5c6c0;border-radius:4px;padding:8px 10px;font-size:13px;margin:0 0 8px}</style>
 </head>
 <body>
 <form method="post" action="` + action + `">

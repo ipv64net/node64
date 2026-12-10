@@ -86,6 +86,7 @@ func (s *Sensor) handleSSH(c *trapConn, keys *sensorSSHKeys) {
 			e := ev(m)
 			e.Detail = ssh.FingerprintSHA256(key)
 			s.login(e)
+			s.baitKeyUsed(e, e.Detail) // Koeder-Schluessel aus id_rsa/id_ed25519 (sensor_bait.go)
 			return nil, errSensorDenied
 		},
 		KeyboardInteractiveCallback: func(m ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {

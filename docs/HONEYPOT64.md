@@ -30,7 +30,7 @@ Bridge-Netz sehen manche Docker-Versionen statt der Angreifer die Adresse des Do
 |---|---|---|
 | `NODE64_MODE` | – | `honeypot` schaltet den Modus ohne Oberfläche ein; andere Werte sind ein Fehler |
 | `NODE64_HONEYPOT_PROFILE` | `standard` | `minimal`, `standard` oder `full` (Tabelle unten) |
-| `NODE64_HONEYPOT_SERVICES` | – | eigene Dienste statt des Profils, z. B. `ssh:22,ssh:2222,http:80,https:443,tcp:3389`; Dienste `ssh`, `telnet`, `http`, `https`, `tcp`, `ftp`, `smtp`, `pop3`, `imap`, `smtps`, `pop3s`, `imaps` (Mail mit TLS), `mqtt`, `mysql`, `postgres`, `mssql`, `redis`, `rdp`, `vnc`, `mikrotik-api`, `snmp` (UDP), `sip` (UDP); bei `http`/`https` optional ein Köder als dritter Teil (`http:80:wp-login`, möglich: `generic`, `wp-login`, `phpmyadmin`, `admin`). Unbekannte Dienste, doppelte Ports oder ungültige Ports verhindern den Start |
+| `NODE64_HONEYPOT_SERVICES` | – | eigene Dienste statt des Profils, z. B. `ssh:22,ssh:2222,http:80,https:443,tcp:3389`; Dienste `ssh`, `telnet`, `http`, `https`, `tcp`, `ftp`, `smtp`, `pop3`, `imap`, `smtps`, `pop3s`, `imaps` (Mail mit TLS), `mqtt`, `mysql`, `postgres`, `mssql`, `redis`, `rdp`, `vnc`, `mikrotik-api`, `snmp` (UDP), `sip` (UDP), `smb`, `ldap`, `mongodb`; bei `http`/`https` optional ein Köder als dritter Teil (`http:80:wp-login`, möglich: `generic`, `wp-login`, `phpmyadmin`, `admin`). Unbekannte Dienste, doppelte Ports oder ungültige Ports verhindern den Start |
 | `NODE64_HONEYPOT_SCAN` | `1` | Port-Scan-Erkennung (`1`/`0`) |
 | `NODE64_HONEYPOT_BAIT` | `1` | Köder-Dateien der Web-Fallen (`1`/`0`), siehe [Ports](#ports) |
 | `NODE64_HONEYPOT_COMMANDS` | `0` | SSH und Telnet: Befehle annehmen (`1`/`0`), siehe [Ports](#ports) |
@@ -64,11 +64,14 @@ Die übrigen Variablen der Node (Weboberfläche, Admin, TLS) werden in diesem Mo
 |---|---|
 | `minimal` | SSH 22, HTTP 80 (für kleine Geräte) |
 | `standard` | SSH 22 und 2222, Telnet 23, HTTP 80, 8080 und 8123, HTTPS 443 und 8006, FTP 21, SMTP 25, IMAP 143, MQTT 1883, MySQL 3306, Redis 6379, RDP 3389, VNC 5900, MikroTik-API 8728, TCP 8291 (Winbox) |
-| `full` | wie `standard`, dazu Telnet 2323, SMTP 587, POP3 110, MSSQL 1433, PostgreSQL 5432, MikroTik-API mit TLS 8729, SNMP UDP 161, SIP UDP 5060, HTTP 2375, 3000, 5000, 9200, HTTPS 4444, 5001, 8007, 8443, 9443, 10000, 10250, 10443 und TCP 445, 27017, dazu SOCKS 1080, HTTP 3128 und 8888 (offener Proxy) und HTTP 11434 (offener KI-Server) |
+| `full` | wie `standard`, dazu Telnet 2323, SMTP 587, POP3 110, MSSQL 1433, PostgreSQL 5432, MikroTik-API mit TLS 8729, SNMP UDP 161, SIP UDP 5060, HTTP 2375, 3000, 5000, 9200, HTTPS 4444, 5001, 8007, 8443, 9443, 10000, 10250, 10443, dazu SMB 445, LDAP 389 und MongoDB 27017, SOCKS 1080, HTTP 3128 und 8888 (offener Proxy) und HTTP 11434 (offener KI-Server) |
 
 **Login-Fallen:** FTP, SMTP (AUTH PLAIN/LOGIN, kein Relay), POP3, IMAP (auch mit TLS: SMTPS 465, POP3S 995, IMAPS 993 –
 in keinem Profil, nur eigene Auswahl), MQTT, PostgreSQL, MySQL, MSSQL, Redis, MikroTik-API, RDP (nur Benutzername), VNC (nur Versuch), SNMP (Community) und SIP (Benutzername) nehmen Anmeldungen an, lehnen jede
 ab und erfassen Benutzername und Passwort – wie SSH und Telnet. Reine TCP-Ports erfassen Verbindung und erste Bytes.
+SMB (445) handelt die Verbindung aus und nimmt die NTLM-Anmeldung an: erfasst werden Benutzer, Domain und Rechnername
+(`smb:bruteforce`), nicht die Antwort auf die Challenge; es gibt keine Freigaben und kein Dateisystem. LDAP (389, nur
+TCP) erfasst Bind-DN und Passwort (`ldap:bruteforce`) und notiert Suchanfragen.
 
 **Fallen ohne Login:** Nicht jeder Bot probiert Passwörter.
 - *Offene Proxys:* SOCKS (1080, SOCKS4/4a/5) und der Köder `proxy` (HTTP 3128 und 8888) lehnen jede Anfrage ab und
@@ -81,14 +84,30 @@ ab und erfassen Benutzername und Passwort – wie SSH und Telnet. Reine TCP-Port
 - *Offener KI-Server:* Der Köder `ollama` (HTTP 11434) antwortet wie ein offener Ollama-Server mit einem Modell. Wer
   ein Modell laden oder rechnen lassen will (auch über `/v1/chat/completions`), wird als `http:exploit` mit
   `ai=<endpunkt>` erfasst und bekommt einen Fehler der API; erzeugt wird nichts.
+- *Offene Docker-API:* Der Köder `docker` (HTTP 2375) antwortet wie eine Docker-API ohne TLS und Anmeldung:
+  `/version`, `/info`, `/containers/json` liefern einen kleinen erfundenen Bestand. Image holen, Container anlegen,
+  starten oder darin etwas ausführen wird bestätigt und nur erfasst – `http:exploit` mit
+  `docker=create,image=<image>,privileged,bind=<pfad>,cmd=<befehl>`. Es gibt keinen Container, und die Falle hat keine
+  Verbindung zur Docker-Anbindung der Node.
+- *Kubelet mit anonymem Zugriff:* Der Köder `kubelet` (HTTPS 10250) beantwortet `/pods` und `/healthz`; Befehle in
+  Pods (`/run/…`, `/exec/…`) stehen als `kubelet=run,pod=<ns/pod/container>,cmd=<befehl>` im Ereignis.
+- *Offenes Elasticsearch:* Der Köder `elastic` (HTTP 9200) zeigt drei erfundene Indizes. Löschen (`es=delete,index=…`)
+  und das Hinterlegen einer Notiz (`es=doc,index=…`, der Text als Anfang der Nutzlast) werden bestätigt und erfasst.
+- *Offene MongoDB:* Die Falle `mongodb` (27017) wirkt wie eine Datenbank ohne Zugriffsschutz mit einer erfundenen
+  Datenbank. Lösch- und Schreib-Befehle werden bestätigt und als `db:exploit` erfasst (Befehl, Datenbank, Sammlung
+  und der Anfang des Dokuments – so wird die Notiz der Lösegeld-Bots lesbar); gespeichert wird nichts.
 
 **Köder-Dateien:** Auf Pfaden, die Bots nach vergessenen Dateien absuchen (`/.env`, `/.git/config`,
-`/wp-config.php.bak`, `/backup.sql`, `/config.json`, `/.vscode/sftp.json`), liefern die Web-Fallen eine kleine
+`/wp-config.php.bak`, `/backup.sql`, `/config.json`, `/.vscode/sftp.json`, seit 0.28.0 auch `/docker-compose.yml`,
+`/.git-credentials`, `/.npmrc`, `/.docker/config.json`, `/config/database.yml`, `/.kube/config`, `/terraform.tfstate`,
+`/backup.sql.gz`, `/backup.zip`, `/www.tar.gz`, `/.ssh/id_rsa`), liefern die Web-Fallen eine kleine
 erfundene Datei mit Köder-Zugangsdaten statt 403 bzw. 404 (Ereignis `http:exploit` mit `bait=<datei>`). Die Werte
 gibt es nur an diesem Sensor, sie wechseln täglich und sehen nicht aus wie Schlüssel großer Anbieter. Benutzt jemand
 einen ausgegebenen Wert in den folgenden 30 Tagen an einer Falle dieses Sensors (Passwort bei SSH, FTP, Web-Login …
 oder als Bearer-Token), entsteht zusätzlich das Ereignis `token:used` mit `token=<name>,issued=<tag>` – ein sicheres
-Zeichen, dass die Datei ausgewertet wurde. Köder-Dateien und die Webshell-Antwort gibt es nur an den eigenen
+Zeichen, dass die Datei ausgewertet wurde. Dasselbe gilt für den Köder-SSH-Schlüssel aus `id_rsa` bzw. `id_ed25519`
+(die SSH-Falle erkennt ihn am Fingerabdruck: `token=sshkey,issued=<tag>`) und für die Adresse `ADMIN_URL` aus `.env`
+und `config.json`, die es nur in den Köder-Dateien gibt (`token=adminurl`). Köder-Dateien und die Webshell-Antwort gibt es nur an den eigenen
 Fallen-Ports, nicht am PROXY64-Köder (der antwortet unter den echten Namen). Abschalten: im Modul unter Einstellungen „Köder-Dateien ausliefern“, ohne
 Oberfläche `NODE64_HONEYPOT_BAIT=0`.
 
@@ -102,7 +121,7 @@ die übliche Prüfung der Bots `/bin/busybox <WORT>`. Der Server wirkt damit wie
 Verkehr an – deshalb ist der Schalter aus, bis man ihn bewusst einschaltet.
 
 **Bekannte Lücken:** Sieht eine Anfrage an eine Web-Falle nach einem Versuch auf eine bekannte, häufig angegriffene
-Lücke aus (über 120, darunter PHP2Shell, React2Shell, Log4Shell, SharePoint, Exchange, Fortinet, Ivanti, viele Router
+Lücke aus (über 200, darunter PHP2Shell, React2Shell, Log4Shell, SharePoint, Exchange, Fortinet, Ivanti, viele Router
 und Kameras), steht die Nummer im Ereignis (`cve=CVE-…`) und es zählt als `http:exploit`. Ein Etikett heißt „sah nach
 einem Versuch aus“ – ausgeführt wird nichts, und ob der Angriff funktioniert hätte, ist damit nicht gesagt. Die Liste
 ist fest im Programm und kommt nicht von einem Server; neue Lücken kommen mit einem Update von Node64. Die Übersicht
@@ -110,7 +129,7 @@ zeigt die häufigsten unter „Was wurde angegriffen“ → „Angegriffene Lüc
 
 **UDP:** SNMP und SIP laufen über UDP – bei Docker ohne `--network host` die Ports mit `/udp` veröffentlichen (`-p 161:161/udp -p 5060:5060/udp`). SNMP antwortet nie, SIP nur kurz und nie größer als die Anfrage (kein Missbrauch als Verstärker).
 
-**Fingerabdrücke:** Bei HTTPS (und TLS an TCP-Ports) entsteht ein JA4-, bei SSH ein HASSH-Fingerabdruck des Werkzeugs; er steht an jedem Ereignis, in der Rangliste und geht mit der Meldung an ipv64.
+**Fingerabdrücke:** Bei HTTPS (und TLS an TCP-Ports) entsteht ein JA4-, bei SSH ein HASSH-Fingerabdruck des Werkzeugs, bei HTTP ohne TLS seit 0.28.0 ein eigener (`h1:…`, aus Methode, Version und der Reihenfolge der Kopfzeilen); er steht an jedem Ereignis, in der Rangliste und geht mit der Meldung an ipv64 – seit 0.28.0 auch je gemeldeter Quelle. Sendet eine Anfrage Daten mit, steht ein Hash davon im Detail (`sha=…`), damit dieselbe Nutzlast hinter vielen Adressen auffällt.
 
 **Geräte-Logins:** Die Web-Köder beantworten die Login-Aufrufe verbreiteter Geräte und Oberflächen (Router wie
 FRITZ!Box, Speedport, OpenWrt; Firewalls und SSL-VPN; NAS; UniFi; Home Assistant; Proxmox; Grafana; Jenkins; Webmin;
@@ -126,10 +145,10 @@ wird nur, was die Falle sendet; erfasst wird bei jedem Profil dasselbe.
 | SSH | **`openssh`** (Debian 12 oder Ubuntu 24.04 je Sensor), `openssh-debian`, `openssh-ubuntu`, `dropbear` | Banner wie `OpenSSH_9.2p1 Debian-2+deb12u…` bzw. `dropbear_2024.8…`, Schlüsseltausch, Verfahren und Host-Schlüssel (RSA, ECDSA, Ed25519) in der Reihenfolge des Originals, soweit Go sie kennt |
 | Telnet | **`busybox`**, `linux` | `<host> login: ` (BusyBox) bzw. `Debian GNU/Linux 12` / `Ubuntu 24.04.x LTS` und dann `<host> login: `, Telnet-Optionen wie das Original |
 | MySQL | **`mysql`** (8.0, `caching_sha2_password`), `mariadb` (10.11 der Distribution), `mariadb11` (11.4) | Version, Fähigkeiten, Zeichensatz und Auth-Plugin passend zur Version (ohne TLS) |
-| HTTP/HTTPS | **`nginx`**, `apache`, `pve`, `webmin`, `homeassistant`, `grafana`, `nas`, `elasticsearch` | Server-Kopf, Fehlerseiten, Status und API-Format wie das Original ohne Anmeldung, schlichte Seiten mit Titel, Zertifikat passend (z. B. Proxmox: `OU=PVE Cluster Node, O=Proxmox Virtual Environment, CN=<host>.<domain>`, von einer „PVE Cluster Manager CA“) |
+| HTTP/HTTPS | **`nginx`**, `apache`, `pve`, `webmin`, `homeassistant`, `grafana`, `nas`, `elasticsearch`, `fortigate`, `docker`, `kubelet` | Server-Kopf, Fehlerseiten, Status und API-Format wie das Original ohne Anmeldung, schlichte Seiten mit Titel, Zertifikat passend (z. B. Proxmox: `OU=PVE Cluster Node, O=Proxmox Virtual Environment, CN=<host>.<domain>`, von einer „PVE Cluster Manager CA“) |
 
 Standard bei HTTP/HTTPS je Port (bzw. Köder): 8006 `pve`, 10000 `webmin`, 8123 `homeassistant`, 3000 `grafana`,
-5000/5001 `nas`, 9200 `elasticsearch`, alle anderen `nginx`. Webserver-Profile (`nginx`, `apache`) zeigen die Köder
+5000/5001 `nas`, 9200 `elasticsearch`, 10443 `fortigate`, 2375 `docker`, 10250 `kubelet`, alle anderen `nginx`. Webserver-Profile (`nginx`, `apache`) zeigen die Köder
 je Pfad wie bisher; Anwendungen antworten wie das Original ohne Anmeldung (z. B. Proxmox `/api2/json/*` → 401
 `{"data":null}`, Home Assistant `/api/` → 401, Grafana `/api/health` mit Version, Elasticsearch `/` mit Knotenname
 und Version 7.17.x). Hostname, Domain, Distribution, Patch-Stände und Zertifikatsdaten (Seriennummer, Ausstellung)
@@ -157,7 +176,10 @@ Als Modul wählt man die Dienste unter Honeypot64 › Einstellungen in einer Tab
 Gruppen: Fernzugriff, Web, Mail, Datenbanken, Router/IoT, Sonstiges): je Zeile ein Schalter, der Port (änderbar),
 bei http/https der Köder und der Zustand des Ports – frei, offen, Fehler oder „belegt von …“ (PROXY64, DNS64, die
 Oberfläche; TCP und UDP getrennt, `udp 161` und `tcp 161` vertragen sich). Die Knöpfe „Minimal“, „Standard“, „Voll“
-füllen die Tabelle wie das Profil, „Alle freien einschalten“ nimmt jeden freien Port dazu, „Alle aus“ leert sie;
+füllen die Tabelle wie das Profil, „Alle freien einschalten“ nimmt jeden freien Port dazu, „Alle aus“ leert sie.
+Daneben stehen Geräte-Rollen (NAS, Virtualisierungs-Host, Web- und Entwickler-Server, Router, Smart Home, Büro): Sie
+füllen die Tabelle mit einer stimmigen Auswahl für ein Gerät – eine Adresse, die zugleich NAS, Router, Datenbank und
+Steuerung ist, fällt Scannern als Falle auf. Eine Rolle wird als eigene Auswahl gespeichert;
 gespeichert wird erst mit „Speichern“. Unter „Weitere Einträge“ läuft ein Dienst mehrfach (z. B. `ssh` auf 22 und
 2200). Entspricht die Auswahl genau einem Profil, wird sie als dieses Profil gespeichert (neue Dienste späterer
 Versionen kommen dann dazu), sonst als eigene Liste. Die Textliste „dienst port [köder]“ gibt es weiter unter

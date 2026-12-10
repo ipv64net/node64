@@ -96,6 +96,8 @@
 					<div class="d-flex flex-wrap align-items-center gap-1 mb-2">
 						<span class="small text-body-secondary me-1">{{.T "honeypot.cat.presets"}}</span>
 						{{range $d.CatPresets}}<button class="btn btn-sm btn-outline-secondary" type="submit" name="preset" value="{{.}}" formnovalidate>{{$.T (printf "honeypot.cat.preset.%s" .)}}</button>{{end}}
+						<span class="small text-body-secondary ms-2 me-1" title="{{$.T "honeypot.cat.roles_hint"}}">{{.T "honeypot.cat.roles"}}</span>
+						{{range $d.CatRoles}}<button class="btn btn-sm btn-outline-secondary" type="submit" name="preset" value="{{.}}" formnovalidate title="{{$.T "honeypot.cat.roles_hint"}}">{{$.T (printf "honeypot.cat.preset.%s" .)}}</button>{{end}}
 					</div>
 					{{if eq $d.Cfg.Profile "proxy"}}<input type="hidden" name="proxy_only" value="1">
 					<div class="alert alert-info small py-2"><i class="bi bi-diagram-3"></i> {{.T "honeypot.cat.proxy_hint"}} <a href="/cdn64/security#honeypot">{{.T "honeypot.cat.proxy_link"}}</a></div>{{end}}

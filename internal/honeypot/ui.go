@@ -309,13 +309,14 @@ type settingsData struct {
 	CatExtras   []uiCatRow
 	CatServices []string // Auswahl der eigenen Zeilen
 	CatPresets  []string
-	CatUnsaved  bool   // Vorlage uebernommen, noch nicht gespeichert
-	CatLow      bool   // Auswahl enthaelt Ports unter 1024
-	SavedAs     string // gespeichertes Profil (custom = eigene Auswahl)
-	UIPorts     string // Ports der Oberflaeche ("" = unbekannt)
-	TextOpen    bool   // Textliste aufgeklappt (dort gespeichert)
-	ServiceList string // bekannte Dienste (Hinweis der Textliste)
-	HostAuto    string // erzeugter Hostname der Fallen (Platzhalter, wenn keiner eingestellt ist)
+	CatRoles    []string // Geraete-Rollen als Vorlage (types.go)
+	CatUnsaved  bool     // Vorlage uebernommen, noch nicht gespeichert
+	CatLow      bool     // Auswahl enthaelt Ports unter 1024
+	SavedAs     string   // gespeichertes Profil (custom = eigene Auswahl)
+	UIPorts     string   // Ports der Oberflaeche ("" = unbekannt)
+	TextOpen    bool     // Textliste aufgeklappt (dort gespeichert)
+	ServiceList string   // bekannte Dienste (Hinweis der Textliste)
+	HostAuto    string   // erzeugter Hostname der Fallen (Platzhalter, wenn keiner eingestellt ist)
 
 	// Log-Sensor und Syslog (H5)
 	LogRows     []LogFile     // Zeilen des Formulars (eingestellte Dateien + leere Zeilen)
@@ -529,6 +530,7 @@ func (m *Module) settingsView(r *http.Request, c ModuleConfig, lines string, err
 	d.HostAuto = m.ident(r.Context(), auto).host
 	d.CatRows, d.CatExtras, d.CatLow = m.catView(r, catf, m.catStates(r.Context()))
 	d.CatServices, d.CatPresets, d.ServiceList = KnownServices(), catPresets, strings.Join(KnownServices(), ", ")
+	d.CatRoles = RoleNames
 	d.SavedAs, d.UIPorts = m.loadConfig(r.Context()).Profile, m.uiPorts(r.Context())
 	if d.Lines == "" {
 		d.Lines = servicesText(catf.services()) // Textliste = Auswahl der Tabelle

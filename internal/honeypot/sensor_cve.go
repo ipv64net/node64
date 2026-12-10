@@ -177,6 +177,114 @@ var sensorCVERules = []sensorCVERule{
 	cvePath("CVE-2014-8361", "/wanipcn.xml"),
 	cvePath("CVE-2014-2321", "web_shell_cmd.gch"),   // ZTE
 	cveHas("CVE-2012-1823", "-d allow_url_include"), // PHP-CGI
+
+	// H10: weitere haeufig angegriffene Luecken (hinten angehaengt: die Eintraege oben behalten Vorrang)
+	// Router, Kameras, NAS (Botnetze)
+	cvePathHas("CVE-2024-12847", "/setup.cgi", "todo=syscmd"),                    // Netgear DGN
+	cvePathHas("CVE-2024-12856", "/apply.cgi", "adj_time_year"),                  // Four-Faith
+	cvePathHas("CVE-2024-11120", "/datesetting.cgi", "szsrvipaddr"),              // GeoVision
+	cvePathHas("CVE-2024-7029", "/cgi-bin/supervisor/factory.cgi", "action="),    // AVTECH
+	cvePathHas("CVE-2025-1316", "/camera-cgi/admin/param.cgi", "ntp_servername"), // Edimax IC-7100
+	cvePathHas("CVE-2023-52163", "/cgi-bin/cgi_main.cgi", "time_tzsetup"),        // DigiEver
+	cvePathHas("CVE-2023-25717", "/forms/dologin", "$("),                         // Ruckus
+	cvePathHas("CVE-2023-33538", "/userrpm/wlannetworkrpm", "ssid1="),            // TP-Link WR940N
+	cvePathHas("CVE-2019-16920", "/apply_sec.cgi", "ping_ipaddr"),                // D-Link
+	cvePathHas("CVE-2013-7471", "/soap.cgi", "service=wanipconn1"),               // D-Link UPnP
+	cvePathHas("CVE-2026-0625", "/dnscfg.cgi", "dnsprimary"),                     // D-Link DSL
+	cvePath("CVE-2021-35395", "/goform/formwsc"),                                 // Realtek Jungle SDK
+	cvePath("CVE-2021-35395", "/boafrm/formwsc"),
+	cveHas("CVE-2021-33044", "netkeyboard"),               // Dahua
+	cvePath("CVE-2018-17153", "/cgi-bin/network_mgr.cgi"), // WD My Cloud
+	cvePath("CVE-2019-7192", "/photo/p/api/album.php"),    // QNAP Photo Station
+	cvePath("CVE-2019-1653", "/cgi-bin/config.exp"),       // Cisco RV320
+	// Firewalls, VPN, Gateways
+	cvePathHas("CVE-2024-55591", "/ws/cli/open", "local_access_token"),      // FortiOS
+	cvePath("CVE-2025-25257", "/api/fabric/device/status"),                  // FortiWeb
+	cvePathHas("CVE-2024-53704", "/cgi-bin/sslvpnclient", "swap="),          // SonicWall SSL-VPN
+	cveHas("CVE-2022-1040", "accessaction"),                                 // Sophos Firewall
+	cvePath("CVE-2023-3519", "/gwtest/formssso"),                            // Citrix ADC
+	cvePath("CVE-2023-4966", "/oauth/idp/.well-known/openid-configuration"), // Citrix Bleed
+	cvePath("CVE-2024-21893", "/dana-ws/saml20.ws"),                         // Ivanti Connect Secure
+	cvePath("CVE-2023-38035", "/mics/services/micslogservice"),              // Ivanti Sentry
+	cvePath("CVE-2024-29824", "/wsstatusevents/eventhandler.asmx"),          // Ivanti EPM
+	cvePathHas("CVE-2024-7593", "/apps/zxtm/wizard.fcgi", "localusers"),     // Ivanti vTM
+	cvePath("CVE-2026-1281", "/mifs/c/appstore/fob/"),                       // Ivanti EPMM
+	cvePath("CVE-2026-1340", "/mifs/c/aftstore/fob/"),                       // Ivanti EPMM
+	cvePath("CVE-2024-5910", "/os/startup/restore/restoreadmin.php"),        // Palo Alto Expedition
+	cvePath("CVE-2024-9463", "/api/convertcsvtoparquet.php"),                // Palo Alto Expedition
+	cveRaw("CVE-2018-0296", "+cscou+/../+cscoe+"),                           // Cisco ASA
+	cvePath("CVE-2025-20281", "enablestrongswantunnel"),                     // Cisco ISE
+	cvePathHas("CVE-2024-1212", "/access/set", "enableapi"),                 // Progress LoadMaster
+	cveRaw("CVE-2024-41713", "/npm-pwg/..;/"),                               // Mitel MiCollab
+	cvePath("CVE-2022-31814", "/pfblockerng/www/index.php"),                 // pfSense pfBlockerNG
+	// Anwendungen, Verwaltung, Datei-Transfer
+	cvePathHas("CVE-2024-38856", "/webtools/control/", "programexport"), // Apache OFBiz
+	cvePath("CVE-2023-49070", "/webtools/control/xmlrpc"),               // Apache OFBiz
+	cvePath("CVE-2024-51567", "/databases/upgrademysqlstatus"),          // CyberPanel
+	cvePath("CVE-2024-51567", "/ftp/getresetstatus"),
+	cvePathHas("CVE-2025-48703", "/index.php", "acc=changeperm", "t_total"),       // CentOS Web Panel
+	cvePathHas("CVE-2024-4040", "/webinterface/", "<include>"),                    // CrushFTP
+	cveHas("CVE-2024-50623", "vlsync:"),                                           // Cleo Harmony
+	cvePathHas("CVE-2023-0669", "/goanywhere/lic/accept", "bundle="),              // GoAnywhere
+	cvePath("CVE-2025-10035", "/goanywhere/lic/accept/"),                          // GoAnywhere
+	cveHas("CVE-2024-28995", "internaldir=", "internalfile="),                     // SolarWinds Serv-U
+	cvePath("CVE-2024-4885", "/nmapi/recurringreport"),                            // WhatsUp Gold
+	cvePath("CVE-2023-24489", "/documentum/upload.aspx"),                          // Citrix ShareFile
+	cvePath("CVE-2024-4358", "/startup/register"),                                 // Telerik Report Server
+	cvePathHas("CVE-2019-18935", "telerik.web.ui.webresource.axd", "type=rau"),    // Telerik UI
+	cvePath("CVE-2017-9248", "telerik.web.ui.dialoghandler.aspx"),                 // Telerik UI
+	cvePathHas("CVE-2024-23897", "/cli", "remoting=false"),                        // Jenkins CLI
+	cvePathHas("CVE-2021-22205", "/uploads/user", "at&tform"),                     // GitLab ExifTool
+	cvePathHas("CVE-2022-36804", "/rest/api/", "--exec"),                          // Bitbucket
+	cvePath("CVE-2023-22518", "/json/setup-restore"),                              // Confluence
+	cvePath("CVE-2019-11581", "/secure/contactadministrators"),                    // Jira
+	cvePath("CVE-2023-20887", "/saas./resttosaasservlet"),                         // VMware Aria Operations for Networks
+	cvePath("CVE-2025-37164", "/rest/id-pools/executecommand"),                    // HPE OneView
+	cvePathHas("CVE-2025-61757", "groovyscriptstatus", ";.wadl"),                  // Oracle Identity Manager
+	cvePathHas("CVE-2022-46169", "/remote_agent.php", "poller_id"),                // Cacti
+	cvePath("CVE-2022-23131", "/index_sso.php"),                                   // Zabbix
+	cvePath("CVE-2021-29441", "/nacos/v1/auth/users"),                             // Nacos
+	cvePath("CVE-2022-24112", "/apisix/batch-requests"),                           // Apache APISIX
+	cvePath("CVE-2019-7609", "/api/timelion/run"),                                 // Kibana
+	cvePathHas("CVE-2015-1427", "/_search", "script_fields"),                      // Elasticsearch
+	{id: "CVE-2017-12615", method: http.MethodPut, path: []string{".jsp/"}},       // Tomcat
+	cvePathHas("CVE-2025-24893", "solrsearch", "{{async"),                         // XWiki
+	cvePathHas("CVE-2025-57819", "/admin/ajax.php", "module=freepbx", "endpoint"), // FreePBX
+	cvePath("CVE-2025-48827", "replaceadtemplate"),                                // vBulletin
+	cvePath("CVE-2023-34960", "/main/webservices/additional_webservices.php"),     // Chamilo
+	cvePath("CVE-2023-4220", "/bigupload/inc/bigupload.php"),                      // Chamilo
+	cveHas("CVE-2024-8517", "bigup_retrouver_fichiers"),                           // SPIP
+	cveHas("CVE-2023-27372", "page=spip_pass", "oubli="),                          // SPIP
+	// WordPress-Plugins
+	cvePath("CVE-2024-25600", "/bricks/v1/render_element"),                      // Bricks Builder
+	cveHas("CVE-2024-10924", "reallysimplessl/v1/two_fa/skip_onboarding"),       // Really Simple Security
+	cvePath("CVE-2024-27956", "/wp-automatic/inc/csv.php"),                      // WP Automatic
+	cvePath("CVE-2023-6553", "/backup-backup/includes/backup-heart.php"),        // Backup Migration
+	cvePath("CVE-2020-25213", "/wp-file-manager/lib/php/connector.minimal.php"), // WP File Manager
+	// zweites Halbjahr 2026 (Merkmale aus veroeffentlichten Erkennungsregeln und Berichten)
+	cveHas("CVE-2026-63030", "/batch/v1", "author__not_in"), // WordPress (wp2shell)
+	cveHas("CVE-2026-63030", "/batch/v1", "author_exclude"),
+	cveHas("CVE-2026-63030", "user-agent: wp2shell"),
+	cveHas("CVE-2026-41940", "whostmgrsession=", "authorization: basic "),                             // cPanel & WHM
+	cvePath("CVE-2026-39987", "/terminal/ws"),                                                         // marimo
+	{id: "CVE-2026-55255", method: http.MethodPost, path: []string{"/api/v1/responses"}},              // Langflow
+	cvePath("CVE-2026-33017", "/api/v1/build_public_tmp/"),                                            // Langflow
+	cvePathHas("CVE-2026-48282", "/cfide/main/ide.cfm", "action=fileio"),                              // Adobe ColdFusion
+	cvePathHas("CVE-2026-35616", "/api/v1/fabric_device_auth/fortigate/init", "x-ssl-client-verify:"), // FortiClient EMS
+	cveRaw("CVE-2026-76504", "/%6a_security_check"),                                                   // Cisco Catalyst SD-WAN Manager
+	cvePath("CVE-2026-76460", "/admin/api/mnt/session/activelist"),                                    // Cisco ISE
+	cvePath("CVE-2026-93616", "/cpmws/upgradesvcremote"),                                              // Check Point Security Management
+	cvePathHas("CVE-2026-129448", "/roller-services/xmlrpc", "ex:serializable"),                       // Apache Roller
+	cvePath("CVE-2026-75650", "/paypal/transparent/response/"),                                        // Adobe Commerce (StyleSmuggler)
+	cvePathHas("CVE-2026-85706", "/api/v4/", "file.path"),                                             // GitLab
+	cvePathHas("CVE-2026-21589", "/download/resources/", "..::."),                                     // Jira / Confluence
+	cvePath("CVE-2026-2652", "/ajax-api/3.0/jobs/"),                                                   // MLflow
+	// KI- und Entwickler-Dienste
+	{id: "CVE-2023-48022", method: http.MethodPost, path: []string{"/api/jobs"}, has: []string{"entrypoint"}}, // Ray
+	{id: "CVE-2024-37032", method: http.MethodPost, path: []string{"/api/pull"}, has: []string{"../"}},        // Ollama
+	cvePathHas("CVE-2023-1177", "/mlflow/", "file:/"),                                                         // MLflow
+	cvePath("CVE-2024-1561", "/component_server"),                                                             // Gradio
+	{id: "CVE-2025-11953", method: http.MethodPost, path: []string{"/open-url"}},                              // React Native Metro
 }
 
 // sensorCVE liefert die Nummer der Luecke, nach der die Anfrage aussieht ("" = keine).

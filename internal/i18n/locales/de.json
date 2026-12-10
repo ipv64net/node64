@@ -5085,13 +5085,21 @@
       "saved_as": "gespeichert: {profile}",
       "intro": "Schalte ein, was online sein soll. Port und Köder sind änderbar; der Zustand zeigt, ob der Port frei ist, offen oder von einem anderen Teil von Node64 belegt.",
       "presets": "Vorlage:",
+      "roles": "Geräte-Rolle:",
+      "roles_hint": "Füllt die Tabelle mit einer stimmigen Auswahl für ein Gerät – eine Adresse mit sehr vielen verschiedenen Diensten fällt als Falle auf. Gespeichert wird erst mit „Speichern“.",
       "preset": {
         "minimal": "Minimal",
         "standard": "Standard",
         "full": "Voll",
         "free": "Alle freien einschalten",
         "none": "Alle aus",
-        "proxy": "Nur über PROXY64"
+        "proxy": "Nur über PROXY64",
+        "role_nas": "NAS",
+        "role_virt": "Virtualisierungs-Host",
+        "role_web": "Web- und Entwickler-Server",
+        "role_router": "Router",
+        "role_smarthome": "Smart Home",
+        "role_office": "Büro (Windows-Netz)"
       },
       "unsaved": "Vorlage übernommen – noch nicht gespeichert. Prüfen und mit „Speichern“ übernehmen.",
       "on": "An",
@@ -5148,7 +5156,10 @@
         "smtps": "SMTP mit TLS (SMTPS): Anmeldung wird erfasst und abgelehnt, kein Relay",
         "imaps": "IMAP mit TLS (IMAPS): Anmeldung wird erfasst und abgelehnt",
         "pop3s": "POP3 mit TLS (POP3S): Anmeldung wird erfasst und abgelehnt",
-        "socks": "SOCKS-Proxy (Bots, die offene Proxys suchen)"
+        "socks": "SOCKS-Proxy (Bots, die offene Proxys suchen)",
+        "smb": "SMB / Windows-Freigaben (Anmeldung mit Benutzer, Domain und Rechnername)",
+        "ldap": "LDAP-Verzeichnis (Anmeldung, Suchanfragen)",
+        "mongodb": "MongoDB ohne Zugriffsschutz (Lösch-Befehle und Lösegeld-Notizen werden nur notiert)"
       },
       "tcp": {
         "445": "SMB / Windows-Freigaben (Verbindung, erste Bytes)",
@@ -5170,9 +5181,9 @@
         "portainer": "Portainer",
         "homeassistant": "Home Assistant",
         "webmin": "Webmin",
-        "docker": "Docker-API ohne TLS",
-        "elastic": "Elasticsearch-API",
-        "kubelet": "Kubernetes-Kubelet-API",
+        "docker": "Offene Docker-API (welches Image und welchen Befehl ein Bot starten will)",
+        "elastic": "Offenes Elasticsearch (Indizes; Löschen und Lösegeld-Notizen werden nur notiert)",
+        "kubelet": "Kubernetes-Kubelet mit anonymem Zugriff (Befehle in Pods werden nur notiert)",
         "proxy": "Offener HTTP-Proxy (CONNECT wird abgelehnt)",
         "ollama": "Offener KI-Server (Ollama-API)"
       },

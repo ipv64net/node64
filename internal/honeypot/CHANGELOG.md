@@ -1,5 +1,27 @@
 # Änderungen – Honeypot64
 
+## 0.28.0 – 2026-12-10
+
+### Neu
+- Köder mit nachgebildeter API, im Dienste-Katalog schaltbar und im Profil „full“ enthalten:
+  - **Offene Docker-API** (2375): Versions- und Bestandsabfragen bekommen feste, erfundene Antworten. Will ein Bot ein Image holen, einen Container anlegen, starten oder darin etwas ausführen, wird das bestätigt und nur erfasst – Image, Befehl und die auffälligen Schalter stehen im Ereignis (`docker=create,image=…,privileged,bind=…,cmd=…`). Es gibt keinen Container und keine Verbindung zur Docker-Anbindung der Node.
+  - **Kubelet mit anonymem Zugriff** (10250): `/pods` und `/healthz` antworten wie ein falsch eingestellter Knoten; Befehle in Pods (`/run`, `/exec`) werden nur erfasst (`kubelet=run,pod=…,cmd=…`).
+  - **Elasticsearch mit Indizes** (9200): Der Knoten zeigt drei erfundene Indizes. Löschen und das Hinterlegen einer Notiz werden bestätigt und erfasst (`es=delete,index=…`, die Notiz als Anfang der Nutzlast); gespeichert wird nichts.
+- Neue Fallen im Profil „full“ (statt der bloßen TCP-Ports 445 und 27017):
+  - **SMB** (445): Aushandlung und NTLM-Anmeldung. Erfasst werden Benutzer, Domain und Rechnername (neue Art `smb:bruteforce`); die Antwort auf die Challenge wird nicht gespeichert, jede Anmeldung abgelehnt. Keine Freigaben, kein Dateisystem.
+  - **LDAP** (389, nur TCP): Anmeldung mit Zugangsdaten (neue Art `ldap:bruteforce`) und Suchanfragen.
+  - **MongoDB** (27017): wirkt wie eine Datenbank ohne Zugriffsschutz. Lösch-Befehle und die hinterlegte Notiz der Lösegeld-Bots werden bestätigt und erfasst (`db:exploit`), nichts wird gespeichert.
+- Mehr Köder-Dateien: `docker-compose.yml`, `.git-credentials`, `.npmrc`, `.docker/config.json`, `config/database.yml`, `.kube/config`, `terraform.tfstate`, `backup.sql.gz`, `backup.zip`, `www.tar.gz`. Dazu ein Köder-SSH-Schlüssel (`id_rsa`, `id_ed25519`) – bietet ihn jemand an der SSH-Falle an, entsteht `token:used` mit `token=sshkey` – und eine Adresse (`ADMIN_URL` in `.env`), die nur in den Köder-Dateien steht: Wer sie aufruft, hat eine Köder-Datei gelesen (`token=adminurl`).
+- Geräte-Rollen als Vorlage im Dienste-Katalog (NAS, Virtualisierungs-Host, Web- und Entwickler-Server, Router, Smart Home, Büro): eine stimmige Auswahl für ein Gerät statt aller Dienste auf einer Adresse.
+- Fingerabdruck auch bei HTTP ohne TLS (`h1:…`, aus der Reihenfolge der Kopfzeilen) und ein Hash der gesendeten Daten im Ereignis (`sha=…`). In der Meldung an ipv64 steht je Quelle ein Fingerabdruck des Werkzeugs.
+
+### Geändert
+- Liste der bekannten Lücken von 126 auf über 200 erweitert (u. a. Netgear, Four-Faith, GeoVision, Edimax, FortiOS, SonicWall, Ivanti, Citrix, OFBiz, CyberPanel, CrushFTP, Telerik, Jenkins, GitLab, XWiki, mehrere WordPress-Plugins, Ray, Ollama).
+- Die Anmeldeseiten der Köder sehen wie übliche Anmeldeseiten aus (weiterhin ohne Logos und ohne nachgebaute Herstellerseiten).
+
+### Hinweis
+- SMB, MongoDB und die Docker-API wirken nach außen wie offene Dienste. Solche Anschlüsse tauchen in Suchmaschinen für offene Dienste auf, und der Provider kann einen Hinweis schicken. Die Fallen stehen deshalb nur im Profil „full“ und in den passenden Rollen.
+
 ## 0.27.1 – 2026-12-08
 
 ### Geändert

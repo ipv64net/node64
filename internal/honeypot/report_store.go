@@ -115,7 +115,7 @@ func (s *Store) BuildReport(ctx context.Context, start, end time.Time, own ...ne
 	hp := not + ` AND source = 'honeypot'`
 
 	// Quellen (private IPs schon in SQL ausgeschlossen), je Quelle und Regel getrennt (H5)
-	rows, err = r.QueryContext(ctx, `SELECT src, kind, service, port, source, rule, COUNT(*) AS n, MIN(ts), MAX(ts), MAX(detail) FROM hp_events
+	rows, err = r.QueryContext(ctx, `SELECT src, kind, service, port, source, rule, COUNT(*) AS n, MIN(ts), MAX(ts), MAX(detail), MAX(fingerprint) FROM hp_events
 		WHERE ts >= ? AND ts < ?`+not+` GROUP BY src, kind, service, port, source, rule ORDER BY n DESC, src, kind, service, port, source, rule`, from, to, string(skip))
 	if err != nil {
 		return nil, err
@@ -123,7 +123,7 @@ func (s *Store) BuildReport(ctx context.Context, start, end time.Time, own ...ne
 	for rows.Next() {
 		var x ReportSource
 		var first, last string
-		if err := rows.Scan(&x.IP, &x.Kind, &x.Service, &x.Port, &x.Source, &x.Rule, &x.Count, &first, &last, &x.Detail); err != nil {
+		if err := rows.Scan(&x.IP, &x.Kind, &x.Service, &x.Port, &x.Source, &x.Rule, &x.Count, &first, &last, &x.Detail, &x.Fingerprint); err != nil {
 			rows.Close()
 			return nil, err
 		}

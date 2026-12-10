@@ -70,6 +70,9 @@ const (
 	SvcS7      = "s7"           // Siemens S7comm, ISO-on-TCP (102), H8
 	SvcBACnet  = "bacnet"       // BACnet/IP (47808), UDP, H8
 	SvcSOCKS   = "socks"        // SOCKS4/SOCKS5 (1080), offene Proxys, H9
+	SvcSMB     = "smb"          // SMB2 (445): Aushandlung und NTLM-Anmeldung, H10
+	SvcLDAP    = "ldap"         // LDAP (389): Bind und Suche, H10
+	SvcMongo   = "mongodb"      // MongoDB (27017): offene Instanz, Befehle werden nur notiert, H10
 
 	KindFTPBrute    = "ftp:bruteforce"
 	KindVNCBrute    = "vnc:bruteforce"
@@ -87,6 +90,8 @@ const (
 	KindTokenUsed   = "token:used"        // Koeder-Zugangsdaten aus einer Koeder-Datei wurden benutzt (sensor_bait.go), H9
 	KindSSHExploit  = "ssh:exploit"       // Befehl nach scheinbar gelungener Anmeldung (sensor_shell.go), H9
 	KindTelExploit  = "telnet:exploit"    // ebenso ueber Telnet
+	KindSMBBrute    = "smb:bruteforce"    // NTLM-Anmeldung an der SMB-Falle (Benutzer, Domain, Rechner), H10
+	KindLDAPBrute   = "ldap:bruteforce"   // LDAP-Bind mit Zugangsdaten, H10
 )
 
 // Event ist ein Ereignis eines Fallen-Dienstes. Felder, die fuer den Dienst nicht passen, bleiben leer.
@@ -182,15 +187,32 @@ var Profiles = map[string][]Service{
 		{SvcFTP, 21, ""}, {SvcSMTP, 25, ""}, {SvcMySQL, 3306, ""}, {SvcRedis, 6379, ""}, {SvcRDP, 3389, ""}, {SvcVNC, 5900, ""},
 		{SvcTCP, 8291, ""}, {SvcHTTPS, 8006, "pve"}, {SvcIMAP, 143, ""}, {SvcMQTT, 1883, ""}, {SvcHTTP, 8123, ""}, {SvcMTAPI, 8728, ""}},
 	"full": {{SvcSSH, 22, ""}, {SvcSSH, 2222, ""}, {SvcTelnet, 23, ""}, {SvcTelnet, 2323, ""}, {SvcHTTP, 80, ""}, {SvcHTTPS, 443, ""}, {SvcHTTP, 8080, ""}, {SvcHTTPS, 8443, "unifi"},
-		{SvcFTP, 21, ""}, {SvcSMTP, 25, ""}, {SvcSMTP, 587, ""}, {SvcPOP3, 110, ""}, {SvcIMAP, 143, ""}, {SvcTCP, 445, ""},
+		{SvcFTP, 21, ""}, {SvcSMTP, 25, ""}, {SvcSMTP, 587, ""}, {SvcPOP3, 110, ""}, {SvcIMAP, 143, ""}, {SvcSMB, 445, ""}, {SvcLDAP, 389, ""},
 		{SvcMSSQL, 1433, ""}, {SvcMQTT, 1883, ""}, {SvcHTTP, 2375, "docker"}, {SvcMySQL, 3306, ""}, {SvcRDP, 3389, ""}, {SvcPostgre, 5432, ""},
 		{SvcVNC, 5900, ""}, {SvcRedis, 6379, ""}, {SvcHTTPS, 8006, "pve"}, {SvcHTTPS, 8007, "pbs"}, {SvcHTTP, 5000, "nas"}, {SvcHTTPS, 5001, "nas"},
 		{SvcHTTP, 3000, "grafana"}, {SvcHTTP, 8123, "homeassistant"}, {SvcHTTPS, 9443, "portainer"}, {SvcHTTPS, 10000, "webmin"}, {SvcHTTPS, 10443, "sslvpn"}, {SvcHTTPS, 4444, ""},
-		{SvcHTTP, 9200, "elastic"}, {SvcHTTPS, 10250, "kubelet"}, {SvcTCP, 27017, ""},
+		{SvcHTTP, 9200, "elastic"}, {SvcHTTPS, 10250, "kubelet"}, {SvcMongo, 27017, ""},
 		{SvcTCP, 8291, ""}, {SvcMTAPI, 8728, ""}, {SvcMTAPI, 8729, ""}, {SvcSNMP, 161, ""}, {SvcSIP, 5060, ""},
 		{SvcADB, 5555, ""}, {SvcModbus, 502, ""}, {SvcS7, 102, ""}, {SvcBACnet, 47808, ""},
 		{SvcSOCKS, 1080, ""}, {SvcHTTP, 3128, "proxy"}, {SvcHTTP, 8888, "proxy"}, {SvcHTTP, 11434, "ollama"}},
 }
+
+// Roles: Geraete-Rollen als Vorlage im Dienste-Katalog (H10) - eine stimmige Auswahl statt aller Dienste auf einer
+// Adresse: ein NAS hat keine SPS, ein Router keine Datenbank. Eine Rolle fuellt nur die Tabelle; gespeichert wird sie
+// als eigene Auswahl (Profil custom), die Dienst-Profile ergeben sich aus Port und Koeder.
+var Roles = map[string][]Service{
+	"role_nas":  {{SvcSSH, 22, ""}, {SvcFTP, 21, ""}, {SvcHTTP, 80, ""}, {SvcSMB, 445, ""}, {SvcHTTP, 5000, "nas"}, {SvcHTTPS, 5001, "nas"}},
+	"role_virt": {{SvcSSH, 22, ""}, {SvcHTTPS, 8006, "pve"}, {SvcHTTPS, 8007, "pbs"}},
+	"role_web": {{SvcSSH, 22, ""}, {SvcFTP, 21, ""}, {SvcHTTP, 80, ""}, {SvcHTTPS, 443, ""}, {SvcHTTP, 8080, ""}, {SvcMySQL, 3306, ""}, {SvcRedis, 6379, ""},
+		{SvcMongo, 27017, ""}, {SvcHTTP, 2375, "docker"}, {SvcHTTP, 9200, "elastic"}, {SvcHTTP, 3000, "grafana"}},
+	"role_router": {{SvcSSH, 22, ""}, {SvcTelnet, 23, ""}, {SvcHTTP, 80, ""}, {SvcHTTPS, 443, ""}, {SvcMTAPI, 8728, ""}, {SvcMTAPI, 8729, ""}, {SvcTCP, 8291, ""},
+		{SvcSNMP, 161, ""}},
+	"role_smarthome": {{SvcSSH, 22, ""}, {SvcTelnet, 23, ""}, {SvcHTTP, 80, ""}, {SvcHTTP, 8123, "homeassistant"}, {SvcMQTT, 1883, ""}, {SvcADB, 5555, ""}},
+	"role_office":    {{SvcSMB, 445, ""}, {SvcLDAP, 389, ""}, {SvcRDP, 3389, ""}, {SvcSMTP, 25, ""}, {SvcIMAP, 143, ""}, {SvcHTTPS, 443, ""}, {SvcHTTPS, 10443, "sslvpn"}},
+}
+
+// RoleNames: Reihenfolge der Rollen in der Oberflaeche.
+var RoleNames = []string{"role_nas", "role_virt", "role_web", "role_router", "role_smarthome", "role_office"}
 
 // Pages: Koeder auf HTTP/HTTPS. Bewusst schlichte, neutrale Login-Formulare ohne Logos, Markennamen oder
 // Nachbau echter Herstellerseiten – Bots greifen Pfade an, nicht Optik. Der Schluessel nennt nur die Pfad-Gruppe,

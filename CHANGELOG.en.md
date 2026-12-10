@@ -4,6 +4,9 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- Honeypot64: decoys with an emulated API – open Docker API, kubelet and Elasticsearch show a made-up inventory; what a bot wants to start, run or delete is confirmed and only recorded (image, command, ransom note). New traps SMB, LDAP and MongoDB in the “full” profile.
+- Honeypot64: more bait files (`docker-compose.yml`, `.git-credentials`, `.kube/config`, `backup.zip` …), a bait SSH key and an address known only to those who read a bait file; device roles as templates (NAS, router, web server …); more than 200 known vulnerabilities; fingerprint for HTTP without TLS as well.
+
 ## 1.7.21 – 2026-12-08
 
 - CDN64: the CDN64 servers can reject visitors that are on the v64 Blocklist of the Honeypot64 community right at the server – before they reach the tunnel or the target (cdn64-edge 0.23.0). ipv64 switches this centrally for all names: off, count only or block – it starts in count-only mode. The allow list from PROXY64 takes precedence.

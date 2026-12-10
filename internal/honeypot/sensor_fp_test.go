@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -128,11 +129,30 @@ func TestJA4Variants(t *testing.T) {
 		{0x16, 3, 1, 0, 4, 2, 0, 0, 0},         // ServerHello
 		{0x15, 3, 1, 0, 2, 2, 40},              // Alert
 		fpRecords([]byte{1, 0, 0, 2, 3, 3}, 9), // ClientHello ohne Random
-		[]byte("GET / HTTP/1.1\r\n"),
+		[]byte("\x00\x01binaer"),
+		[]byte("HELO example.org\r\n"),
+		[]byte("GET / HTTP/0.9\r\n\r\n"),
 	} {
 		if fp, more := sensorFingerprint(b); fp != "" || more {
 			t.Fatalf("%x: %q more=%v", b, fp, more)
 		}
+	}
+	// HTTP ohne TLS (H10): erst mit dem ganzen Kopf, dann Methode, Version, Cookie/Referer, Anzahl und Reihenfolge
+	for _, b := range []string{"G", "GET", "GET / HTTP/1.1\r\n", "POST /x HTTP/1.1\r\nHost: a\r\n"} {
+		if fp, more := sensorFingerprint([]byte(b)); fp != "" || !more {
+			t.Fatalf("%q: %q more=%v", b, fp, more)
+		}
+	}
+	a, more := sensorFingerprint([]byte("GET / HTTP/1.1\r\nHost: a\r\nUser-Agent: x\r\nAccept: */*\r\n\r\n"))
+	if more || !regexp.MustCompile(`^h1:ge11nn03_[0-9a-f]{12}$`).MatchString(a) {
+		t.Fatalf("h1: %q more=%v", a, more)
+	}
+	// andere Werte, gleiche Namen und Reihenfolge: gleicher Hash; andere Reihenfolge: anderer
+	b, _ := sensorFingerprint([]byte("GET /admin HTTP/1.1\r\nhost: b.example\r\nuser-agent: y\r\naccept: text/html\r\n\r\nbody"))
+	c, _ := sensorFingerprint([]byte("GET / HTTP/1.1\r\nUser-Agent: x\r\nHost: a\r\nAccept: */*\r\n\r\n"))
+	d, _ := sensorFingerprint([]byte("POST /l HTTP/1.0\r\nHost: a\r\nCookie: s=1\r\nReferer: http://a/\r\n\r\n"))
+	if a != b || a == c || !strings.HasPrefix(d, "h1:po10cr03_") {
+		t.Fatalf("h1: %q %q %q %q", a, b, c, d)
 	}
 	// ClientHello groesser als die Obergrenze: aufgeben
 	big := []byte{1, 0, 0x40, 0}

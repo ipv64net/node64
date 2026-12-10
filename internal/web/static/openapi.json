@@ -4625,7 +4625,7 @@
         "properties": {
           "service": {
             "type": "string",
-            "description": "ssh, telnet, http, https, tcp, ftp, smtp, imap, pop3, mysql, postgres, mssql, redis, vnc, rdp, mqtt, mikrotik-api, socks, adb, modbus, s7, snmp (UDP), sip (UDP), bacnet (UDP); vollständige Liste: GET /api/honeypot/catalog (services)"
+            "description": "ssh, telnet, http, https, tcp, ftp, smtp, imap, pop3, mysql, postgres, mssql, redis, vnc, rdp, mqtt, mikrotik-api, socks, adb, modbus, s7, smb, ldap, mongodb, snmp (UDP), sip (UDP), bacnet (UDP); vollständige Liste: GET /api/honeypot/catalog (services)"
           },
           "port": {
             "type": "integer",
@@ -5197,7 +5197,7 @@
             "items": {
               "$ref": "#/components/schemas/Honeypot64Count"
             },
-            "description": "Fingerabdrücke der Clients (H6), Key = \"ja4:<ja4>\" (TLS-ClientHello) bzw. \"hassh:<md5>\" (SSH-KEXINIT des Clients)"
+            "description": "Fingerabdrücke der Clients (H6), Key = \"ja4:<ja4>\" (TLS-ClientHello), \"hassh:<md5>\" (SSH-KEXINIT des Clients) bzw. \"h1:<wert>\" (HTTP ohne TLS: Methode, Version und Reihenfolge der Kopfzeilen)"
           },
           "top_hosts": {
             "type": "array",
@@ -5330,7 +5330,7 @@
           },
           "fingerprint": {
             "type": "string",
-            "description": "Fingerabdruck des Clients (H6): \"ja4:<ja4>\" (TLS, JA4 nach FoxIO) bzw. \"hassh:<md5>\" (SSH, HASSH); fehlt, wenn keiner erkannt wurde"
+            "description": "Fingerabdruck des Clients (H6): \"ja4:<ja4>\" (TLS, JA4 nach FoxIO), \"hassh:<md5>\" (SSH, HASSH) bzw. \"h1:<wert>\" (HTTP ohne TLS); fehlt, wenn keiner erkannt wurde"
           },
           "sni": {
             "type": "string",

@@ -1,5 +1,27 @@
 # Changes – Honeypot64
 
+## 0.28.0 – 2026-12-10
+
+### New
+- Decoys with an emulated API, switchable in the service catalogue and part of the “full” profile:
+  - **Open Docker API** (2375): version and inventory requests get fixed, made-up answers. If a bot pulls an image, creates or starts a container or runs something in it, this is confirmed and only recorded – image, command and the conspicuous switches are in the event (`docker=create,image=…,privileged,bind=…,cmd=…`). There is no container and no connection to the node's own Docker integration.
+  - **Kubelet with anonymous access** (10250): `/pods` and `/healthz` answer like a misconfigured node; commands in pods (`/run`, `/exec`) are only recorded (`kubelet=run,pod=…,cmd=…`).
+  - **Elasticsearch with indices** (9200): the node shows three made-up indices. Deleting them and leaving a note is confirmed and recorded (`es=delete,index=…`, the note as the start of the payload); nothing is stored.
+- New traps in the “full” profile (instead of the plain TCP ports 445 and 27017):
+  - **SMB** (445): negotiation and NTLM sign-in. User, domain and computer name are recorded (new kind `smb:bruteforce`); the response to the challenge is not stored, every sign-in is rejected. No shares, no file system.
+  - **LDAP** (389, TCP only): sign-in with credentials (new kind `ldap:bruteforce`) and search requests.
+  - **MongoDB** (27017): looks like a database without access control. Delete commands and the note left by ransom bots are confirmed and recorded (`db:exploit`), nothing is stored.
+- More bait files: `docker-compose.yml`, `.git-credentials`, `.npmrc`, `.docker/config.json`, `config/database.yml`, `.kube/config`, `terraform.tfstate`, `backup.sql.gz`, `backup.zip`, `www.tar.gz`. Plus a bait SSH key (`id_rsa`, `id_ed25519`) – if someone offers it to the SSH trap, `token:used` with `token=sshkey` is created – and an address (`ADMIN_URL` in `.env`) that exists only in the bait files: whoever requests it has read a bait file (`token=adminurl`).
+- Device roles as templates in the service catalogue (NAS, virtualisation host, web and developer server, router, smart home, office): a coherent selection for one device instead of every service on one address.
+- Fingerprint for HTTP without TLS as well (`h1:…`, from the order of the header lines) and a hash of the data sent in the event (`sha=…`). The report to ipv64 carries one tool fingerprint per source.
+
+### Changed
+- List of known vulnerabilities extended from 126 to more than 200 (among them Netgear, Four-Faith, GeoVision, Edimax, FortiOS, SonicWall, Ivanti, Citrix, OFBiz, CyberPanel, CrushFTP, Telerik, Jenkins, GitLab, XWiki, several WordPress plugins, Ray, Ollama).
+- The decoy sign-in pages look like ordinary sign-in pages (still without logos and without rebuilt vendor pages).
+
+### Note
+- SMB, MongoDB and the Docker API look like open services from outside. Such connections show up in search engines for open services, and the provider may send a notice. The traps are therefore only in the “full” profile and in the matching roles.
+
 ## 0.27.1 – 2026-12-08
 
 ### Changed
