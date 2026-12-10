@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+## 1.7.23 – 2026-12-10
+
 - DynDNS: “Add target” – on accounts with a very large number of domains the selection from the account ended with “Too many requests (429)”; it now arrives with a single request.
 
 ## 1.7.22 – 2026-12-10

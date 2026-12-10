@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+## 1.7.23 – 2026-12-10
+
 - DynDNS: „Ziel hinzufügen“ – bei Accounts mit sehr vielen Domains endete die Auswahl aus dem Account mit „Too many requests (429)“; sie kommt jetzt mit einer einzigen Anfrage.
 
 ## 1.7.22 – 2026-12-10

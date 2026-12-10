@@ -1,6 +1,6 @@
 # Änderungen – DynDNS-Updater
 
-## 1.7.2 – unveröffentlicht
+## 1.7.2 – 2026-12-10
 
 ### Behoben
 - „Ziel hinzufügen“: Bei Accounts mit sehr vielen Domains lud die Auswahl „Domains und Records aus deinem Account“ lange und endete mit „Too many requests (429)“, weil die Records je Domain einzeln bei ipv64 abgefragt wurden. Die Auswahl kommt jetzt mit einer einzigen Anfrage. Kennt ipv64 die neue Abfrage noch nicht, wird wie bisher je Domain gefragt und eine von ipv64 erbetene kurze Pause abgewartet.
