@@ -104,7 +104,9 @@
 			<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-gw-adv-{{.ID}}" aria-expanded="false" aria-controls="vpn64-gw-adv-{{.ID}}"><i class="bi bi-sliders"></i> {{$.T "vpn64.form.advanced"}}</button>
 			<form method="post" action="/vpn64/cloud/gateways/{{.ID}}/do/{{if .Disabled}}start{{else}}stop{{end}}" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">
 				<button class="btn btn-sm btn-outline-secondary" type="submit">{{if .Disabled}}<i class="bi bi-play-circle"></i> {{$.T "vpn64.servers.start"}}{{else}}<i class="bi bi-stop-circle"></i> {{$.T "vpn64.servers.stop"}}{{end}}</button></form>
-			<button class="btn btn-sm btn-primary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-gw-peer-{{.ID}}" aria-expanded="false" aria-controls="vpn64-gw-peer-{{.ID}}"><i class="bi bi-plus-lg"></i> {{$.T "vpn64.cloud.peer_add"}}</button>
+			{{if not $d.Uplink}}<form method="post" action="/vpn64/cloud/uplink" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="gateway" value="{{.ID}}">
+				<button class="btn btn-sm btn-primary" type="submit" data-confirm="{{$.T "vpn64.uplink.connect_gw_confirm" "name" .Name}}"{{if not $d.CanAdd}} disabled{{end}}><i class="bi bi-plug"></i> {{$.T "vpn64.uplink.connect_btn"}}</button></form>{{end}}
+			<button class="btn btn-sm {{if $d.Uplink}}btn-primary{{else}}btn-outline-secondary{{end}}" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-gw-peer-{{.ID}}" aria-expanded="false" aria-controls="vpn64-gw-peer-{{.ID}}"><i class="bi bi-plus-lg"></i> {{$.T "vpn64.cloud.peer_add"}}</button>
 			{{end}}
 		</div>
 		{{if not $d.ReadOnly}}
@@ -169,6 +171,14 @@
 					<td class="font-monospace text-nowrap"><i class="bi bi-arrow-down"></i> {{$.Bytes .Tx}} <i class="bi bi-arrow-up"></i> {{$.Bytes .Rx}}</td>
 					<td class="text-end text-nowrap pe-3">
 						<a class="btn btn-sm btn-outline-secondary" href="/vpn64/cloud/peers/{{.ID}}"><i class="bi bi-qr-code"></i> {{$.T "vpn64.servers.qr"}}</a>
+						{{if and (not $d.ReadOnly) (eq .Own "node")}}
+						<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#vpn64-uplink"><i class="bi bi-cloud-arrow-up"></i> {{$.T "vpn64.uplink.title_short"}}</button>
+						<form method="post" action="/vpn64/cloud/uplink/disconnect" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.uplink.disconnect_confirm"}}">{{$.T "vpn64.uplink.disconnect"}}</button></form>
+						{{end}}
+						{{if and (not $d.ReadOnly) (not .Own) (not $d.Uplink)}}
+						<form method="post" action="/vpn64/cloud/uplink" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="peer" value="{{.ID}}">
+							<button class="btn btn-sm btn-outline-primary" type="submit" data-confirm="{{$.T "vpn64.uplink.adopt_confirm" "name" .Name}}" title="{{$.T "vpn64.uplink.adopt_hint"}}"><i class="bi bi-plug"></i> {{$.T "vpn64.uplink.adopt"}}</button></form>
+						{{end}}
 						{{if and (not $d.ReadOnly) (not .Own)}}
 						<form method="post" action="/vpn64/cloud/peers/{{.ID}}/do/{{if .Disabled}}start{{else}}stop{{end}}" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-secondary" type="submit">{{if .Disabled}}{{$.T "vpn64.servers.start"}}{{else}}{{$.T "vpn64.servers.stop"}}{{end}}</button></form>
 						<form method="post" action="/vpn64/cloud/peers/{{.ID}}/do/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.cloud.peer_delete_confirm" "name" .Name}}" aria-label="{{$.T "common.delete"}}" title="{{$.T "common.delete"}}"><i class="bi bi-trash"></i></button></form>

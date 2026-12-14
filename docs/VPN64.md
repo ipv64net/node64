@@ -103,10 +103,20 @@ Im Portal von ipv64.net bleiben: Firewall, Portmapping, OSPF und die Live-Routin
 
 ## Hybrid: Node64 am CloudRouter
 
-Im Reiter *CloudRouter64* verbindet der Knopf **Node64 verbinden** (oben rechts) die Node mit einem VPN Gateway – mit
-einem neuen CloudRouter oder einem vorhandenen Gateway. Steht die Verbindung, zeigt derselbe Knopf als
-*Cloud-Verbindung* ihren Zustand; ein Klick öffnet gemeldete und angenommene Netze, den Schalter *NAT ins Heimnetz*
-und *Trennen*. Node64 richtet beim Verbinden als einen Auftrag ein:
+Diese Node64 wird mit einem Knopfdruck selbst zum Client am CloudRouter. Drei Einstiege, alle im Reiter
+*CloudRouter64*:
+
+- **Node64 verbinden** oben rechts – mit einem neuen CloudRouter oder einem vorhandenen Gateway zur Auswahl. Auf den
+  Reitern *Übersicht* und *VPN-Server* führt der Knopf *Mit CloudRouter64 verbinden* dorthin.
+- **Node64 verbinden** an einem VPN Gateway – Node64 legt dort einen Peer für sich an.
+- **Das ist diese Node64** in der Zeile eines vorhandenen Peers – Node64 übernimmt diesen Peer: Sie holt seine
+  Konfiguration und verbindet sich als er. Ein anderes Gerät mit derselben Konfiguration verliert die Verbindung;
+  Routen zu dem Peer, die Node64 nicht selbst meldet, werden entfernt.
+
+Steht die Verbindung, hat die Node eine Tunnel-Adresse am Gateway (z. B. `10.7.0.4`). Der Knopf oben rechts zeigt als
+*Cloud-Verbindung* ihren Zustand (auch auf den anderen Reitern); ein Klick öffnet gemeldete und angenommene Netze,
+die Schalter *NAT ins Heimnetz* und *Portmapping durchlassen* und *Trennen*. In der Zeile des eigenen Peers steht
+*diese Node64*. Node64 richtet beim Verbinden als einen Auftrag ein:
 
 1. einen Peer für die Node am Gateway (bei einem neuen CloudRouter den mitgelieferten), als Standort mit Keepalive,
 2. Routen am CloudRouter für Heimnetze, das wechselnde IPv6-Präfix und die VPN-Netze der laufenden Server,
@@ -125,7 +135,11 @@ Node und die Cloud-Profile der Geräte; der CloudRouter bleibt.
 - Netze hinter anderen Peers nimmt Node64 nur an, wenn sie privat sind und sich mit nichts Eigenem überschneiden.
   Öffentliche Adressen brauchen eine Bestätigung; eine Standardroute oder ein Netz dieser Node werden immer
   abgelehnt und so angezeigt (Reiter *Routing*).
-- Verkehr aus dem Internet über ein Portmapping des CloudRouters wird verworfen.
+- Verkehr aus dem Internet über ein Portmapping des CloudRouters wird verworfen – außer mit dem Schalter
+  **Portmapping durchlassen**: Solcher Verkehr kommt mit der Adresse des Gateways an; eingeschaltet lässt Node64 ihn
+  zur Node selbst (ihre Tunnel-Adresse), ins Heimnetz und in die VPN-Netze, je nachdem, wohin das Portmapping zeigt.
+  So lässt sich ein Dienst der Node über die öffentliche Adresse des CloudRouters erreichen. Portmappings selbst
+  legst du im Portal von ipv64.net an.
 - *NAT ins Heimnetz* (Vorgabe an): Verkehr aus der Cloud-Verbindung tritt im Heimnetz mit der Adresse der Node auf.
 
 ### Geräte mit zwei Wegen
@@ -248,7 +262,7 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `POST /api/vpn64/servers/{uid}/devices`, `PUT` / `DELETE /api/vpn64/devices/{uid}` | Geräte |
 | `POST /api/vpn64/devices/{uid}/rotate-keys` | Schlüssel des Geräts erneuern |
 | `GET /api/vpn64/devices/{uid}/config` | Konfiguration (nur Administratoren; `Accept: text/plain` liefert die Datei) |
-| `GET` / `POST` / `PUT` / `DELETE /api/vpn64/uplink` | Cloud-Verbindung: Zustand; verbinden (`{"new_router": "Name"}` oder `{"gateway": "Kennung"}`); `{"nat": false}`; trennen |
+| `GET` / `POST` / `PUT` / `DELETE /api/vpn64/uplink` | Cloud-Verbindung: Zustand; verbinden (`{"new_router": "Name"}`, `{"gateway": "Kennung"}` oder `{"peer": "Kennung"}` – einen vorhandenen Peer übernehmen); `{"nat": false}`; trennen |
 | `GET` / `POST` / `DELETE /api/vpn64/routing` | Routing-Tabelle dieser Node (`network`, `kind`: `home`, `vpn`, `device`, `gateway`, `peer`, `cloud`; `via`, `state`, `manual`); Route von Hand setzen bzw. entfernen: `{"network": "192.168.100.0/24", "device": "UID"}` zu einem Gerät, `{"network": "…", "peer": "Kennung"}` über einen Peer am CloudRouter (legt dort die Route an), ohne beides in die Cloud-Verbindung |
 | `GET` / `PUT /api/vpn64/uplink/networks` | lokale Routen: je Route des CloudRouters `network`, `peer` und `local` (`self`, `always`, `on`, `off`, `paused`, `confirm`, `rejected` mit `reason`); `{"network": "192.168.50.0/24", "enabled": false}` schaltet eine lokale Route ab, `{"network": "203.0.113.0/24", "confirmed": true}` bestätigt ein öffentliches Netz, `{"network": "172.20.5.0/24", "manual": true}` setzt eine lokale Route von Hand (`false` entfernt sie; in der Liste mit `manual` und `routed`), `{"network": "192.168.99.0/24", "announce": true}` meldet ein Netz am CloudRouter über den Peer dieser Node (`false` nimmt es zurück; in der Liste mit `"announced": "manual"`) |
 | `GET /api/vpn64/routes`, `POST /api/vpn64/routes/check` | Routen, die der Router im Heimnetz braucht (`network`, `gateway`, bei VPN-Netzen `server`), mit dem Ergebnis der letzten Prüfung (`state`: `ok`, `missing` oder `unknown` mit `reason`; dazu `checked`, `router`, `port`); `check` prüft neu und liefert dieselbe Liste |

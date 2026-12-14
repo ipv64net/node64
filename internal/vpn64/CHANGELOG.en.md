@@ -1,5 +1,11 @@
 # VPN64 – Changelog
 
+## 0.13.0 – unreleased
+
+- Connect this Node64 as a client on the CloudRouter with one click: *This is this Node64* in the row of an existing peer takes over that peer, *Connect Node64* on a VPN gateway creates one of its own. On the tabs *Overview* and *VPN servers* the button *Connect to CloudRouter64* leads there; once connected it shows the state.
+- In the row of its own peer: *Cloud connection* (state, networks, switches) and *Disconnect*.
+- New switch *Let port forwarding through* on the cloud connection: traffic the CloudRouter sends from the internet via a port forwarding then reaches the tunnel address of the node, the home network and the VPN networks. Off by default – as before, such traffic is dropped otherwise.
+
 ## 0.12.0 – unreleased
 
 - New tab *Routing*: everything about routing of this Node64 in one place. At the top the routing table of the node (where it sends which network), below it the routes of each CloudRouter (where it sends which network), below that the routes the home router needs, including *Check routes*.

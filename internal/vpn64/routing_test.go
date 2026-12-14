@@ -351,3 +351,109 @@ func TestRoutingPage(t *testing.T) {
 		t.Fatalf("Auswahl ueberlebt das Trennen: %+v", sel)
 	}
 }
+
+// TestUplinkAdopt: "dieser Peer ist diese Node64" - einen vorhandenen Peer als Cloud-Verbindung uebernehmen; Knoepfe am
+// Peer, am Gateway und im Kopf der anderen Reiter; Portmapping durchlassen.
+func TestUplinkAdopt(t *testing.T) {
+	c := cloudModule(t)
+	m := c.m
+	c.srv.Fast(0)
+	m.now = time.Now
+	m.running = false
+	ctx := context.Background()
+	w := newWeb(t, m)
+	wait := func() {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(3 * time.Millisecond) {
+			if j, ok, _ := m.st.NextJob(ctx); !ok {
+				break
+			} else if time.Now().After(end) {
+				t.Fatalf("Auftrag wird nicht fertig: %+v", j)
+			}
+		}
+		m.Cloud(ctx, true)
+	}
+	w.post("/vpn64/servers", url.Values{"name": {"Familie"}, "node_endpoint": {"vpn.example.org"}})
+	// ein CloudRouter mit einem Peer, hinter dem bisher ein Netz lag
+	w.post("/vpn64/cloud/routers", url.Values{"name": {"Zuhause"}})
+	wait()
+	cr := m.CloudPeek(ctx).Routers[0]
+	gw := cr.Gateways[0]
+	buero, err := c.key.c.CreatePeer(ctx, crfake.Key, gw.ID, "Peer Buero")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.siteRoute(cr.ID, buero.ID, "10.7.0.3", "192.168.77.0/24")
+	m.Cloud(ctx, true)
+
+	// der Einstieg: im Kopf der anderen Reiter, am Gateway und an jedem Peer
+	w.page("/vpn64/servers", `id="vpn64-connect-btn"`, `href="/vpn64/cloud#vpn64-uplink"`, "Mit CloudRouter64 verbinden")
+	w.page("/vpn64", `id="vpn64-connect-btn"`)
+	body := w.page("/vpn64/cloud", `name="gateway" value="`+gw.ID+`"`, "Node64 verbinden", `name="peer" value="`+buero.ID+`"`, "Das ist diese Node64", "als Peer „Peer Buero“ verbinden")
+	if strings.Count(body, "Das ist diese Node64") != 2 { // der mitgelieferte Peer und der neue
+		t.Fatalf("Knopf an den Peers: %d", strings.Count(body, "Das ist diese Node64"))
+	}
+	w.post("/vpn64/cloud/uplink", url.Values{"peer": {"gibtsnicht"}})
+	w.page("/vpn64/cloud", "alert-danger")
+
+	// uebernehmen: der Peer behaelt seinen Namen und wird zum Peer der Node; seine fremde Route geht, die Netze der Node kommen
+	if loc := w.post("/vpn64/cloud/uplink", url.Values{"peer": {buero.ID}}); loc != cloudPath {
+		t.Fatalf("uebernehmen: %s", loc)
+	}
+	wait()
+	up, ok, _ := m.Uplink(ctx)
+	if !ok || up.Peer != buero.ID || up.Gateway != gw.ID || up.Router != cr.ID || !up.Running {
+		t.Fatalf("Cloud-Verbindung: %+v", up)
+	}
+	m.uplinkDrift(ctx)
+	wait()
+	var routes []string
+	for _, rt := range m.CloudPeek(ctx).Router(cr.ID).Routes {
+		if rt.Peer == buero.ID {
+			routes = append(routes, rt.Destination)
+		}
+	}
+	if got := strings.Join(routes, " "); strings.Contains(got, "192.168.77.0/24") || !strings.Contains(got, "192.168.178.0/24") || !strings.Contains(got, "10.8.0.0/24") {
+		t.Fatalf("Routen zum uebernommenen Peer: %s", got)
+	}
+	if _, _, p := m.CloudPeek(ctx).Peer(buero.ID); p == nil || p.Name != "Peer Buero" || !p.SiteToSite {
+		t.Fatalf("Peer nach dem Uebernehmen: %+v", p)
+	}
+	body = w.page("/vpn64/cloud", "Peer Buero", "diese Node64", `id="vpn64-up-btn-dot"`, `action="/vpn64/cloud/uplink/disconnect"`, `id="vpn64-up-portmap"`, "Portmapping durchlassen", "zu dieser Node64 (10.7.0.3)")
+	if strings.Contains(body, "Das ist diese Node64") || strings.Contains(body, `name="gateway" value="`+gw.ID+`"`) || strings.Contains(body, `/vpn64/cloud/peers/`+buero.ID+`/do/delete`) {
+		t.Fatal("Knoepfe zum Verbinden trotz Verbindung bzw. Loeschen am eigenen Peer")
+	}
+	body = w.page("/vpn64/servers", `id="vpn64-up-link"`, "Cloud-Verbindung")
+	if strings.Contains(body, `id="vpn64-connect-btn"`) {
+		t.Fatal("Knopf zum Verbinden trotz Verbindung")
+	}
+
+	// Portmapping: ohne Schalter verwirft Node64 Verkehr mit der Adresse des Gateways, mit Schalter nicht
+	if !c.hasRule(ChainInput, "10.7.0.1/32", "", VerdictDrop) || !c.hasRule(ChainForward, "10.7.0.1/32", "", VerdictDrop) {
+		t.Fatal("ohne Schalter fehlt die Sperre fuer die Adresse des Gateways")
+	}
+	w.post("/vpn64/cloud/uplink/nat", url.Values{"nat": {"1"}, "portmap": {"1"}})
+	if c.hasRule(ChainInput, "10.7.0.1/32", "", VerdictDrop) || c.hasRule(ChainForward, "10.7.0.1/32", "", VerdictDrop) || !c.hasRule(ChainInput, "10.7.0.0/24", "", VerdictAccept) {
+		t.Fatal("mit Schalter: Sperre steht noch bzw. Freigabe fehlt")
+	}
+	w.page("/vpn64/cloud", `name="portmap" value="1" checked`, `name="nat" value="1" checked`)
+	w.post("/vpn64/cloud/uplink/nat", url.Values{"nat": {"1"}})
+	if !c.hasRule(ChainInput, "10.7.0.1/32", "", VerdictDrop) {
+		t.Fatal("Schalter aus: Sperre fehlt")
+	}
+
+	// trennen: der Schalter geht mit; am Gateway verbinden legt einen eigenen Peer an
+	w.post("/vpn64/cloud/uplink/nat", url.Values{"nat": {"1"}, "portmap": {"1"}})
+	w.post("/vpn64/cloud/uplink/disconnect", url.Values{})
+	wait()
+	if m.UplinkPortmap(ctx) {
+		t.Fatal("Schalter ueberlebt das Trennen")
+	}
+	if loc := w.post("/vpn64/cloud/uplink", url.Values{"gateway": {gw.ID}}); loc != cloudPath {
+		t.Fatalf("am Gateway verbinden: %s", loc)
+	}
+	wait()
+	if up, ok, _ = m.Uplink(ctx); !ok || up.Gateway != gw.ID || up.Peer == buero.ID || up.Peer == "" {
+		t.Fatalf("Cloud-Verbindung am Gateway: %+v", up)
+	}
+}

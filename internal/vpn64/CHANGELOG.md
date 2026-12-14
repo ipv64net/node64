@@ -1,5 +1,11 @@
 # VPN64 – Änderungen
 
+## 0.13.0 – unveröffentlicht
+
+- Diese Node64 mit einem Knopfdruck als Client am CloudRouter verbinden: *Das ist diese Node64* in der Zeile eines vorhandenen Peers übernimmt diesen Peer, *Node64 verbinden* an einem VPN Gateway legt einen eigenen an. Auf den Reitern *Übersicht* und *VPN-Server* führt der Knopf *Mit CloudRouter64 verbinden* dorthin; steht die Verbindung, zeigt er ihren Zustand.
+- In der Zeile des eigenen Peers: *Cloud-Verbindung* (Zustand, Netze, Schalter) und *Trennen*.
+- Neuer Schalter *Portmapping durchlassen* an der Cloud-Verbindung: Verkehr, den der CloudRouter über ein Portmapping aus dem Internet schickt, erreicht damit die Tunnel-Adresse der Node, das Heimnetz und die VPN-Netze. Vorgabe aus – wie bisher wird solcher Verkehr sonst verworfen.
+
 ## 0.12.0 – unveröffentlicht
 
 - Neuer Reiter *Routing*: alles zum Routing dieser Node64 an einer Stelle. Oben die Routing-Tabelle der Node (wohin sie welches Netz schickt), darunter die Routen jedes CloudRouters (wohin er welches Netz schickt), darunter die Routen, die der Router zu Hause braucht, samt *Routen prüfen*.

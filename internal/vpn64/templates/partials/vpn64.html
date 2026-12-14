@@ -11,6 +11,8 @@
 		{{if not .Cloud.ReadOnly}}<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="modal" data-bs-target="#vpn64-cloud-new" id="vpn64-cloud-new-btn"><i class="bi bi-cloud-plus"></i> {{.V.T "vpn64.cloud.router_new"}}</button>{{end}}
 	</div>
 	{{end}}{{end}}
+	{{if .Connect}}<a class="btn btn-sm btn-primary" href="/vpn64/cloud#vpn64-uplink" id="vpn64-connect-btn"><i class="bi bi-plug"></i> {{.V.T "vpn64.uplink.connect"}}</a>{{end}}
+	{{if .Uplink}}<a class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center gap-2" href="/vpn64/cloud#vpn64-uplink" id="vpn64-up-link"><span class="d-inline-flex" id="vpn64-up-link-dot" data-live><span class="vpn-dot {{.Uplink.Dot}}"></span></span> {{.V.T "vpn64.uplink.title_short"}}</a>{{end}}
 </div>
 <p class="text-body-secondary small">{{.V.T "vpn64.intro"}}</p>
 <ul class="nav nav-tabs mb-3" id="vpn64-tabs">
@@ -123,6 +125,7 @@
 			<form method="post" action="/vpn64/cloud/uplink/nat" class="d-flex flex-wrap align-items-center gap-2">
 				<input type="hidden" name="_csrf" value="{{.V.CSRF}}">
 				<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="vpn64-up-nat" name="nat" value="1"{{if $u.NAT}} checked{{end}}><label class="form-check-label" for="vpn64-up-nat">{{.V.T "vpn64.form.nat"}}</label></div>
+				<div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" id="vpn64-up-portmap" name="portmap" value="1"{{if $u.Portmap}} checked{{end}}><label class="form-check-label" for="vpn64-up-portmap">{{.V.T "vpn64.uplink.portmap"}}</label></div>
 				<button class="btn btn-sm btn-outline-secondary" type="submit">{{.V.T "common.save"}}</button>
 			</form>
 			<form method="post" action="/vpn64/cloud/uplink/disconnect" class="ms-auto"><input type="hidden" name="_csrf" value="{{.V.CSRF}}">
@@ -130,6 +133,7 @@
 		</div>
 		{{end}}
 		<div class="form-text mt-2">{{.V.T "vpn64.uplink.hint"}}</div>
+		<div class="form-text" id="vpn64-up-portmap-hint">{{.V.T "vpn64.uplink.portmap_hint" "addr" $u.Addr4}}</div>
 	</div>
 	{{else}}
 	<div class="modal-body">

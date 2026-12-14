@@ -172,6 +172,7 @@ type pageData struct {
 	CloudBusy    bool              // am Cloud Router laeuft ein Auftrag
 	Uplink       *uplinkView       // Cloud-Verbindung dieser Node (nil = keine): dann gibt es den Weg ueber den Cloud Router
 	Ways         []string
+	CanConnect   bool // ipv64-Key hinterlegt, aber noch keine Cloud-Verbindung: Knopf "Mit CloudRouter64 verbinden"
 }
 
 // Crumb liefert die letzte Stufe der Brotkrumen.
@@ -467,6 +468,7 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 		directTopo(&d.Topo, direct)
 	}
 	if cs := m.CloudPeek(ctx); cs != nil {
+		d.CanConnect = cs.Linked && d.Uplink == nil && !d.ReadOnly
 		for _, cr := range cs.Routers {
 			d.Cloud = append(d.Cloud, toRouterView(cr))
 		}

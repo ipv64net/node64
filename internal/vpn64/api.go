@@ -693,11 +693,12 @@ func (m *Module) apiUplinkConnect(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		NewRouter string `json:"new_router"`
 		Gateway   string `json:"gateway"`
+		Peer      string `json:"peer"`
 	}
 	if !m.decode(w, r, &in) {
 		return
 	}
-	j, err := m.UplinkConnect(r.Context(), m.actor(r), UplinkInput{NewRouter: in.NewRouter, Gateway: in.Gateway, NodeName: m.nodeName(r.Context())})
+	j, err := m.UplinkConnect(r.Context(), m.actor(r), UplinkInput{NewRouter: in.NewRouter, Gateway: in.Gateway, Peer: in.Peer, NodeName: m.nodeName(r.Context())})
 	if err != nil {
 		m.cloudFail(w, err)
 		return

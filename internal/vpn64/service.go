@@ -411,6 +411,7 @@ func (m *Module) Sync(ctx context.Context) {
 			upRules.Devices = cloudDevs(servers, devices, func(d Device) bool { return d.Active(now) })
 			upRules.Hidden = m.hiddenNets(ctx, row, servers)
 			upRules.Extra = m.siteSel(ctx).Announce
+			upRules.Portmap = m.UplinkPortmap(ctx)
 		}
 	}
 	nets := m.Nets(ctx)

@@ -1,6 +1,6 @@
 {{define "content"}}
 {{$d := .Data}}
-{{template "vpn64-head" (dict "V" . "Tab" "servers")}}
+{{template "vpn64-head" (dict "V" . "Tab" "servers" "Connect" $d.CanConnect "Uplink" $d.Uplink)}}
 <div data-vpn64-live="/vpn64/servers">
 {{if not $d.Ready}}
 <div class="alert alert-warning small" id="vpn64-not-ready"><i class="bi bi-exclamation-triangle"></i> {{.T "vpn64.not_ready"}} <a class="alert-link" href="/vpn64/settings#vpn64-prereq">{{.T "vpn64.not_ready_link"}}</a></div>

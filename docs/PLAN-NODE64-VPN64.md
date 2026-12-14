@@ -1355,5 +1355,27 @@ Geprüft: `TestDeviceRoutes`, `TestRoutingPage`; ganze Testreihe und Race-Detekt
 Nicht geprüft: eine Route zu einem echten Gerät, das ein Netz dahinter weiterleitet (nur Kernel-Seite der Node im
 Nachbau).
 
+### 19.13 Diese Node als Client verbinden, Portmapping (VPN64 0.13.0)
+
+Dennis am 2026-12-14: Im Reiter *CloudRouter64* fehlte ihm der einfache Knopf, die Node selbst als Client zu
+verbinden – „in der Zeile, wo die Peers stehen, muss ich sagen können: dieser Peer ist diese Node“; dasselbe vom
+lokalen VPN-Server aus; und auf die zugewiesene Adresse (z. B. `10.7.0.4`) soll sich Portmapping machen lassen.
+
+- **Peer übernehmen** (`UplinkInput.Peer`): Knopf *Das ist diese Node64* an jedem Peer, der keinem Gerät der Node
+  gehört. Auftrag: Peer als Standort mit Keepalive einstellen und starten (Name bleibt), Netze melden, Konfiguration
+  abholen. Routen zu dem Peer, die die Node nicht meldet, räumt der Abgleich weg; das sagt die Rückfrage. Beim
+  Trennen wird der Peer wie bisher gelöscht.
+- **Am Gateway:** Knopf *Node64 verbinden* je Gateway (eigener Peer). Den Knopf oben rechts gibt es weiter.
+- **Von den anderen Reitern:** *Mit CloudRouter64 verbinden* im Kopf von *Übersicht* und *VPN-Server*, sobald der
+  ipv64-Key hinterlegt ist; verbunden steht dort der Zustand der Cloud-Verbindung.
+- **Portmapping:** Bisher verwarf Node64 allen Verkehr mit der Adresse des Gateways als Absender (so kommt ein
+  Portmapping an) – ein Portmapping auf die Tunnel-Adresse der Node wäre nie angekommen. Neuer Schalter
+  *Portmapping durchlassen* (`vpn64.uplink_portmap`, Vorgabe aus): Die Sperre entfällt, die Adresse des Gateways
+  zählt dann wie jedes angenommene Netz. Die Portmappings selbst bleiben im Portal (die Oberfläche dafür hat Dennis
+  am 2026-11-25 aus Node64 herausgenommen).
+
+Geprüft: `TestUplinkAdopt` (Knöpfe, Übernehmen, Routen, Schalter im Kernel, Trennen, Verbinden am Gateway); ganze
+Testreihe und Race-Detektor unter Linux. Nicht geprüft: ein echtes Portmapping des CloudRouters auf die Node.
+
 **Als Nächstes:** Dennis sieht sich den Reiter auf der Testnode 8091 an; dann nach `main` übernehmen (Ansage von
 Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de nennen.

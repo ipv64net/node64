@@ -144,6 +144,7 @@ type UplinkRules struct {
 	NAT      bool           // ins Heimnetz mit der Adresse der Node
 	Devices  []CloudDev     // eigene Geraete mit einem Peer am Gateway: fuer sie gilt ihre Auswahl
 	Hidden   []netip.Prefix // eigene Netze, die am Cloud Router nicht gemeldet sind: von dort mit der Tunnel-Adresse hinaus (NAT)
+	Portmap  bool           // Verkehr ueber ein Portmapping des CloudRouters (Absender = Adresse des Gateways) durchlassen
 	Extra    []netip.Prefix // von Hand gemeldete Netze: auch dorthin darf Verkehr aus der Cloud-Verbindung
 	Iface    string         // Schnittstelle; leer = Cloud-Verbindung (n64cr0)
 }
@@ -500,6 +501,7 @@ func missingRoutes(r *CloudRouter, self string, want []netip.Prefix) []netip.Pre
 type UplinkInput struct {
 	NewRouter string // Name eines neuen Cloud Routers (dessen mitgelieferten Peer nimmt Node64 als seinen)
 	Gateway   string // sonst: Kennung eines vorhandenen Gateways (dort legt Node64 einen Peer an)
+	Peer      string // oder: Kennung eines vorhandenen Peers - "dieser Peer ist diese Node" (Node64 uebernimmt ihn)
 	NodeName  string // Name der Node fuer den Peer am Cloud Router
 }
 
@@ -538,6 +540,24 @@ func (m *Module) uplinkCheck(ctx context.Context, in UplinkInput) (*CloudState, 
 	if err != nil {
 		return nil, pv, err
 	}
+	if in.Peer != "" { // einen vorhandenen Peer uebernehmen
+		r, g, p := s.Peer(in.Peer)
+		if p == nil {
+			return nil, pv, ErrCloudUnknown
+		}
+		if devices, err := m.st.Devices(ctx, ""); err != nil {
+			return nil, pv, err
+		} else {
+			for _, d := range devices {
+				if d.CloudPeer == in.Peer { // gehoert einem Geraet dieser Node
+					return nil, pv, ErrCloudUnknown
+				}
+			}
+		}
+		pv.Peers = g.Peers
+		pv.Want = WantUplink(m.Nets(ctx), servers, r, g.ID, in.Peer, m.siteSel(ctx))
+		return s, pv, uplinkClash(m.Nets(ctx), pv.Want)
+	}
 	if in.Gateway == "" {
 		if _, err := cleanName(in.NewRouter); err != nil {
 			return nil, pv, err
@@ -561,17 +581,21 @@ func (m *Module) uplinkCheck(ctx context.Context, in UplinkInput) (*CloudState, 
 	}
 	pv.NewPeer, pv.Peers = true, g.Peers
 	pv.Want = WantUplink(m.Nets(ctx), servers, r, g.ID, "", m.siteSel(ctx))
-	// gleiches Heimnetz an zwei Standorten: nicht einrichten - an einem Standort muss das Heimnetz umgestellt werden
+	return s, pv, uplinkClash(m.Nets(ctx), pv.Want)
+}
+
+// uplinkClash: gleiches Heimnetz an zwei Seiten - nicht einrichten, an einer muss das Heimnetz umgestellt werden.
+func uplinkClash(nets HostNets, w UplinkWant) error {
 	home := map[netip.Prefix]bool{}
-	for _, p := range m.Nets(ctx).Home {
+	for _, p := range nets.Home {
 		home[p.Masked()] = true
 	}
-	for _, u := range pv.Want.Unsent {
+	for _, u := range w.Unsent {
 		if u.Why == "taken" && home[u.Prefix] {
-			return nil, pv, &ClashError{Net: u.Prefix}
+			return &ClashError{Net: u.Prefix}
 		}
 	}
-	return s, pv, nil
+	return nil
 }
 
 // UplinkPlan zeigt, was das Verbinden anlegen wuerde.
@@ -589,6 +613,15 @@ func (m *Module) UplinkConnect(ctx context.Context, actor string, in UplinkInput
 	name := uplinkPeerName(in.NodeName)
 	patch := []string{"peer", "$peer", "name", name, "s2s", "1", "keepalive", keepaliveText(uplinkKeepalive), "dns", ""}
 	var steps []Step
+	if in.Peer != "" { // vorhandenen Peer uebernehmen: sein Name bleibt, er laeuft (wieder) und wird zum Peer der Node
+		r, g, p := m.Cloud(ctx, false).Peer(in.Peer)
+		if p == nil {
+			return Job{}, ErrCloudUnknown
+		}
+		steps = []Step{step("peer.patch", "peer", in.Peer, "s2s", "1", "keepalive", keepaliveText(uplinkKeepalive), "dns", "", "disabled", "0"),
+			step("uplink.sync", "router", r.ID, "gateway", g.ID, "peer", in.Peer), step("uplink.config", "router", r.ID, "gateway", g.ID, "peer", in.Peer)}
+		return m.enqueue(ctx, actor, "uplink_connect", p.Name, steps...)
+	}
 	if in.Gateway == "" {
 		router, _ := cleanName(in.NewRouter)
 		steps = []Step{step("router.create", "name", router), step("peer.patch", patch...),
@@ -630,6 +663,35 @@ func (m *Module) UplinkDisconnect(ctx context.Context, actor string) (Job, error
 }
 
 // UplinkSetNAT schaltet NAT ins Heimnetz fuer Verkehr aus der Cloud-Verbindung.
+// setUplinkPortmap: Portmapping des CloudRouters zu dieser Node durchlassen ("1" = an).
+const setUplinkPortmap = "vpn64.uplink_portmap"
+
+// UplinkPortmap: laesst Node64 Verkehr durch, den der CloudRouter ueber ein Portmapping schickt?
+func (m *Module) UplinkPortmap(ctx context.Context) bool {
+	return m.core.SettingOr(ctx, setUplinkPortmap, "") == "1"
+}
+
+// UplinkSetPortmap schaltet das Durchlassen von Portmappings des CloudRouters. Solcher Verkehr kommt aus dem Internet
+// und traegt die Adresse des Gateways als Absender; ohne den Schalter verwirft Node64 ihn.
+func (m *Module) UplinkSetPortmap(ctx context.Context, on bool) error {
+	if _, ok, err := m.st.Uplink(ctx); err != nil {
+		return err
+	} else if !ok {
+		return ErrNoUplink
+	}
+	var err error
+	if on {
+		err = m.core.SetSetting(ctx, setUplinkPortmap, "1")
+	} else {
+		err = m.core.DeleteSetting(ctx, setUplinkPortmap)
+	}
+	if err != nil {
+		return err
+	}
+	m.Sync(ctx)
+	return nil
+}
+
 func (m *Module) UplinkSetNAT(ctx context.Context, on bool) error {
 	row, ok, err := m.st.Uplink(ctx)
 	if err != nil {
@@ -798,7 +860,7 @@ func (m *Module) uplinkSend(ctx context.Context, c *ipv64api.Client, key string,
 			return err
 		}
 		// Auswahl der Standorte und bestaetigte Netze gelten nur fuer diese Verbindung
-		for _, key := range []string{setSitesOff, setSitesOK, setRoutesOff, setRoutesLocal, setRoutesAnnounce} {
+		for _, key := range []string{setSitesOff, setSitesOK, setRoutesOff, setRoutesLocal, setRoutesAnnounce, setUplinkPortmap} {
 			if err := m.core.DeleteSetting(ctx, key); err != nil {
 				m.log.Warn("site selection not cleared", "err", err)
 			}

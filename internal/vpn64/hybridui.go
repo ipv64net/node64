@@ -53,6 +53,8 @@ type uplinkView struct {
 	RemoteAddr  string
 	Rx, Tx      int64
 	NAT         bool
+	Portmap     bool   // Portmapping des CloudRouters durchlassen
+	Addr4       string // Tunnel-Adresse der Node (IPv4, ohne Netzlaenge)
 	Routes      []netView
 	Allowed     []string
 	Unsent      []skipView
@@ -82,6 +84,12 @@ func (m *Module) uplinkView(ctx context.Context) *uplinkView {
 	v := &uplinkView{Router: st.Router, Gateway: st.Gateway, Peer: st.Peer, Addrs: joinPrefixes(st.Conf.Addrs), Endpoint: st.Conf.Endpoint, Running: st.Running,
 		Connected: st.Connected, Lost: st.Lost, Error: st.Error, Last: st.Stat.LastHandshake, RemoteAddr: st.Stat.Endpoint, Rx: st.Stat.Rx, Tx: st.Stat.Tx, NAT: st.NAT,
 		Busy: m.uplinkBusy(ctx), Unsent: skipViews(st.Unsent), Rejected: skipViews(st.Rejected), Dot: dotOff}
+	v.Portmap = m.UplinkPortmap(ctx)
+	for _, a := range st.Conf.Addrs {
+		if a.Addr().Is4() && v.Addr4 == "" {
+			v.Addr4 = a.Addr().String()
+		}
+	}
 	missing := map[string]bool{}
 	for _, p := range st.Missing {
 		missing[p.String()] = true
@@ -227,7 +235,7 @@ func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudStat
 // ---------------------------------------------------------------- Formulare
 
 func (m *Module) postUplink(w http.ResponseWriter, r *http.Request) {
-	in := UplinkInput{Gateway: r.PostFormValue("gateway"), NewRouter: r.PostFormValue("name"), NodeName: m.nodeName(r.Context())}
+	in := UplinkInput{Gateway: r.PostFormValue("gateway"), Peer: r.PostFormValue("peer"), NewRouter: r.PostFormValue("name"), NodeName: m.nodeName(r.Context())}
 	j, err := m.UplinkConnect(r.Context(), m.actor(r), in)
 	m.queued(w, r, j, err, cloudPath)
 }
@@ -238,12 +246,16 @@ func (m *Module) postUplinkDisconnect(w http.ResponseWriter, r *http.Request) {
 }
 
 func (m *Module) postUplinkNAT(w http.ResponseWriter, r *http.Request) {
-	on := r.PostFormValue("nat") != ""
-	if err := m.UplinkSetNAT(r.Context(), on); err != nil {
+	on, pm := r.PostFormValue("nat") != "", r.PostFormValue("portmap") != ""
+	err := m.UplinkSetNAT(r.Context(), on)
+	if err == nil {
+		err = m.UplinkSetPortmap(r.Context(), pm)
+	}
+	if err != nil {
 		m.queued(w, r, Job{}, err, cloudPath)
 		return
 	}
-	m.audit(r, "vpn64.uplink_save", UplinkName, "nat="+onOff(on))
+	m.audit(r, "vpn64.uplink_save", UplinkName, "nat="+onOff(on)+" portmap="+onOff(pm))
 	m.g.Flash(w, r, "success", m.g.T(r, "vpn64.flash.settings_saved"))
 	http.Redirect(w, r, cloudPath, http.StatusSeeOther)
 }

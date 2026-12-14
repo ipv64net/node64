@@ -213,6 +213,9 @@ func uplinkRules(states []ServerState, home4, home6 []netip.Prefix, up *UplinkRu
 	rules := []Rule{{Chain: ChainInput, In: ifn, Established: true, Verdict: VerdictAccept}}
 	for _, g := range up.Gateways {
 		p := netip.PrefixFrom(g, g.BitLen())
+		if up.Portmap { // Portmapping des CloudRouters ausdruecklich zugelassen: die Adresse des Gateways zaehlt als Absender
+			continue
+		}
 		rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: p, Verdict: VerdictDrop}, Rule{Chain: ChainInput, In: ifn, Src: p, Verdict: VerdictDrop})
 	}
 	rules = append(rules, cloudDevRules(up.Devices, home4, home6)...) // Geraete ueber den Cloud Router: vor den allgemeinen Regeln
