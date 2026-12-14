@@ -256,6 +256,11 @@ Liste stehen, bis neu geprüft wird oder Node64 neu startet.
 
 ### In der Übersicht
 
+Rechts unten an einer Karte steht der übertragene Verkehr, sobald etwas geflossen ist: am Gerät und am Peer aus seiner
+Sicht (↓ zu ihm, ↑ von ihm), am VPN-Server und an der Cloud-Verbindung aus Sicht der Node (↓ empfangen, ↑ gesendet), am
+VPN Gateway die Werte des CloudRouters. Die Zähler eines VPN-Servers beginnen mit seinem Start neu; an *Heimnetz* und
+*Internet* wird nicht gezählt.
+
 Die Übersicht zeigt, wohin welches Netz fließt: An der Karte eines Geräts und eines Peers am CloudRouter stehen die
 Netze, die die Node dorthin schickt; an der Cloud-Verbindung steht, was die Node am CloudRouter meldet.
 

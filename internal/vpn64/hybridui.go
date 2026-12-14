@@ -130,6 +130,8 @@ type topoPeer struct {
 	Href   string
 	Dot    string
 	State  string // on, off, wait, disabled (Textschluessel vpn64.topo.peer_<state>)
+	Down   int64  // Verkehr aus Sicht des Peers: zu ihm, von ihm
+	Up     int64
 }
 
 // hybridTopo stellt die Uebersicht auf vier Spalten um, sobald es eine Cloud-Verbindung gibt: links, was direkt
@@ -153,7 +155,7 @@ func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudStat
 				own[d.CloudPeer] = true
 			}
 			if d.Way == WayCloud || (d.Way == WayBoth && d.CloudOn && !d.Direct) {
-				p := topoPeer{ID: "vpn64-c-" + d.UID, Name: d.Name, Icon: d.Icon, Sub: d.Cloud4, Href: devicePath(d.UID), Dot: dotOff, State: "off"}
+				p := topoPeer{ID: "vpn64-c-" + d.UID, Name: d.Name, Icon: d.Icon, Sub: d.Cloud4, Href: devicePath(d.UID), Dot: dotOff, State: "off", Down: d.CloudTx, Up: d.CloudRx}
 				switch {
 				case !d.Enabled || d.Expired:
 					p.State = "disabled"
@@ -171,7 +173,7 @@ func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudStat
 	if cs != nil {
 		if r, g := cs.Gateway(up.Gateway); g != nil {
 			gv := toGatewayView(*g, nil)
-			t.GatewayNet = gv.IPv4
+			t.GatewayNet, t.GwDown, t.GwUp = gv.IPv4, gv.Tx, gv.Rx
 			siteNets := map[string][]string{} // Netze hinter einem Peer: ein anderer Standort
 			for _, rt := range r.Routes {
 				if !rt.System && rt.Peer != "" && !rt.Disabled && rt.State != ipv64api.CRDeleting {
@@ -182,7 +184,7 @@ func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudStat
 				if own[p.ID] {
 					continue
 				}
-				tp := topoPeer{ID: "vpn64-c-" + p.ID, Name: p.Name, Icon: "bi-person-badge", Sub: p.IPv4, Href: cloudPeerPath(p.ID), Dot: p.Dot, State: "off"}
+				tp := topoPeer{ID: "vpn64-c-" + p.ID, Name: p.Name, Icon: "bi-person-badge", Sub: p.IPv4, Href: cloudPeerPath(p.ID), Dot: p.Dot, State: "off", Down: p.Tx, Up: p.Rx}
 				if p.S2S {
 					tp.Icon = "bi-buildings"
 				}

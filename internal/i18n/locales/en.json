@@ -5614,6 +5614,10 @@
       "link_title": "Site connection",
       "routes_to": "Networks this Node64 sends here",
       "routes_announced": "Networks this Node64 announces on the CloudRouter",
+      "traffic_in": "received by this Node64",
+      "traffic_out": "sent by this Node64",
+      "traffic_gw": "Gateway traffic as reported by the CloudRouter",
+      "footer_traffic": "shows the traffic transferred.",
       "footer_routes": "shows where which network flows.",
       "link_to": "connects to {name}",
       "link_on": "connected to {name}"

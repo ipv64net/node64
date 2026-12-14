@@ -45,7 +45,7 @@
 				<a class="vpn-card node" id="vpn64-n-{{.UID}}" href="/vpn64/servers#srv-{{.UID}}">
 					<span class="vpn-ct"><i class="bi bi-hdd-network text-body-secondary"></i><span class="vpn-cn">{{.Name}}</span><span class="vpn-dot {{.Dot}}"></span></span>
 					<span class="vpn-cs font-monospace">{{.Net4}} · UDP {{.Port}}</span>
-					<span class="vpn-cs">{{template "vpn64-srvstate" (dict "V" $ "S" .)}}</span>
+					<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{template "vpn64-srvstate" (dict "V" $ "S" .)}}</span>{{template "vpn64-traf" (dict "V" $ "Down" .Rx "Up" .Tx "TD" "vpn64.topo.traffic_in" "TU" "vpn64.topo.traffic_out")}}</span>
 				</a>
 				{{end}}
 				{{range $d.Topo.Direct}}{{template "vpn64-linkcard" (dict "V" $ "D" .)}}{{end}}
@@ -53,7 +53,7 @@
 					<span class="vpn-ct"><i class="bi bi-cloud-arrow-up text-body-secondary"></i><span class="vpn-cn">{{.T "vpn64.uplink.title_short"}}</span><span class="vpn-dot {{$u.Dot}}"></span></span>
 					<span class="vpn-cs font-monospace">{{$u.Addrs}}</span>
 					{{if $d.Topo.Announced}}<span class="vpn-cs vpn-rt font-monospace" title="{{.T "vpn64.topo.routes_announced"}}"><i class="bi bi-megaphone"></i> {{$d.Topo.Announced}}</span>{{end}}
-					<span class="vpn-cs">{{template "vpn64-upstate" (dict "V" . "U" $u)}}</span>
+					<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{template "vpn64-upstate" (dict "V" . "U" $u)}}</span>{{template "vpn64-traf" (dict "V" $ "Down" $u.Rx "Up" $u.Tx "TD" "vpn64.topo.traffic_in" "TU" "vpn64.topo.traffic_out")}}</span>
 				</a>
 			</div>
 			<div class="vpn-col">
@@ -61,7 +61,7 @@
 				<a class="vpn-card" id="vpn64-n-gw" href="/vpn64/cloud#gw-{{$u.Gateway}}">
 					<span class="vpn-ct"><i class="bi bi-cloud text-body-secondary"></i><span class="vpn-cn">{{if $u.GatewayName}}{{$u.GatewayName}}{{else}}VPN Gateway{{end}}</span><span class="vpn-dot {{if $u.Lost}}err{{else if $u.Connected}}on{{else}}idle{{end}}"></span></span>
 					<span class="vpn-cs font-monospace">{{$d.Topo.GatewayNet}}{{if $u.Server}} · {{$u.Server}}{{end}}</span>
-					<span class="vpn-cs">{{if $u.Lost}}{{.T "vpn64.uplink.state_lost"}}{{else}}{{.T "vpn64.topo.gateway_text"}}{{end}}</span>
+					<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{if $u.Lost}}{{.T "vpn64.uplink.state_lost"}}{{else}}{{.T "vpn64.topo.gateway_text"}}{{end}}</span>{{template "vpn64-traf" (dict "V" $ "Down" $d.Topo.GwDown "Up" $d.Topo.GwUp "TD" "vpn64.topo.traffic_gw" "TU" "vpn64.topo.traffic_gw")}}</span>
 				</a>
 			</div>
 			<div class="vpn-col">
@@ -71,7 +71,7 @@
 					<span class="vpn-ct"><i class="bi {{.Icon}} text-body-secondary"></i><span class="vpn-cn">{{.Name}}</span><span class="vpn-dot {{.Dot}}"></span></span>
 					<span class="vpn-cs font-monospace">{{.Sub}}</span>
 					{{if .Routes}}<span class="vpn-cs vpn-rt font-monospace" title="{{$.T "vpn64.topo.routes_to"}}"><i class="bi bi-signpost-2"></i> {{.Routes}}</span>{{end}}
-					<span class="vpn-cs">{{$.T (print "vpn64.topo.peer_" .State)}}</span>
+					<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{$.T (print "vpn64.topo.peer_" .State)}}</span>{{template "vpn64-traf" (dict "V" $ "Down" .Down "Up" .Up "TD" "vpn64.servers.traffic_down" "TU" "vpn64.servers.traffic_up")}}</span>
 				</a>
 				{{else}}
 				<div class="small text-body-secondary">{{.T "vpn64.topo.cloud_none"}}</div>
@@ -90,7 +90,7 @@
 					<span class="vpn-ct"><i class="bi {{.Icon}} text-body-secondary"></i><span class="vpn-cn">{{.Name}}</span><span class="vpn-dot {{.Dot}}"></span></span>
 					<span class="vpn-cs font-monospace">{{.Addr4}}</span>
 					{{if .Routes}}<span class="vpn-cs vpn-rt font-monospace" title="{{$.T "vpn64.topo.routes_to"}}"><i class="bi bi-signpost-2"></i> {{.Routes}}</span>{{end}}
-					<span class="vpn-cs">{{template "vpn64-devstate" (dict "V" $ "D" .)}}</span>
+					<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{template "vpn64-devstate" (dict "V" $ "D" .)}}</span>{{template "vpn64-traf" (dict "V" $ "Down" .Tx "Up" .Rx "TD" "vpn64.servers.traffic_down" "TU" "vpn64.servers.traffic_up")}}</span>
 				</a>
 				{{else}}
 				{{if $d.Servers}}<div class="small text-body-secondary">{{.T "vpn64.topo.no_devices"}} <a href="/vpn64/servers">{{.T "vpn64.servers.add_device"}}</a></div>{{end}}
@@ -103,7 +103,7 @@
 				<a class="vpn-card node" id="vpn64-n-{{.UID}}" href="/vpn64/servers#srv-{{.UID}}">
 					<span class="vpn-ct"><i class="bi bi-hdd-network text-body-secondary"></i><span class="vpn-cn">{{.Name}}</span><span class="vpn-dot {{.Dot}}"></span></span>
 					<span class="vpn-cs font-monospace">{{.Net4}} · UDP {{.Port}}</span>
-					<span class="vpn-cs">{{template "vpn64-srvstate" (dict "V" $ "S" .)}}</span>
+					<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{template "vpn64-srvstate" (dict "V" $ "S" .)}}</span>{{template "vpn64-traf" (dict "V" $ "Down" .Rx "Up" .Tx "TD" "vpn64.topo.traffic_in" "TU" "vpn64.topo.traffic_out")}}</span>
 				</a>
 				{{end}}
 				{{range $d.Topo.Direct}}{{template "vpn64-linkcard" (dict "V" $ "D" .)}}{{end}}
@@ -124,7 +124,7 @@
 		</div>
 		{{end}}
 	</div>
-	<div class="card-footer small text-body-secondary d-flex flex-wrap align-items-center gap-2"><span class="me-auto">{{.T "vpn64.topo.footer"}} <i class="bi bi-signpost-2"></i> {{.T "vpn64.topo.footer_routes"}}</span><a href="/vpn64/routing">{{.T "vpn64.tabs.routing"}}</a></div>
+	<div class="card-footer small text-body-secondary d-flex flex-wrap align-items-center gap-2"><span class="me-auto">{{.T "vpn64.topo.footer"}} <i class="bi bi-signpost-2"></i> {{.T "vpn64.topo.footer_routes"}} <i class="bi bi-arrow-down-up"></i> {{.T "vpn64.topo.footer_traffic"}}</span><a href="/vpn64/routing">{{.T "vpn64.tabs.routing"}}</a></div>
 </div>
 {{end}}
 {{if not $d.Servers}}

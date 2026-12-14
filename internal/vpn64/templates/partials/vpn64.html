@@ -72,13 +72,17 @@
 {{/* Zustand der Cloud-Verbindung als Text. U = uplinkView. */}}
 {{define "vpn64-upstate"}}{{if .U.Busy}}<span class="spinner-border vpn-spin text-warning" aria-hidden="true" data-vpn64-busy></span> {{.V.T "vpn64.uplink.state_wait"}}{{else if .U.Lost}}{{.V.T "vpn64.uplink.state_lost"}}{{else if .U.Error}}{{.V.T "vpn64.uplink.state_err"}}{{else if .U.Connected}}{{.V.T "vpn64.uplink.state_on"}}{{else}}{{.V.T "vpn64.uplink.state_off"}}{{end}}{{end}}
 
+{{/* Verkehr rechts unten an einer Karte der Uebersicht - nur, wenn etwas geflossen ist. Down/Up = Bytes aus Sicht der
+     Karte, TD/TU = Schluessel der Hinweise dazu. */}}
+{{define "vpn64-traf"}}{{if or .Down .Up}}<span class="vpn-tr font-monospace"><span title="{{.V.T .TD}}"><i class="bi bi-arrow-down"></i> {{.V.Bytes .Down}}</span> <span title="{{.V.T .TU}}"><i class="bi bi-arrow-up"></i> {{.V.Bytes .Up}}</span></span>{{end}}{{end}}
+
 {{/* Karte eines Geraets in der Uebersicht. D = deviceView. */}}
 {{define "vpn64-devcard"}}
 <a class="vpn-card" id="vpn64-n-{{.D.UID}}" href="/vpn64/devices/{{.D.UID}}">
 	<span class="vpn-ct"><i class="bi {{.D.Icon}} text-body-secondary"></i><span class="vpn-cn">{{.D.Name}}</span><span class="vpn-dot {{.D.Dot}}"></span></span>
 	<span class="vpn-cs font-monospace">{{.D.Addr4}}</span>
 	{{if .D.Routes}}<span class="vpn-cs vpn-rt font-monospace" title="{{.V.T "vpn64.topo.routes_to"}}"><i class="bi bi-signpost-2"></i> {{.D.Routes}}</span>{{end}}
-	<span class="vpn-cs">{{template "vpn64-devstate" (dict "V" .V "D" .D)}}</span>
+	<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{template "vpn64-devstate" (dict "V" .V "D" .D)}}</span>{{template "vpn64-traf" (dict "V" .V "Down" .D.Tx "Up" .D.Rx "TD" "vpn64.servers.traffic_down" "TU" "vpn64.servers.traffic_up")}}</span>
 </a>
 {{end}}
 

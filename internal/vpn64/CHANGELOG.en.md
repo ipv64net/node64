@@ -1,5 +1,9 @@
 # VPN64 – Changelog
 
+## 0.15.0 – unreleased
+
+- Overview: the cards show the traffic transferred at the bottom right as soon as something has flowed – on a device and a peer from its point of view (to it, from it), on the VPN server and the cloud connection from the node's point of view (received, sent), on the VPN gateway as reported by the CloudRouter. The counters of a VPN server start again when it starts.
+
 ## 0.14.0 – unreleased
 
 - Spinner while the CloudRouter is working: on the CloudRouter, gateway, peer and route a spinning *applying* is shown until the change has arrived – even while the job is still waiting. The list of jobs is now also on the *Routing* tab; the pages refresh themselves every two seconds meanwhile.

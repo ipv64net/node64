@@ -1,5 +1,9 @@
 # VPN64 – Änderungen
 
+## 0.15.0 – unveröffentlicht
+
+- Übersicht: An den Karten steht rechts unten der übertragene Verkehr, sobald etwas geflossen ist – am Gerät und am Peer aus seiner Sicht (zu ihm, von ihm), am VPN-Server und an der Cloud-Verbindung aus Sicht der Node (empfangen, gesendet), am VPN Gateway laut CloudRouter. Die Zähler eines VPN-Servers beginnen mit seinem Start neu.
+
 ## 0.14.0 – unveröffentlicht
 
 - Spinner, solange der CloudRouter arbeitet: An CloudRouter, Gateway, Peer und Route dreht sich *wird übertragen*, bis die Änderung angekommen ist – auch schon, während der Auftrag noch wartet. Die Liste der Aufträge steht jetzt auch im Reiter *Routing*; die Seiten aktualisieren sich dabei alle zwei Sekunden von selbst.

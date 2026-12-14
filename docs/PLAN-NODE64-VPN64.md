@@ -1422,3 +1422,35 @@ Nicht geprüft: IPv6 mit Paketen (nur die Einträge), ein Peer mit Cloud-Profil 
 
 **Als Nächstes:** Dennis sieht sich den Reiter auf der Testnode 8091 an; dann nach `main` übernehmen (Ansage von
 Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de nennen.
+
+### 19.15 Verkehr an den Karten, Gegenkontrolle ohne ipv64 (VPN64 0.15.0)
+
+Ansage von Dennis (2026-12-14): In der Übersicht soll rechts unten an den Karten der Verkehr stehen, wenn etwas
+geflossen ist; und nachprüfen, dass der lokale VPN-Server ohne Verbindung zur ipv64-API einwandfrei läuft.
+
+**Verkehr an den Karten:** letzte Zeile jeder Karte = Zustand links, Verkehr rechts (bricht in eine eigene Zeile um,
+wenn der Platz nicht reicht; Vorlage `vpn64-traf`, Stile `.vpn-cf`, `.vpn-tr`). Nur wenn etwas geflossen ist. Sicht je
+Karte: Gerät und Peer am CloudRouter aus ihrer Sicht (↓ zu ihm, ↑ von ihm – wie in den Listen), VPN-Server (Summe seiner
+Geräte) und Cloud-Verbindung aus Sicht der Node (↓ empfangen, ↑ gesendet), VPN Gateway die Werte des CloudRouters.
+Die Zähler eines VPN-Servers kommen aus WireGuard und beginnen mit der Schnittstelle neu (Neustart der Node). An
+*Heimnetz* und *Internet* steht nichts: Dafür müsste Node64 die Zähler der Regeln auslesen, das tut sie nicht.
+
+**Ohne ipv64 (kein Key hinterlegt):** nichts zu ändern. Echter Durchlauf mit Paketen (`/root/vpn64/e2e_local.py` auf
+der agentbox; liest keinen ipv64-Key, ruft ipv64.net nie auf): eigene Testnode in eigenen Docker-Netzen, fünf Geräte
+als WireGuard-Clients mit den Konfigurationen von Node64, ein Rechner im Heimnetz, einer als „Internet“
+(198.51.100.10). Ergebnis: 60 von 60 Prüfungen in Ordnung –
+
+- Reiter CloudRouter64 meldet „nicht verbunden“, keine Aufträge, keine Cloud-Verbindung; alle Seiten von VPN64 laden;
+  im Log keine Fehler oder Warnungen.
+- Konfigurationen je Auswahl richtig (alles, Heimnetz, nur Internet, nur VPN-Netz).
+- Erreichbarkeit: Heimnetz, Internet (mit NAT), Geräte untereinander, Rechner im Heimnetz → Gerät.
+- Sperren, jeweils mit erzwungenem Weg durch den Tunnel: Gast kommt nicht ins Heimnetz, nicht zu anderen Geräten und
+  nicht auf die Node; „Heimnetz“ nicht ins Internet; „nur VPN-Netz“ weder ins Heimnetz noch ins Internet.
+- Route zu einem Gerät (Netz dahinter) setzen und entfernen, zweites Heimnetz nachtragen, Gerät aus und an.
+- Neustart der Node: Schnittstelle, Regeln und Verbindungen kommen von selbst wieder, Geräte lesen nichts neu ein.
+
+Der erste Anlauf war ungültig und ist verworfen: Dem Test-Client fehlte `ip6tables` für „alles in den Tunnel“
+(wg-quick), und ohne Tunnel gingen Pings über den Docker-Host, der selbst ein Netz 10.8.0.0/24 hat (VPN-Server der
+8091). Seitdem haben die Test-Clients keine Standardroute mehr – was nicht in den Tunnel geht, geht nirgends hin.
+
+Nicht geprüft: IPv6 mit Paketen, DNS über die Node, eine Node ohne jeden Weg ins Internet, echte Handys.

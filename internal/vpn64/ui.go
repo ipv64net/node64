@@ -94,6 +94,8 @@ type deviceView struct {
 	CloudPending bool   // der Peer am Cloud Router wird noch eingerichtet
 	CloudLost    bool   // den Peer gibt es am Cloud Router nicht mehr
 	CloudLast    string // letzter Handshake laut Cloud Router ("22s")
+	CloudRx      int64  // Verkehr des Cloud-Profils laut Cloud Router
+	CloudTx      int64
 	Site         bool   // ein anderer Standort an diesem VPN-Server, kein Geraet
 	SiteNode     bool   // ... dessen Gegenstelle eine Node64 ist (Einladung)
 	SitePending  bool   // ... und die Einladung ist noch nicht eingeloest
@@ -119,6 +121,7 @@ type serverView struct {
 	Error     string
 	Dot       string
 	Connected int
+	Rx, Tx    int64 // Summe ueber die Geraete, seit die Schnittstelle steht
 	Devices   []deviceView
 }
 
@@ -142,6 +145,8 @@ type topology struct {
 	Hybrid     bool
 	Uplink     *uplinkView
 	GatewayNet string
+	GwDown     int64 // Verkehr des Gateways laut Cloud Router (wie im Reiter CloudRouter64)
+	GwUp       int64
 	CloudPeers []topoPeer // was ueber den Cloud Router kommt
 	CloudMore  int
 }
@@ -233,6 +238,7 @@ func toDeviceView(d DeviceStatus, hasKey bool, loc *time.Location) deviceView {
 	v.Way, v.Direct = d.Device.Way, d.Direct
 	if c := d.Cloud; c != nil {
 		v.CloudPeer, v.Cloud4, v.Cloud6, v.CloudOn, v.CloudPending, v.CloudLost, v.CloudLast = c.Peer, c.Addr4, c.Addr6, c.Connected, c.Pending, c.Lost, c.Last
+		v.CloudRx, v.CloudTx = c.Rx, c.Tx
 	}
 	v.Routes = shortNets(prefixStrings(d.Device.Nets))
 	if d.Device.IsSite() { // ein anderer Standort an diesem VPN-Server
@@ -286,6 +292,7 @@ func (m *Module) serverViews(r *http.Request) ([]serverView, error) {
 		direct := 0 // an der Karte des Servers zaehlt, wer direkt an ihm haengt - nicht, wer ueber den Cloud Router kommt
 		for _, d := range st.Devices {
 			v.Devices = append(v.Devices, toDeviceView(d, withKey[d.Device.UID], loc))
+			v.Rx, v.Tx = v.Rx+d.Stat.Rx, v.Tx+d.Stat.Tx
 			if d.Direct {
 				direct++
 			}

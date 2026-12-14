@@ -5614,6 +5614,10 @@
       "link_title": "Standort-Verbindung",
       "routes_to": "Netze, die diese Node64 hierhin schickt",
       "routes_announced": "Netze, die diese Node64 am CloudRouter meldet",
+      "traffic_in": "von dieser Node64 empfangen",
+      "traffic_out": "von dieser Node64 gesendet",
+      "traffic_gw": "Verkehr des Gateways laut CloudRouter",
+      "footer_traffic": "zeigt den übertragenen Verkehr.",
       "footer_routes": "zeigt, wohin welches Netz fließt.",
       "link_to": "verbindet sich mit {name}",
       "link_on": "verbunden mit {name}"

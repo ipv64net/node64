@@ -260,6 +260,10 @@ func TestPages(t *testing.T) {
 		resp.Header.Get("Cache-Control") != "no-store" {
 		t.Fatalf("Datei: %d %v", resp.StatusCode, resp.Header)
 	}
+	// Uebersicht: ohne Verkehr steht an den Karten keiner
+	if strings.Contains(page("/vpn64"), "vpn-tr") {
+		t.Fatal("Verkehr an einer Karte, obwohl nichts geflossen ist")
+	}
 	// Listen und Uebersicht: nie ein Schluessel
 	eng.mu.Lock()
 	eng.stats = map[string]map[string]PeerStat{sv.IfName(): {dv.PublicKey: {Endpoint: "203.0.113.5:4711", LastHandshake: time.Now(), Rx: 2048, Tx: 4096}}}
@@ -279,6 +283,11 @@ func TestPages(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("Uebersicht ohne %s", want)
 		}
+	}
+	// Verkehr rechts unten an den Karten: am Geraet aus seiner Sicht (zu ihm 4,0 KB), am VPN-Server aus Sicht der Node
+	if strings.Count(body, `class="vpn-tr`) != 2 || !strings.Contains(body, `<span title="zum Gerät"><i class="bi bi-arrow-down"></i> 4,0 KB</span>`) ||
+		!strings.Contains(body, `<span title="von dieser Node64 empfangen"><i class="bi bi-arrow-down"></i> 2,0 KB</span>`) {
+		t.Fatal("Uebersicht ohne Verkehr an den Karten von Geraet und VPN-Server")
 	}
 	if strings.Contains(body, "vpn64-t-inet&#34;") || strings.Contains(body, `id="vpn64-setup"`) {
 		t.Fatal("Linie ins Internet ohne Geraet mit diesem Zugriff bzw. Assistent trotz Server")

@@ -70,6 +70,9 @@ func TestHybridPages(t *testing.T) {
 	// Uebersicht: vier Spalten, Cloud-Verbindung und Gateway verbunden; keine Spalte "Erreichbar" mehr
 	body = w.page("/vpn64", "vpn-topo4", `id="vpn64-n-up"`, `id="vpn64-n-gw"`, "Über den CloudRouter", "Direkt verbunden",
 		`&#34;a&#34;:&#34;vpn64-n-up&#34;,&#34;b&#34;:&#34;vpn64-n-gw&#34;,&#34;st&#34;:&#34;on&#34;`, "Noch nichts über den CloudRouter verbunden")
+	if !strings.Contains(body, `<span title="von dieser Node64 empfangen"><i class="bi bi-arrow-down"></i> 2,0 KB</span> <span title="von dieser Node64 gesendet"><i class="bi bi-arrow-up"></i> 4,0 KB</span>`) {
+		t.Fatal("Karte der Cloud-Verbindung ohne Verkehr")
+	}
 	if strings.Contains(body, `id="vpn64-t-home"`) || strings.Contains(body, `id="vpn64-cloud-card"`) {
 		t.Fatal("alte Spalten trotz Cloud-Verbindung")
 	}
