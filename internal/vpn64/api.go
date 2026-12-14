@@ -98,7 +98,7 @@ func errCode(err error) (int, string) {
 func (m *Module) apiFail(w http.ResponseWriter, err error) {
 	status, code := errCode(err)
 	if code == "" {
-		m.log.Error("api", "err", err)
+		m.logErr("api", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error", "code": "internal"})
 		return
 	}

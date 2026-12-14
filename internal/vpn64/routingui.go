@@ -50,7 +50,7 @@ func (m *Module) routingData(r *http.Request) routingData {
 	d := routingData{Tab: "routing", CrumbText: m.g.T(r, "vpn64.tabs.routing"), ReadOnly: m.readOnly(r), Bridge: m.prereq().Bridge, Cloud: m.cloudData(r), HomeRoutes: m.homeRoutesView(ctx)}
 	rows, err := m.RoutingTable(ctx)
 	if err != nil {
-		m.log.Error("routing table", "err", err)
+		m.logErr("routing table", err)
 	}
 	d.Rows = rows
 	if servers, devices, _, _, err := m.direct(ctx); err == nil {
