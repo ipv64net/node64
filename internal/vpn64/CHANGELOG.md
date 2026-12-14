@@ -1,5 +1,9 @@
 # VPN64 – Änderungen
 
+## 0.19.1 – unveröffentlicht
+
+- Behoben: Die Übersicht zeigte das Schaubild nicht, wenn es nur die Cloud-Verbindung zum CloudRouter64 gab – ohne lokalen VPN-Server und ohne Client-Verbindung stand dort nur die Liste der Gateways. Jetzt erscheinen diese Node64, das VPN Gateway und die Peers am CloudRouter mit Linien und Verkehr.
+
 ## 0.19.0 – unveröffentlicht
 
 - VPN-Client: Eine Verbindung lässt sich jetzt nachträglich vollständig bearbeiten – eigene Adresse im Tunnel, Keepalive (0 = aus) und MTU unter *Bearbeiten*; unter *Schlüssel* der eigene private Schlüssel, der öffentliche Schlüssel der Gegenstelle und der Preshared Key (auch entfernen) sowie *Neues Schlüsselpaar erzeugen*. Der eigene öffentliche Schlüssel steht an der Verbindung.

@@ -1,5 +1,9 @@
 # VPN64 – Changelog
 
+## 0.19.1 – unreleased
+
+- Fixed: the overview did not show the diagram when there was only the cloud connection to the CloudRouter64 – without a local VPN server and without a client connection only the list of gateways was shown. Now this Node64, the VPN gateway and the peers on the CloudRouter appear with lines and traffic.
+
 ## 0.19.0 – unreleased
 
 - VPN client: a connection can now be edited completely afterwards – own address in the tunnel, keepalive (0 = off) and MTU under *Edit*; under *Keys* the own private key, the public key of the other side and the preshared key (also remove it) as well as *Create new key pair*. The own public key is shown on the connection.

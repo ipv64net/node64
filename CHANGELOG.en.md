@@ -4,6 +4,7 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- VPN64: fixed – the overview now shows the diagram also when the node is only connected to the CloudRouter64 through the cloud connection (without a local VPN server).
 - VPN64: client connections (tab *VPN client*) can be edited completely afterwards – keys, own tunnel address, keepalive, MTU, networks one by one with a remove button, the whole connection as text – and can also be added by hand without a ready-made configuration.
 
 ## 1.7.26 – 2026-12-14

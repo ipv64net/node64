@@ -4,6 +4,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- VPN64: Behoben – die Übersicht zeigt das Schaubild jetzt auch, wenn die Node nur über die Cloud-Verbindung am CloudRouter64 hängt (ohne lokalen VPN-Server).
 - VPN64: Client-Verbindungen (Reiter *VPN-Client*) lassen sich nachträglich vollständig bearbeiten – Schlüssel, eigene Tunnel-Adresse, Keepalive, MTU, Netze einzeln mit Löschknopf, die ganze Verbindung als Text – und auch von Hand ohne fertige Konfiguration anlegen.
 
 ## 1.7.26 – 2026-12-14
