@@ -1,5 +1,67 @@
 # Changes – Honeypot64
 
+## 0.28.0 – 2026-12-10
+
+### New
+- Decoys with an emulated API, switchable in the service catalogue and part of the “full” profile:
+  - **Open Docker API** (2375): version and inventory requests get fixed, made-up answers. If a bot pulls an image, creates or starts a container or runs something in it, this is confirmed and only recorded – image, command and the conspicuous switches are in the event (`docker=create,image=…,privileged,bind=…,cmd=…`). There is no container and no connection to the node's own Docker integration.
+  - **Kubelet with anonymous access** (10250): `/pods` and `/healthz` answer like a misconfigured node; commands in pods (`/run`, `/exec`) are only recorded (`kubelet=run,pod=…,cmd=…`).
+  - **Elasticsearch with indices** (9200): the node shows three made-up indices. Deleting them and leaving a note is confirmed and recorded (`es=delete,index=…`, the note as the start of the payload); nothing is stored.
+- New traps in the “full” profile (instead of the plain TCP ports 445 and 27017):
+  - **SMB** (445): negotiation and NTLM sign-in. User, domain and computer name are recorded (new kind `smb:bruteforce`); the response to the challenge is not stored, every sign-in is rejected. No shares, no file system.
+  - **LDAP** (389, TCP only): sign-in with credentials (new kind `ldap:bruteforce`) and search requests.
+  - **MongoDB** (27017): looks like a database without access control. Delete commands and the note left by ransom bots are confirmed and recorded (`db:exploit`), nothing is stored.
+- More bait files: `docker-compose.yml`, `.git-credentials`, `.npmrc`, `.docker/config.json`, `config/database.yml`, `.kube/config`, `terraform.tfstate`, `backup.sql.gz`, `backup.zip`, `www.tar.gz`. Plus a bait SSH key (`id_rsa`, `id_ed25519`) – if someone offers it to the SSH trap, `token:used` with `token=sshkey` is created – and an address (`ADMIN_URL` in `.env`) that exists only in the bait files: whoever requests it has read a bait file (`token=adminurl`).
+- Device roles as templates in the service catalogue (NAS, virtualisation host, web and developer server, router, smart home, office): a coherent selection for one device instead of every service on one address.
+- Fingerprint for HTTP without TLS as well (`h1:…`, from the order of the header lines) and a hash of the data sent in the event (`sha=…`). The report to ipv64 carries one tool fingerprint per source.
+
+### Changed
+- List of known vulnerabilities extended from 126 to more than 200 (among them Netgear, Four-Faith, GeoVision, Edimax, FortiOS, SonicWall, Ivanti, Citrix, OFBiz, CyberPanel, CrushFTP, Telerik, Jenkins, GitLab, XWiki, several WordPress plugins, Ray, Ollama).
+- The decoy sign-in pages look like ordinary sign-in pages (still without logos and without rebuilt vendor pages).
+
+### Note
+- SMB, MongoDB and the Docker API look like open services from outside. Such connections show up in search engines for open services, and the provider may send a notice. The traps are therefore only in the “full” profile and in the matching roles.
+
+## 0.27.1 – 2026-12-08
+
+### Changed
+- Sensor without web interface, firewall helper: the info page lists the v64 Blocklist only if the ipv64 account gets it (a plan from Home / Supporter or a sensor that reported within the last 7 days); the note “not available” is gone. If ipv64 does not know the list token (e.g. regenerated in the account), the page still says so.
+
+## 0.27.0 – 2026-12-07
+
+### New
+- Known vulnerabilities by name: if a request to a web trap looks like an attempt on a known, frequently attacked vulnerability, the event carries its number (`cve=CVE-…`) and counts as `http:exploit`. The list (more than 120 vulnerabilities, among them PHP2Shell, React2Shell, Log4Shell, SharePoint, Exchange, Fortinet, Ivanti, many routers and cameras) is built into the program and does not come from a server; new entries arrive with an update. Still nothing is executed.
+- Overview: under "What was attacked" the line "Targeted vulnerabilities" (most frequent first); API: `by_cve` in `GET /api/honeypot/stats`.
+
+### Fixed
+- When a research scanner (e.g. Censys, LeakIX) fetches a bait file, the event stays `scanner:research` instead of `http:exploit`.
+
+## 0.26.0 – 2026-12-07
+
+### New
+- "SSH and Telnet: accept commands" (settings, off by default; without UI `NODE64_HONEYPOT_COMMANDS=1`): a fixed share of credentials appears to work at the SSH and Telnet traps, plus every value from a bait file. The trap records the bot's commands (new kinds `ssh:exploit`, `telnet:exploit`; addresses from `wget`/`curl`/`tftp` as `url=…`) and disconnects after a few lines. Nothing is executed or downloaded; SSH forwarding and SFTP are refused and only recorded (forwarding as `proxy:abuse`). Note: the server then looks like a compromised device and attracts more traffic.
+
+## 0.25.0 – 2026-12-07
+
+### New
+- Bait files: on paths such as `/.env`, `/.git/config`, `/wp-config.php.bak`, `/backup.sql`, `/config.json` and `/.vscode/sftp.json` the web traps serve a small made-up file with bait credentials instead of 403 or 404 (`bait=<file>`). The values exist only on this sensor and change daily. If someone uses a value at a trap of the sensor within the following 30 days (password or bearer token), the additional event `token:used` appears. On by default; switch off under Settings "Serve bait files" or with `NODE64_HONEYPOT_BAIT=0`.
+
+### Changed
+- The PROXY64 decoy answers under the real names and therefore stays neutral: no bait files and no success reply on web shell paths (404 again as before 0.24.0); recording is unchanged.
+
+## 0.24.0 – 2026-12-07
+
+### New
+- Traps without a login, each switchable in the service catalog and part of the "full" profile:
+  - **Open proxies:** SOCKS trap (1080, SOCKS4/4a/5) and the decoy "Open HTTP proxy" (3128, 8888). Every request is refused, the requested target is in the event (new kind `proxy:abuse`, credentials as `proxy:bruteforce`). No connection to the target is ever made.
+  - **Foreign web shells:** on paths of common web shells (`/shell.php`, `/wso.php`, `/alfa.php` …) the web traps answer with an empty success page instead of 404 – bots then send their commands, which are recorded (`webshell=<file>`) and never executed.
+  - **Open AI server:** decoy "Open AI server (Ollama API)" on 11434. Attempts to load a model or run it are `http:exploit` with `ai=<endpoint>`; the paths of Ollama, the OpenAI-compatible API and Jupyter count as exploit paths on all web traps.
+
+## 0.23.3 – 2026-12-07
+
+### Changed
+- Firewall helper (sensor mode): the v64 Blocklist is only available with the list token of an entitled ipv64 account (active Honeypot64 sensor or a plan from Home / Supporter). With `NODE64_IPV64_KEY` Node64 still fetches the token on its own. Without a token or without entitlement the list is no longer loaded (previously the daily version) and blocks nothing; the info page shows the reason.
+
 ## 0.23.2 – 2026-11-15
 
 ### Security

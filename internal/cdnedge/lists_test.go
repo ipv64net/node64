@@ -34,7 +34,7 @@ func TestTunnelLists(t *testing.T) {
 	ec := &Config{Name: "A", ListenHTTP: freeAddr(t), ListenHTTPS: freeAddr(t), TLSCert: cf, TLSKey: kf, DataDir: t.TempDir(), Shield: ShieldConfig{ConnRate: -1, ReqRate: -1}}
 	s := startEdge(t, ec, pool)
 	s.applyConfig(&apiConfig{Tunnels: []apiTunnel{{ID: "t1", Deny: []string{"127.0.0.1"}}}, Hosts: []apiHost{{ID: 1, Name: "m1.test", Mode: 1, Tunnels: []string{"t1"}}}})
-	if code := rawHTTP(t, ec.ListenHTTP, "m1.test", "/", "x"); code != 503 {
+	if code := rawHTTP(t, ec.ListenHTTP, "m1.test", "/", "x"); code != 403 {
 		t.Fatalf("denied: %d", code)
 	}
 	waitFor(t, "counted as access list", func() bool { return s.stats.of("m1.test").BlockedACL.Load() == 1 })

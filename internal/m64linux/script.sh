@@ -116,6 +116,21 @@ echo 1
 
 m64_cat /proc/uptime /proc/stat /proc/meminfo /proc/loadavg /proc/mounts /proc/diskstats /proc/net/dev /proc/mdstat
 for m64_p in /proc/net/bonding/*; do m64_cat "$m64_p"; done
+# Swap-Aktivitaet und Speicherdruck (#327): nur die beiden Zaehler (/proc/vmstat hat weit ueber 100 Zeilen). In einem
+# Container zeigt /proc/vmstat den ganzen Host: dort wertet die Node die Zaehler der cgroup (memory.stat), den
+# Container erkennt sie an cgroup.events bzw. am cgroup-Pfad von PID 1. PSI gibt es ab Kernel 4.20; die Datei der
+# cgroup gilt in einem Container fuer den Container.
+m64_swapcnt() {
+	for m64_p in "$@"; do
+		[ -f "$m64_p" ] && [ -r "$m64_p" ] || continue
+		m64_sec "file:$m64_p"
+		while read -r m64_k m64_v; do
+			case $m64_k in pswpin | pswpout) printf '%s %s\n' "$m64_k" "$m64_v" ;; esac
+		done 2>/dev/null <"$m64_p"
+	done
+}
+m64_swapcnt /proc/vmstat /sys/fs/cgroup/memory.stat
+m64_cat /sys/fs/cgroup/cgroup.events /proc/1/cgroup /sys/fs/cgroup/memory.pressure /proc/pressure/memory
 m64_cat /var/run/reboot-required.pkgs /run/reboot-required.pkgs
 
 # Dateisysteme: ohne -l (GNU haelt Geraete mit ":" wie mergerfs fuer Netz), Netz-Dateisysteme per -x (df kann an

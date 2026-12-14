@@ -1,6 +1,7 @@
 package dns64
 
 import (
+	"context"
 	"embed"
 	"errors"
 	"io/fs"
@@ -208,7 +209,7 @@ var jsKeys = []string{"status.allowed", "status.blocked", "status.cached", "stat
 	"sec", "min", "hours", "uptime", "allowed", "blocked", "no_conn", "reason_stale", "reason_nodata", "reason_released", "mode_parallel", "mode_ordered", "mode_fastest", "in_use", "off",
 	"proto.udp", "proto.tcp", "proto.doh", "proto.dot", "proto.doq", "reason_paused",
 	"reason_group", "reason_cat", "reason_svc", "reason_list", "lookup_title", "lookup_free", "lookup_nogroup", "lookup_own", "lookup_allowed", "lookup_list",
-	"lookup_groups_only", "lookup_excepted", "lookup_released", "lookup_group_allow", "lookup_group_block", "lookup_service", "lookup_cat", "lookup_none", "reason_off_hold", "reason_off_schedule", "reason_safesearch", "reason_canary", "reason_rebind", "reason_bypass_icloud", "fwd_ok", "fwd_fail", "reason_forward", "reason_rewrite", "rec_hint_A", "rec_hint_AAAA", "rec_hint_CNAME", "rec_hint_TXT", "rec_hint_MX", "rec_hint_SRV", "rec_hint_PTR", "rec_hint_CAA", "cat.social", "cat.games", "cat.streaming", "cat.gambling", "cat.adult", "top_col_domain", "top_col_client", "dhcp_iface_missing", "dhcp_outside"}
+	"lookup_groups_only", "lookup_excepted", "lookup_released", "lookup_group_allow", "lookup_group_block", "lookup_service", "lookup_cat", "lookup_none", "reason_off_hold", "reason_off_schedule", "reason_safesearch", "reason_canary", "reason_rebind", "reason_split", "reason_ddr", "reason_bypass_icloud", "fwd_ok", "fwd_fail", "reason_forward", "reason_rewrite", "rec_hint_A", "rec_hint_AAAA", "rec_hint_CNAME", "rec_hint_TXT", "rec_hint_MX", "rec_hint_SRV", "rec_hint_PTR", "rec_hint_CAA", "cat.social", "cat.games", "cat.streaming", "cat.gambling", "cat.adult", "top_col_domain", "top_col_client", "dhcp_iface_missing", "dhcp_outside"}
 
 func (m *Module) jsTexts(r *http.Request) map[string]string {
 	out := make(map[string]string, len(jsKeys))
@@ -301,6 +302,7 @@ func (m *Module) pageSettingsSave(w http.ResponseWriter, r *http.Request) {
 	c.AllowNets = splitLines(r.PostFormValue("allow_nets"))
 	c.Canary = r.PostFormValue("firefox_canary") != ""
 	c.Rebind, c.RebindAllow = r.PostFormValue("rebind") != "", splitLines(r.PostFormValue("rebind_allow"))
+	c.Split = r.PostFormValue("split") != ""
 	c.MDNS = r.PostFormValue("mdns") != ""
 	c.Docker, c.DockerIP, c.DockerDomains = r.PostFormValue("docker") != "", r.PostFormValue("docker_ip"), r.PostFormValue("docker_domains")
 	m.apply(w, r, "/dns64/settings", c, "dns64.settings", "")
@@ -377,34 +379,44 @@ func (m *Module) pageListRemove(w http.ResponseWriter, r *http.Request) {
 	m.apply(w, r, "/dns64/lists", c, "dns64.list.remove", url)
 }
 
-// pageListRename benennt eine eigene Blockliste um (#224); leer = Name aus der URL. Ohne Neustart des DNS-Dienstes:
-// die geladene Liste bekommt nur den neuen Namen.
-func (m *Module) pageListRename(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
+// errListNotFound: keine eigene Blockliste mit dieser Adresse.
+var errListNotFound = errors.New("dns64: list not found")
+
+// renameList benennt eine eigene Blockliste um (#224); leer = Name aus der URL. Ohne Neustart des DNS-Dienstes: die
+// geladene Liste bekommt nur den neuen Namen. Formular und API.
+func (m *Module) renameList(ctx context.Context, url, name string) (old, now string, err error) {
 	c := m.loadConfig(ctx)
-	url := strings.TrimSpace(r.PostFormValue("url"))
+	url = strings.TrimSpace(url)
 	i := slices.IndexFunc(c.Lists, func(l listSetting) bool { return l.URL == url && l.Custom })
 	if i < 0 {
-		m.g.Flash(w, r, "danger", m.g.T(r, "dns64.err.list_not_found"))
-		http.Redirect(w, r, "/dns64/lists", http.StatusSeeOther)
-		return
+		return "", "", errListNotFound
 	}
-	name := cleanListName(r.PostFormValue("name"))
-	if name == "" {
-		name = listName(url)
+	if now = cleanListName(name); now == "" {
+		now = listName(url)
 	}
-	old := c.Lists[i].Name
-	c.Lists[i].Name = name
+	old = c.Lists[i].Name
+	c.Lists[i].Name = now
 	if err := m.saveConfig(ctx, c); err != nil {
-		m.g.Flash(w, r, "danger", m.errText(r, err))
-		http.Redirect(w, r, "/dns64/lists", http.StatusSeeOther)
-		return
+		return "", "", err
 	}
 	if e := m.running(); e != nil && e.lists != nil {
-		e.lists.Rename(url, name)
+		e.lists.Rename(url, now)
 	}
-	m.audit(r, "dns64.list.rename", url, old+" -> "+name)
-	m.g.Flash(w, r, "success", m.g.T(r, "common.saved"))
+	return old, now, nil
+}
+
+func (m *Module) pageListRename(w http.ResponseWriter, r *http.Request) {
+	url := strings.TrimSpace(r.PostFormValue("url"))
+	old, name, err := m.renameList(r.Context(), url, r.PostFormValue("name"))
+	switch {
+	case errors.Is(err, errListNotFound):
+		m.g.Flash(w, r, "danger", m.g.T(r, "dns64.err.list_not_found"))
+	case err != nil:
+		m.g.Flash(w, r, "danger", m.errText(r, err))
+	default:
+		m.audit(r, "dns64.list.rename", url, old+" -> "+name)
+		m.g.Flash(w, r, "success", m.g.T(r, "common.saved"))
+	}
 	http.Redirect(w, r, "/dns64/lists", http.StatusSeeOther)
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"time"
 
@@ -247,9 +248,16 @@ type PushRow struct {
 	Message    string
 }
 
-// Pushes liefert Heartbeats, die seit received_at eingegangen sind.
+// PushPage: so viele Heartbeats liefert Pushes hoechstens je Abruf (volle Seite = es gibt weitere).
+const PushPage = 5000
+
+// Pushes liefert Heartbeats, die ab received_at eingegangen sind (einschliesslich: der Abrufer liest ueberlappend und
+// sortiert schon gesehene aus, checker.pushCursor). Die Grenze auf time (Messzeit, beim Push praktisch gleich
+// received_at) laesst die Datenbank nur die juengsten Partitionen bzw. den Index time lesen - ohne sie las die Abfrage
+// alle 5 s die Heartbeats der ganzen Aufbewahrung (#309).
 func (s *Store) Pushes(ctx context.Context, since time.Time) ([]PushRow, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT token, time, received_at, status, message FROM hc2_measurements WHERE source = 'push' AND received_at > ? ORDER BY received_at LIMIT 5000`, ft(since))
+	rows, err := s.db.QueryContext(ctx, `SELECT token, time, received_at, status, message FROM hc2_measurements WHERE source = 'push' AND received_at >= ? AND time >= ?
+		ORDER BY received_at LIMIT `+strconv.Itoa(PushPage), ft(since), ft(since.Add(-time.Minute)))
 	if err != nil {
 		s.Metrics.add(&s.Metrics.DBErrors, 1)
 		return nil, err

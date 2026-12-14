@@ -103,13 +103,16 @@ func hedgeDelay(u *doh) time.Duration {
 }
 
 // RunProbes misst in der Betriebsart "fastest" alle 30 s die Upstreams nach, die in dieser Zeit nicht gefragt
-// wurden (gleich beim Start alle). Endet mit ctx; in den anderen Betriebsarten sofort.
+// wurden (gleich beim Start alle). Gestoerte Upstreams prueft es in jeder Betriebsart alle 30 s nach (#289): Nach einem
+// kurzen Ausfall der Internetverbindung fragte DNS64 sie kaum noch (zuletzt in der Rangfolge, nur bei langsamer
+// Antwort), sie blieben minutenlang "gestoert" und wurden gemeldet, obwohl sie laengst wieder antworteten.
+// Endet mit ctx.
 func (r *Resolver) RunProbes(ctx context.Context) {
-	if r.mode != ModeFastest || len(r.ups) <= r.top {
-		return
+	full := r.mode == ModeFastest && len(r.ups) > r.top
+	if full {
+		r.probe(ctx, time.Time{}, false, false) // Verbindungen aufbauen (Handshake verfaelscht sonst die Rangfolge)
+		r.probe(ctx, time.Time{}, false, true)
 	}
-	r.probe(ctx, time.Time{}, false) // Verbindungen aufbauen (Handshake verfaelscht sonst die Rangfolge)
-	r.probe(ctx, time.Time{}, true)
 	t := time.NewTicker(probeEvery)
 	defer t.Stop()
 	for {
@@ -117,19 +120,21 @@ func (r *Resolver) RunProbes(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case now := <-t.C:
-			r.probe(ctx, now.Add(-probeEvery), true)
+			r.probe(ctx, now.Add(-probeEvery), !full, true)
 		}
 	}
 }
 
-// probe fragt jeden Upstream, der seit since nicht gefragt wurde, einmal nach ". NS" (beim Anbieter immer im
-// Cache: gemessen wird der Weg dorthin) und wartet auf alle. Ohne measure zaehlen nur Fehler.
-func (r *Resolver) probe(ctx context.Context, since time.Time, measure bool) {
+// probe fragt jeden gestoerten Upstream und (ohne onlyBad) jeden, der seit since nicht gefragt wurde, einmal nach
+// ". NS" (beim Anbieter immer im Cache: gemessen wird der Weg dorthin) und wartet auf alle. Ohne measure zaehlen nur
+// Fehler.
+func (r *Resolver) probe(ctx context.Context, since time.Time, onlyBad, measure bool) {
 	done := make(chan struct{}, len(r.ups))
 	n := 0
 	for _, u := range r.ups {
 		u.mu.Lock()
-		skip := !since.IsZero() && u.lastUsed.After(since)
+		bad := !u.lastErrAt.IsZero() && !u.lastOKAt.After(u.lastErrAt)
+		skip := !bad && (onlyBad || (!since.IsZero() && u.lastUsed.After(since)))
 		u.mu.Unlock()
 		if skip {
 			continue

@@ -19,6 +19,7 @@ import (
 
 	"github.com/ipv64net/node64/internal/notify"
 	"github.com/ipv64net/node64/internal/store"
+	"github.com/ipv64net/node64/internal/update"
 )
 
 // Cluster: Abgleich der Zertifikatsverwaltung zwischen Nodes. Die Verwaltung ist ein Provider fuer den Cluster
@@ -76,6 +77,44 @@ func (m *Manager) SetCluster(self func() string, hook ClusterHook) {
 	m.mu.Lock()
 	m.clSelf, m.clHook = self, hook
 	m.mu.Unlock()
+}
+
+// ClusterPeer ist eine Node, mit der die Zertifikate abgeglichen werden.
+type ClusterPeer struct{ Name, Version string }
+
+// SetClusterPeers: f liefert die Nodes, mit denen der Bereich Zertifikate abgeglichen wird (certcluster).
+func (m *Manager) SetClusterPeers(f func(ctx context.Context) []ClusterPeer) {
+	m.mu.Lock()
+	m.clPeers = f
+	m.mu.Unlock()
+}
+
+// p384Min: ab dieser Version kennt eine Node die Schluesselart ecdsa384 (#326).
+const p384Min = "1.7.24"
+
+// keyTypeInCluster: ECDSA P-384 ist im Cluster erst waehlbar, wenn alle Nodes, die Zertifikate abgleichen, die Art
+// kennen. Eine aeltere Node uebernimmt key_type ungeprueft und stellt bei einer Erneuerung (Uebernahme, weil die
+// zustaendige Node ausfaellt) still einen P-256-Schluessel aus - nachgestellt am Stand 1.7.23.
+func (m *Manager) keyTypeInCluster(ctx context.Context, kind string) error {
+	if kind != KeyECDSA384 {
+		return nil
+	}
+	m.mu.Lock()
+	f := m.clPeers
+	m.mu.Unlock()
+	if f == nil {
+		return nil
+	}
+	for _, p := range f(ctx) {
+		if p.Version == "" || update.Newer(p384Min, p.Version) {
+			v := p.Version
+			if v == "" {
+				v = "?"
+			}
+			return invalid("key_type", "cluster node %q runs Node64 %s: ECDSA P-384 needs %s or newer on every node that syncs certificates", p.Name, v, p384Min)
+		}
+	}
+	return nil
 }
 
 func (m *Manager) selfID() string {

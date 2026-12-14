@@ -212,16 +212,30 @@ func (c dhcpCluster) peerDNS(subnet netip.Prefix) []netip.Addr {
 
 // primaryAlive: eine Haupt-Node fuer das Netz lebt (erreichbar oder ihre Server-ID antwortete); gibt es keine, gilt
 // das als lebendig (die Reserve bleibt still). primaries = Namen der Haupt-Nodes fuer das Netz.
+//
+// Der gespeicherte Zustand einer aus dem Cluster entfernten Node bleibt liegen (z. B. Node neu aufgesetzt und unter
+// gleichem Namen wieder beigetreten, Forum 5391): Gibt es fuer das Netz eine Haupt-Node unter den Mitgliedern, zaehlt
+// nur sie - sonst stand die Kennung der entfernten Node neben dem Namen im Status. Ohne Mitglied als Haupt-Node gilt
+// der alte Zustand weiter (die Reserve uebernimmt wie bei einer ausgefallenen Haupt-Node, statt still zu bleiben).
 func (c dhcpCluster) primaryAlive(subnet string, s *dhcp.Server) (alive bool, primaries []string) {
+	var gone []string
+	goneAlive := false
 	for id, n := range c.nodes {
 		server, ok := n.primaryFor(subnet)
 		if !ok {
 			continue
 		}
-		primaries = append(primaries, c.name(id))
-		if c.online[id] || (s != nil && server.IsValid() && s.SawServer(server, peerSeen)) {
-			alive = true
+		up := c.online[id] || (s != nil && server.IsValid() && s.SawServer(server, peerSeen))
+		if _, member := c.names[id]; !member && len(c.names) > 0 {
+			gone = append(gone, c.name(id))
+			goneAlive = goneAlive || up
+			continue
 		}
+		primaries = append(primaries, c.name(id))
+		alive = alive || up
+	}
+	if len(primaries) == 0 {
+		primaries, alive = gone, goneAlive
 	}
 	slices.Sort(primaries)
 	return alive || len(primaries) == 0, primaries

@@ -49,6 +49,7 @@ type Server struct {
 	live       liveConns                 // offene Verbindungen je Name (live.go)
 	stats      *stats                    // je Name
 	guard      *guard                    // grober Schutz
+	v64        v64State                  // v64 Blocklist (v64.go)
 	peeking    atomic.Int64              // Blocklisten-Treffer, die gerade ihren Namen lesen (blockedPeek)
 	ja4List    atomic.Pointer[ja4Set]    // JA4 aus Honeypot64 (ja4.go)
 	local      *chanListener             // Port 80 ohne bekannten Namen -> eigene Seite
@@ -120,6 +121,7 @@ func (s *Server) Run(ctx context.Context) error {
 	bctx, bcancel := context.WithCancel(ctx)
 	defer bcancel()
 	go s.blocklistLoop(bctx)
+	go s.v64Loop(bctx)
 	go s.ja4Loop(bctx)
 	go s.certLoop(bctx)
 	go s.apiLoop(bctx)
@@ -208,9 +210,9 @@ func (s *Server) Run(ctx context.Context) error {
 		_ = l.Close()
 	}
 	s.pm.close()
-	s.shutdown()
-	sctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	sctx, cancel := context.WithTimeout(context.Background(), stopWithin) // eine Frist fuer das ganze Beenden
 	defer cancel()
+	s.shutdown(sctx)
 	s.termClose(sctx)
 	err = s.http.Shutdown(sctx)
 	if errors.Is(err, context.DeadlineExceeded) {
@@ -440,8 +442,16 @@ func (s *Server) serveDebug(ln net.Listener) {
 	}
 }
 
+// Beenden: stopWithin fuer alles zusammen (Streams der Tunnel, danach die Verbindungen der Modi 2/3), davon hoechstens
+// stopStreams fuer die Streams. Muss unter TimeoutStopSec=30 des Dienstes bleiben - bis 0.23.0 waren es 10 s + 20 s,
+// und systemd beendete volle Server hart (langlebige Verbindungen enden nie von selbst).
+var (
+	stopWithin  = 20 * time.Second
+	stopStreams = 8 * time.Second
+)
+
 // shutdown: Nodes vorwarnen, keine neuen Tunnels, laufende Streams kurz enden lassen, dann trennen.
-func (s *Server) shutdown() {
+func (s *Server) shutdown(ctx context.Context) {
 	if s.tun == nil {
 		return
 	}
@@ -455,7 +465,9 @@ func (s *Server) shutdown() {
 		p.GoAway()
 	}
 	s.tun.Close()
-	for i := 0; i < 100 && s.streams.Load() > 0; i++ {
+	wctx, cancel := context.WithTimeout(ctx, stopStreams)
+	defer cancel()
+	for s.streams.Load() > 0 && wctx.Err() == nil {
 		time.Sleep(100 * time.Millisecond)
 	}
 	for _, p := range all {
@@ -479,6 +491,7 @@ type Health struct {
 	Open     int64               `json:"conns_open,omitempty"` // Besucher-Verbindungen gerade
 	Rejected int64               `json:"rejected,omitempty"`   // vom Schutz abgewiesen seit dem Start
 	Blocked  int                 `json:"blocklist_entries,omitempty"`
+	V64      *V64Info            `json:"v64,omitempty"` // v64 Blocklist (nur lokal sichtbar)
 	API      *APIInfo            `json:"api,omitempty"`
 	Certs    map[string]string   `json:"certs,omitempty"`     // Modus 2: Name -> gueltig bis
 	QUICPass int                 `json:"quic_pass,omitempty"` // Modus 1: durchgereichte QUIC-Besucher gerade
@@ -547,6 +560,7 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 		}
 		s.mu.Unlock()
 		h.Open, h.Rejected, h.Blocked = s.guard.open.Load(), s.guard.rejected.Load(), s.guard.set.Load().Total()
+		h.V64 = s.v64Info()
 		if qd := s.qd.Load(); qd != nil {
 			h.QUICPass = qd.open()
 		}

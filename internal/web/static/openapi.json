@@ -311,6 +311,10 @@
           },
           "maintenance": {
             "type": "boolean"
+          },
+          "unchecked": {
+            "type": "boolean",
+            "description": "noch nie geprüft (kein Messwert seit dem Anlegen)"
           }
         }
       },
@@ -1038,7 +1042,7 @@
           "upstream_count": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 3,
+            "maximum": 6,
             "default": 2,
             "description": "fastest: so viele Upstreams gleichzeitig"
           },
@@ -1069,14 +1073,23 @@
           },
           "rebind_allow": {
             "type": "array",
-            "items": { "type": "string" },
+            "items": {
+              "type": "string"
+            },
             "description": "Weitere Endungen ohne Rebinding-Schutz (z. B. die eigene Domain, deren oeffentliche Eintraege auf das Heimnetz zeigen)",
-            "example": ["example.com"]
+            "example": [
+              "example.com"
+            ]
           },
           "docker_domains": {
             "type": "string",
             "description": "Weitere erlaubte Endungen fuer Namen aus Docker-Labels (Komma), z. B. die eigene Domain; ohne Eintrag nur lokale Endungen (.lan, .home.arpa ...) und lokale Zonen",
             "example": "example.com"
+          },
+          "split": {
+            "type": "boolean",
+            "description": "CDN64-Namen der eigenen PROXY64-Hosts im Heimnetz direkt mit der Adresse der Node beantworten (Split-DNS)",
+            "default": true
           }
         }
       },
@@ -1961,7 +1974,19 @@
           },
           "key_type": {
             "type": "string",
-            "description": "ecdsa, rsa (2048) oder rsa4096; leer = ECDSA P-256. Gilt ab der nächsten Erneuerung"
+            "description": "ecdsa (P-256), ecdsa384 (P-384), rsa (2048) oder rsa4096; leer = ECDSA P-256. Gilt ab der nächsten Erneuerung"
+          },
+          "uid": {
+            "type": "string",
+            "description": "stabile Kennung (im Cluster gleich)"
+          },
+          "renewed_by": {
+            "type": "string",
+            "description": "Cluster: Node, die das Zertifikat erneuert (fehlt = diese)"
+          },
+          "ref_missing": {
+            "type": "boolean",
+            "description": "Cluster: ACME-Stelle, DNS-Zugang oder CA fehlt auf dieser Node (keine Erneuerung hier)"
           }
         }
       },
@@ -2408,6 +2433,16 @@
           "status_page_id": {
             "type": "integer",
             "description": "nur kind status: ID der Statusseite der Healthchecks (Pflicht, > 0); sonst 0. Gibt es die Seite nicht (z. B. nach Import), antwortet der Host mit 404, ohne Healthchecks mit 503."
+          },
+          "docker_container": {
+            "type": "string",
+            "description": "von Docker verwaltet: Name des Containers (fehlt = von Hand angelegt); Namen, Schema und Ziel kommen dann aus den Labels",
+            "readOnly": true
+          },
+          "docker_router": {
+            "type": "string",
+            "description": "von Docker verwaltet: Traefik-Router (fehlt = node64.proxy.*)",
+            "readOnly": true
           }
         }
       },
@@ -2481,6 +2516,10 @@
               "v2"
             ],
             "description": "nur TCP: PROXY-Protokoll zum Ziel (#52), \"\" = aus, v1 = Text, v2 = binär (wie HAProxy send-proxy/send-proxy-v2). Der Kopf mit der echten Besucher-Adresse (auch über CDN64) geht vor allen Daten an das Ziel; nur einschalten, wenn das Ziel ihn erwartet (z. B. Postfix/Dovecot bei mailcow). Bei reinen UDP-Streams oder unbekannten Werten 422; ändern startet den Stream nicht neu"
+          },
+          "no_probe": {
+            "type": "boolean",
+            "description": "true = Ziel nicht jede Minute auf Erreichbarkeit prüfen (keine Prüfverbindung, keine Anzeige), wie advanced.no_probe bei Hosts; Standard false"
           }
         }
       },
@@ -2525,6 +2564,10 @@
           },
           "running": {
             "type": "boolean"
+          },
+          "no_probe": {
+            "type": "boolean",
+            "description": "Erreichbarkeit des Ziels wird nicht geprüft (dann ohne reach)"
           },
           "reach": {
             "type": "object"
@@ -2607,6 +2650,10 @@
               "type": "object"
             },
             "description": "CDN64: angemeldete Ports der Server (Portmapper Modus 1/2)"
+          },
+          "online_name": {
+            "type": "string",
+            "description": "Portmapper: Port über CDN64 unter diesem Namen (Modus 3), \"\" = nur lokal"
           }
         }
       },
@@ -2973,6 +3020,66 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "login_page": {
+            "type": "boolean",
+            "description": "Anmeldung über eine Login-Seite statt des Browser-Dialogs"
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "",
+              "authentik",
+              "authelia",
+              "oauth2-proxy",
+              "custom"
+            ],
+            "description": "Anmeldedienst (Forward-Auth); \"\" = Benutzer der Liste"
+          },
+          "forward": {
+            "type": "object",
+            "description": "Einstellung des Anmeldedienstes",
+            "properties": {
+              "address": {
+                "type": "string",
+                "description": "Prüf-Adresse, z. B. http://authentik-server:9000/outpost.goauthentik.io/auth/traefik"
+              },
+              "headers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Antwort-Header, die ans Ziel gehen"
+              },
+              "callback": {
+                "type": "string",
+                "description": "Pfad des Rückwegs auf dem Host"
+              }
+            }
+          },
+          "pass_user": {
+            "type": "boolean",
+            "description": "Remote-User, -Email, -Groups, -Name an das Ziel"
+          },
+          "keys": {
+            "type": "array",
+            "description": "API-Keys der Liste (der Schlüssel selbst steht nur einmal in der Antwort auf das Anlegen, Feld key)",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "hint": {
+                  "type": "string",
+                  "description": "Anfang des Schlüssels"
+                },
+                "created_at": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              }
+            }
           }
         }
       },
@@ -3315,18 +3422,25 @@
                 "edition": {
                   "type": "string",
                   "enum": [
-                    "live",
-                    "daily"
+                    "live"
                   ],
-                  "description": "nur Kategorie honeypot: geladene Fassung (live mit berechtigtem Listen-Token, sonst daily = Tagesstand)"
+                  "description": "nur Kategorie honeypot: geladene Fassung (live = mit berechtigtem Listen-Token geladen; fehlt, solange die Liste nicht geladen ist)"
                 },
                 "live_denied": {
                   "type": "boolean",
-                  "description": "Listen-Token ohne Berechtigung: ipv64 lieferte den Tagesstand (Kopfzeile X-IPv64-List: daily)"
+                  "description": "nur Kategorie honeypot: ipv64 hat den Abruf abgelehnt, obwohl die Liste angeboten wird; sie ist nicht geladen und sperrt nichts (nächster Versuch beim nächsten Lauf)"
                 },
                 "live_error": {
                   "type": "string",
-                  "description": "Live-Abruf abgelehnt (z. B. \"live: HTTP 403\"), stattdessen Tagesstand geladen; enthält nie das Token"
+                  "description": "Antwort von ipv64 zur Ablehnung (z. B. \"HTTP 403\"); enthält nie das Token"
+                },
+                "file": {
+                  "type": "string",
+                  "description": "Dateiname der Liste bei ipv64.net"
+                },
+                "desc": {
+                  "type": "string",
+                  "description": "Schlüssel der übersetzten Beschreibung (bekannte Listen), sonst leer"
                 }
               }
             }
@@ -3356,6 +3470,10 @@
           "active": {
             "type": "boolean",
             "description": "mindestens eine Liste geladen und eingeschaltet"
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "etwas Eingeschaltetes ist (noch) nicht geladen und weist bis dahin niemanden ab; Node64 versucht es in kurzen Abständen erneut"
           },
           "countries": {
             "type": "array",
@@ -3413,7 +3531,15 @@
           },
           "token_set": {
             "type": "boolean",
-            "description": "Listen-Token für die Live-Fassung hinterlegt (das Token selbst wird nie ausgegeben)"
+            "description": "Listen-Token für die v64 Blocklist von Hand hinterlegt (das Token selbst wird nie ausgegeben)"
+          },
+          "token_bad": {
+            "type": "string",
+            "description": "ipv64 nimmt das von Hand hinterlegte Listen-Token nicht an (z. B. \"HTTP 404\": unbekannt, \"HTTP 403\": Account dazu nicht berechtigt); fehlt, wenn es angenommen oder noch nicht geprüft ist"
+          },
+          "v64_offered": {
+            "type": "boolean",
+            "description": "der ipv64-Account bekommt die v64 Blocklist (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat); nur dann steht sie in lists"
           },
           "ai_bots": {
             "type": "object",
@@ -3446,6 +3572,10 @@
                 "description": "abgewiesen seit dem Start"
               }
             }
+          },
+          "token_auto": {
+            "type": "boolean",
+            "description": "Listen-Token der v64 Blocklist über den zentralen ipv64-API-Key geholt (keins von Hand hinterlegt; das Token selbst wird nie ausgegeben)"
           }
         }
       },
@@ -3592,6 +3722,18 @@
           "reported": {
             "type": "integer",
             "description": "an den Log-Sensor gegeben seit dem Start"
+          },
+          "default_close": {
+            "type": "boolean",
+            "description": "Standardseite für unbekannte Namen steht auf „Verbindung schließen“ (der Köder antwortet trotzdem)"
+          },
+          "proxy_only": {
+            "type": "boolean",
+            "description": "Honeypot64 läuft mit der Vorlage „Nur über PROXY64“ – der Köder gilt dann als eingeschaltet"
+          },
+          "block_by_honeypot": {
+            "type": "boolean",
+            "description": "Honeypot64 schaltet die Sofort-Sperre ein (Schalter im Honeypot, dort Standard an)"
           }
         }
       },
@@ -3792,6 +3934,25 @@
           "udp_buffer_low": {
             "type": "boolean",
             "description": "zu klein für volle QUIC-Geschwindigkeit"
+          },
+          "conns_up": {
+            "type": "integer",
+            "description": "aufgebaute Tunnel-Verbindungen"
+          },
+          "conns_wanted": {
+            "type": "integer",
+            "description": "eingestellte Verbindungen (Server × Verbindungen je Server)"
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "Verbindungen noch im Aufbau"
+          },
+          "failover": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Failover laut ipv64: ausgefallener Server → Ersatz (leer = noch keiner)"
           }
         }
       },
@@ -3865,6 +4026,10 @@
                 },
                 "error": {
                   "type": "string"
+                },
+                "other_node": {
+                  "type": "boolean",
+                  "description": "Antwort kam, aber nicht durch diesen Tunnel (der Name liegt bei einer anderen Node)"
                 }
               }
             }
@@ -3878,6 +4043,14 @@
           },
           "dns_ok": {
             "type": "boolean"
+          },
+          "route_error": {
+            "type": "string",
+            "description": "der Host wird hier nicht geroutet (z. B. Name von DNS64 belegt)"
+          },
+          "stream_only": {
+            "type": "boolean",
+            "description": "Host „nur Streams“: kein HTTP/HTTPS, nur die Ports der Streams"
           }
         }
       },
@@ -4177,8 +4350,10 @@
             "enum": [
               "list",
               "tiles",
+              "details",
               "compact"
-            ]
+            ],
+            "description": "details = Kacheln mit Details: zeigt bei Monitor64-Eintraegen Auslastung, Messwerte und den 24-Std.-Verlauf (oeffentlich, auch in status.json)"
           },
           "theme": {
             "type": "string",
@@ -4454,7 +4629,7 @@
         "properties": {
           "service": {
             "type": "string",
-            "description": "ssh, telnet, http, https, tcp, ftp, smtp, imap, pop3, mysql, postgres, mssql, redis, vnc, rdp, mqtt, mikrotik-api, snmp (UDP), sip (UDP); vollstaendige Liste: GET /api/honeypot/catalog (services)"
+            "description": "ssh, telnet, http, https, tcp, ftp, smtp, imap, pop3, mysql, postgres, mssql, redis, vnc, rdp, mqtt, mikrotik-api, socks, adb, modbus, s7, smb, ldap, mongodb, snmp (UDP), sip (UDP), bacnet (UDP); vollständige Liste: GET /api/honeypot/catalog (services)"
           },
           "port": {
             "type": "integer",
@@ -4467,9 +4642,24 @@
               "generic",
               "wp-login",
               "phpmyadmin",
-              "admin"
+              "admin",
+              "pve",
+              "pbs",
+              "nas",
+              "unifi",
+              "sslvpn",
+              "grafana",
+              "jenkins",
+              "portainer",
+              "homeassistant",
+              "webmin",
+              "docker",
+              "elastic",
+              "kubelet",
+              "proxy",
+              "ollama"
             ],
-            "description": "Nur http/https: Koeder; leer = Auswahl je Pfad."
+            "description": "Nur http/https: Köder; leer = Auswahl je Pfad. proxy = offener HTTP-Proxy (fremde Verbindungen werden abgelehnt), ollama = offener KI-Server (Ollama-API)."
           }
         }
       },
@@ -4479,12 +4669,14 @@
           "profile": {
             "type": "string",
             "enum": [
+              "proxy",
               "minimal",
               "standard",
               "full",
               "custom"
             ],
-            "default": "standard"
+            "default": "proxy",
+            "description": "proxy = nur über PROXY64 (keine eigenen Ports); custom = eigene Auswahl in services"
           },
           "services": {
             "type": "array",
@@ -4529,8 +4721,8 @@
           },
           "report": {
             "type": "boolean",
-            "default": false,
-            "description": "Meldung an ipv64 (Opt-in): alle 10 Minuten Quell-IPs, Arten, Ports, Zugangsdaten aus dem Honeypot, Pfade, User-Agents, Fingerabdrücke (JA4, HASSH) und Payload-Anfang; nie die eigene IP, keine privaten/reservierten Quellen. Einschalten nur mit eingetragenem zentralem API-Key (sonst 400 mit fields.report)."
+            "default": true,
+            "description": "Meldung an ipv64 (Standard an, wirkt mit dem zentralen API-Key): alle 10 Minuten Quell-IPs, Arten, Ports, Zugangsdaten aus dem Honeypot, Pfade, User-Agents, Fingerabdrücke (JA4, HASSH) und Payload-Anfang; nie die eigene IP, keine privaten/reservierten Quellen."
           },
           "no_local_block": {
             "type": "boolean",
@@ -4581,6 +4773,49 @@
                 "type": "boolean"
               }
             }
+          },
+          "report_anon": {
+            "type": "boolean",
+            "description": "ohne API-Key anonym melden (Standard aus)"
+          },
+          "expert": {
+            "type": "boolean",
+            "description": "Oberfläche im Expertenmodus (alle Einstellungen); ohne Wirkung auf den Sensor"
+          },
+          "personas": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Dienst-Profil je \"dienst:port\" (fehlt = Standard für Port und Köder; Auswahl in GET /honeypot/catalog). PUT führt die Angaben mit den gespeicherten zusammen; ein leerer Wert entfernt einen Eintrag."
+          },
+          "hostname": {
+            "type": "string",
+            "description": "Hostname der Fallen (leer = aus der Sensor-Kennung erzeugt)"
+          },
+          "vulnerable": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "„Verwundbar wirken“ je \"dienst:port\": ältere, bekannt verwundbare Versionen in Banner und Kopfzeilen (nur Dienste mit vulnerable_available im Katalog; Standard leer)"
+          },
+          "start_page": {
+            "type": "string",
+            "enum": [
+              "",
+              "gateway",
+              "neutral"
+            ],
+            "description": "Startseite der Web-Falle (auch des PROXY64-Köders): leer bzw. gateway = Gateway-Terminal, neutral = schlichtes Anmeldeformular"
+          },
+          "no_bait": {
+            "type": "boolean",
+            "description": "Köder-Dateien aus: /.env, /.git/config, /backup.sql u. ä. antworten wieder mit 403/404 statt mit einer erfundenen Datei samt Köder-Zugangsdaten (Standard false = Köder-Dateien an)"
+          },
+          "commands": {
+            "type": "boolean",
+            "description": "SSH und Telnet: Befehle annehmen – ein Teil der Anmeldungen gelingt scheinbar, Befehle und Adressen nachgeladener Dateien werden notiert (Arten ssh:exploit, telnet:exploit); nichts wird ausgeführt oder geladen (Standard aus)"
           }
         }
       },
@@ -4657,6 +4892,29 @@
           "conns": {
             "type": "integer",
             "format": "int64"
+          },
+          "persona": {
+            "type": "string",
+            "description": "eingestelltes Dienst-Profil (ohne Einstellung das Standard-Profil)"
+          },
+          "default_persona": {
+            "type": "string",
+            "description": "Standard-Profil für Port und Köder"
+          },
+          "personas": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "wählbare Dienst-Profile (leer = keine Auswahl)"
+          },
+          "vulnerable": {
+            "type": "boolean",
+            "description": "„verwundbar wirken“ ist für diesen Dienst eingeschaltet"
+          },
+          "vulnerable_available": {
+            "type": "boolean",
+            "description": "„verwundbar wirken“ ist für diesen Dienst möglich"
           }
         }
       },
@@ -4710,6 +4968,10 @@
               }
             },
             "description": "Profile als Vorlage"
+          },
+          "hostname": {
+            "type": "string",
+            "description": "Hostname der Fallen (eingestellt oder erzeugt)"
           }
         }
       },
@@ -4939,7 +5201,7 @@
             "items": {
               "$ref": "#/components/schemas/Honeypot64Count"
             },
-            "description": "Fingerabdrücke der Clients (H6), Key = \"ja4:<ja4>\" (TLS-ClientHello) bzw. \"hassh:<md5>\" (SSH-KEXINIT des Clients)"
+            "description": "Fingerabdrücke der Clients (H6), Key = \"ja4:<ja4>\" (TLS-ClientHello), \"hassh:<md5>\" (SSH-KEXINIT des Clients) bzw. \"h1:<wert>\" (HTTP ohne TLS: Methode, Version und Reihenfolge der Kopfzeilen)"
           },
           "top_hosts": {
             "type": "array",
@@ -4987,6 +5249,13 @@
               "$ref": "#/components/schemas/Honeypot64Count"
             },
             "description": "Koeder und erkannte Geraete, Key = \"page:<koeder>\" bzw. \"device:<geraet>\" (Detail device=…), Laenge wie top"
+          },
+          "by_cve": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Honeypot64Count"
+            },
+            "description": "Angegriffene bekannte Lücken, Key = Nummer der Lücke (Detail cve=CVE-… im Ereignis), Länge wie top"
           }
         }
       },
@@ -5065,7 +5334,7 @@
           },
           "fingerprint": {
             "type": "string",
-            "description": "Fingerabdruck des Clients (H6): \"ja4:<ja4>\" (TLS, JA4 nach FoxIO) bzw. \"hassh:<md5>\" (SSH, HASSH); fehlt, wenn keiner erkannt wurde"
+            "description": "Fingerabdruck des Clients (H6): \"ja4:<ja4>\" (TLS, JA4 nach FoxIO), \"hassh:<md5>\" (SSH, HASSH) bzw. \"h1:<wert>\" (HTTP ohne TLS); fehlt, wenn keiner erkannt wurde"
           },
           "sni": {
             "type": "string",
@@ -5138,6 +5407,10 @@
               "type": "integer"
             },
             "description": "Gruende dazu mit Anzahl, z. B. {\"not_public\": 3}"
+          },
+          "anonymous": {
+            "type": "boolean",
+            "description": "Meldung ohne API-Key (anonym)"
           }
         }
       },
@@ -6140,6 +6413,14 @@
           "accepted_at": {
             "type": "number",
             "description": "Nur Stufe „dieser Dienst“, Zahlenregeln: der Wert ist bis zu diesem Stand gewollt (z. B. SSD-Verschleiß 100 %) und meldet nichts. Wird er schlechter (Richtung der Regel, Hysterese als Spielraum) oder fällt er unter die Warnschwelle, entfernt Monitor64 die Ausnahme selbst (setzen über `accept` beim Ändern des Dienstes)."
+          },
+          "accepted_items": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Elemente, deren Wert als in Ordnung bestätigt ist (setzt der Server bei accept mit mode change)",
+            "readOnly": true
           }
         }
       },
@@ -6873,6 +7154,10 @@
               "error": {
                 "type": "string"
               },
+              "note": {
+                "type": "string",
+                "description": "Hinweise des Agents zu eigenen Skripten (local.d), z. B. ein abgelehntes Skript mit Grund; kein Fehler, ohne Wirkung auf den Zustand"
+              },
               "known": {
                 "type": "boolean",
                 "description": "Schon abgefragt"
@@ -7073,12 +7358,14 @@
             "enum": [
               "cpu",
               "ram",
-              "disk"
-            ]
+              "disk",
+              "svc"
+            ],
+            "description": "svc = eigener Wert eines Dienstes auf der Kachel"
           },
           "value": {
             "type": "number",
-            "description": "Prozent"
+            "description": "Prozent; bei svc der Wert in unit"
           },
           "state": {
             "type": "string",
@@ -7089,6 +7376,18 @@
               "crit",
               "unknown"
             ]
+          },
+          "name": {
+            "type": "string",
+            "description": "bei svc: Name des Werts"
+          },
+          "unit": {
+            "type": "string",
+            "description": "bei svc: Einheit"
+          },
+          "key": {
+            "type": "string",
+            "description": "bei svc: Schlüssel des Dienstes"
           }
         }
       },
@@ -7441,6 +7740,15 @@
           },
           "rule_kind": {
             "type": "string"
+          },
+          "held": {
+            "type": "boolean",
+            "description": "letzter bekannter Wert: die Quelle hat ihn zuletzt nicht geliefert"
+          },
+          "stale_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "seit wann der Wert gehalten wird"
           }
         }
       },
@@ -7546,6 +7854,16 @@
             "items": {
               "$ref": "#/components/schemas/Monitor64Metric"
             }
+          },
+          "items": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "je meldender Regel-Art die betroffenen Elemente (z. B. Datenträger, Schnittstellen)"
           }
         }
       },
@@ -7603,6 +7921,10 @@
               "",
               "show"
             ]
+          },
+          "tile": {
+            "type": "boolean",
+            "description": "Wert steht auf der Kachel der Übersicht"
           }
         }
       },
@@ -7728,6 +8050,10 @@
               },
               "report": {
                 "type": "string"
+              },
+              "tile": {
+                "type": "boolean",
+                "description": "Auf der Kachel der Übersicht gezeigt"
               },
               "guest": {
                 "type": "boolean",
@@ -7975,6 +8301,13 @@
               null
             ],
             "description": "`show` = nur anzeigen"
+          },
+          "tile": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Auf der Kachel der Übersicht zeigen: statt CPU, RAM und Datenträger zeigt die Kachel des Hosts die so markierten Dienste (höchstens 4), auch in der Statusseiten-Ansicht „Kacheln mit Details“"
           },
           "rules": {
             "type": "object",
@@ -10762,6 +11095,131 @@
             }
           }
         }
+      },
+      "IPAM64Settings": {
+        "type": "object",
+        "properties": {
+          "autoscan_minutes": {
+            "type": "integer",
+            "enum": [
+              0,
+              15,
+              60
+            ],
+            "description": "Abstand des automatischen Netz-Scans in Minuten (0 = aus)"
+          },
+          "autoscan_options": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "wählbare Abstände",
+            "readOnly": true
+          },
+          "notify_conflicts": {
+            "type": "boolean",
+            "description": "Benachrichtigung bei Adresskonflikten (Standard an)"
+          },
+          "notify_devices": {
+            "type": "boolean",
+            "description": "Benachrichtigung bei neuen, unbekannten Geräten (Standard aus)"
+          },
+          "ignored": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "MAC-Adressen, die bei Konflikten und unbekannten Geräten übergangen werden (ändern über /ipam64/ignored)",
+            "readOnly": true
+          },
+          "last_scan": {
+            "type": "string",
+            "format": "date-time",
+            "description": "letzter Netz-Scan (fehlt = nie)",
+            "readOnly": true
+          },
+          "dyn_last": {
+            "type": "object",
+            "readOnly": true,
+            "description": "letzter erkannter Wechsel eines dynamischen Präfixes (fehlt = keiner)",
+            "properties": {
+              "from": {
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "prefixes": {
+                "type": "integer",
+                "description": "umnummerierte Präfixe"
+              },
+              "addresses": {
+                "type": "integer",
+                "description": "umnummerierte Adressen"
+              }
+            }
+          },
+          "dns64_running": {
+            "type": "boolean",
+            "description": "DNS64 läuft (Übergabe und Assistent brauchen es)",
+            "readOnly": true
+          }
+        }
+      },
+      "WebPorts": {
+        "type": "object",
+        "properties": {
+          "http_port": {
+            "type": "integer",
+            "description": "Web-Port der Oberfläche (0 = aus)"
+          },
+          "https_port": {
+            "type": "integer",
+            "description": "eigener HTTPS-Port (0 = aus; der Web-Port spricht HTTPS ohnehin mit)"
+          },
+          "env_http_port": {
+            "type": "integer",
+            "description": "Port aus der Umgebung (NODE64_HTTP_PORT); gilt ohne Einstellung",
+            "readOnly": true
+          },
+          "env_https_port": {
+            "type": "integer",
+            "description": "Port aus der Umgebung (NODE64_HTTPS_PORT)",
+            "readOnly": true
+          },
+          "https_redirect": {
+            "type": "boolean",
+            "description": "Seitenaufrufe per HTTP auf HTTPS umleiten (Standard an; API, Cluster, DoH, Agent-Dateien, Statusseiten und ACME sind ausgenommen)"
+          },
+          "bind": {
+            "type": "string",
+            "description": "Adresse, an der die Oberfläche lauscht (\"\" = alle)",
+            "readOnly": true
+          },
+          "bridge": {
+            "type": "boolean",
+            "description": "Docker-Bridge-Netz: neue Ports brauchen eine Freigabe (-p)",
+            "readOnly": true
+          },
+          "ignored_http_port": {
+            "type": "integer",
+            "description": "eingestellter Web-Port, der sich beim Start nicht öffnen ließ (dann laufen die Ports der Umgebung)",
+            "readOnly": true
+          },
+          "ignored_https_port": {
+            "type": "integer",
+            "readOnly": true
+          },
+          "restart": {
+            "type": "boolean",
+            "description": "nur in der Antwort auf PUT: Node64 startet mit den neuen Ports neu",
+            "readOnly": true
+          }
+        }
       }
     }
   },
@@ -13374,6 +13832,118 @@
             "description": "Keine eigene Liste mit dieser URL"
           }
         }
+      },
+      "put": {
+        "tags": [
+          "DNS64"
+        ],
+        "summary": "Eigene Blockliste umbenennen",
+        "description": "Ohne Neustart des DNS-Dienstes. Nur eigene Listen; name leer = Name aus der URL.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "url"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "name": {
+                    "type": "string",
+                    "description": "höchstens 80 Zeichen"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Keine eigene Liste mit dieser URL"
+          }
+        }
+      }
+    },
+    "/dns64/ca/renew": {
+      "post": {
+        "tags": [
+          "DNS64"
+        ],
+        "summary": "Neue Heimnetz-CA anlegen",
+        "description": "Legt eine neue Heimnetz-CA an (die alte bleibt als Datei mit Zeitstempel liegen) und startet den DNS-Dienst mit einem neuen Zertifikat. Geräte, die der alten CA vertrauen, brauchen danach die neue (GET /dns64/ca.crt).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "renewed": {
+                      "type": "boolean"
+                    },
+                    "ca": {
+                      "type": "string",
+                      "description": "Pfad der neuen CA-Datei in der API"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "CA angelegt, aber der DNS-Dienst ließ sich nicht neu starten",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "CA konnte nicht angelegt werden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/dns64/upstreams": {
@@ -14383,7 +14953,7 @@
           "DNS64"
         ],
         "summary": "Einstellungen",
-        "description": "`port`, `bind`, `router`, `retention_days`, `upstream_mode` (parallel|ordered), `upstreams` (name, url = https://… fuer DoH, tls://name[:853] fuer DoT, quic://name[:853] fuer DoQ, ips, enabled, custom), `lists` (name, url, enabled, custom), `list_hours`, `block_mode` (zero|nxdomain), `cache_size`, `anonymize` (off|mask|hide), `allow_nets`. Verschluesselt fuer Geraete: `doh`, `dot`, `doq` (an/aus), `doh_port` (443), `dot_port` (853, DoT TCP und DoQ UDP), `names` (Namen fuer Geraete und Zertifikat), `cert_mode` (self = eigene Heimnetz-CA, node64 = Zertifikat der Weboberflaeche, acme = Let's Encrypt), `acme_domain` (ipv64-Domain), `acme_prefix`, `acme_email`, `acme_staging`. Den Abruf startet die Oberflaeche (Nutzungsbedingungen von Let's Encrypt).",
+        "description": "`port`, `bind`, `router`, `retention_days`, `upstream_mode` (parallel|ordered|fastest), `upstreams` (name, url = https://… fuer DoH, tls://name[:853] fuer DoT, quic://name[:853] fuer DoQ, ips, enabled, custom), `lists` (name, url, enabled, custom), `list_hours`, `block_mode` (zero|nxdomain), `cache_size`, `anonymize` (off|mask|hide), `allow_nets`. Verschluesselt fuer Geraete: `doh`, `dot`, `doq` (an/aus), `doh_port` (443), `dot_port` (853, DoT TCP und DoQ UDP), `names` (Namen fuer Geraete und Zertifikat), `cert_mode` (self = eigene Heimnetz-CA, node64 = Zertifikat der Weboberflaeche, acme = Let's Encrypt, central = Zertifikat aus der Zertifikatsverwaltung mit `cert_id`), `acme_domain` (ipv64-Domain), `acme_prefix`, `acme_email`, `acme_staging`. Den Abruf startet die Oberflaeche (Nutzungsbedingungen von Let's Encrypt).",
         "responses": {
           "200": {
             "description": "OK",
@@ -15820,6 +16390,10 @@
                                 },
                                 "enabled": {
                                   "type": "boolean"
+                                },
+                                "hint_key": {
+                                  "type": "string",
+                                  "description": "Schlüssel eines Hinweistexts zum Bereich (fehlt = keiner)"
                                 }
                               }
                             }
@@ -16132,6 +16706,10 @@
                                 },
                                 "enabled": {
                                   "type": "boolean"
+                                },
+                                "hint_key": {
+                                  "type": "string",
+                                  "description": "Schlüssel eines Hinweistexts zum Bereich (fehlt = keiner)"
                                 }
                               }
                             }
@@ -16422,6 +17000,10 @@
                                 },
                                 "enabled": {
                                   "type": "boolean"
+                                },
+                                "hint_key": {
+                                  "type": "string",
+                                  "description": "Schlüssel eines Hinweistexts zum Bereich (fehlt = keiner)"
                                 }
                               }
                             }
@@ -16585,6 +17167,12 @@
                         "all"
                       ],
                       "description": "API-Log: jede Anfrage an /api/ als Zeile im Log (off = aus, keys = nur per API-Key, all = auch die Oberfläche); unabhängig vom Level, ohne Inhalte"
+                    },
+                    "known_modules": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   }
                 }
@@ -20327,11 +20915,12 @@
                     "type": "string",
                     "enum": [
                       "ecdsa",
+                      "ecdsa384",
                       "rsa",
                       "rsa4096"
                     ],
                     "default": "ecdsa",
-                    "description": "bei source self und den Let's-Encrypt-Quellen (ipv64, alias, http, dns): ECDSA P-256, RSA 2048 (z. B. für ältere Geräte wie DSM 6) oder RSA 4096; sonst ignoriert"
+                    "description": "bei source self und den Let's-Encrypt-Quellen (ipv64, alias, http, dns): ECDSA P-256 (ecdsa), ECDSA P-384 (ecdsa384), RSA 2048 (z. B. für ältere Geräte wie DSM 6) oder RSA 4096; sonst ignoriert"
                   }
                 }
               }
@@ -20616,10 +21205,11 @@
                     "type": "string",
                     "enum": [
                       "ecdsa",
+                      "ecdsa384",
                       "rsa",
                       "rsa4096"
                     ],
-                    "description": "Schlüsselart (selbst signiert und Let's-Encrypt-Quellen): ECDSA P-256, RSA 2048 oder RSA 4096. Das vorhandene Zertifikat bleibt unverändert, die nächste Erneuerung holt es mit der neuen Art (sofort: POST /certs/{id}/renew). Mindestens eines der Felder ist nötig."
+                    "description": "Schlüsselart (selbst signiert und Let's-Encrypt-Quellen): ECDSA P-256, ECDSA P-384, RSA 2048 oder RSA 4096. Das vorhandene Zertifikat bleibt unverändert, die nächste Erneuerung holt es mit der neuen Art (sofort: POST /certs/{id}/renew). Mindestens eines der Felder ist nötig."
                   }
                 }
               }
@@ -23287,6 +23877,14 @@
                     "public": {
                       "type": "boolean",
                       "description": "auch aus dem Internet (Standard: nur eigenes Netz)"
+                    },
+                    "cert": {
+                      "type": "string",
+                      "description": "Zertifikat der Oberfläche (HTTPS-Port und Name am Eingang): auto (passend zum Namen, sonst selbst signiert), self oder Kennung aus /certs"
+                    },
+                    "cert_from_env": {
+                      "type": "boolean",
+                      "description": "NODE64_TLS_CERT gesetzt: der HTTPS-Port nutzt diese Datei"
                     }
                   }
                 }
@@ -23295,6 +23893,101 @@
           },
           "422": {
             "description": "Name ungültig oder schon von einem Host belegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/web": {
+      "get": {
+        "tags": [
+          "Ports & Zertifikate"
+        ],
+        "summary": "Ports der Oberfläche und Umleitung auf HTTPS",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebPorts"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Ports & Zertifikate"
+        ],
+        "summary": "Ports der Oberfläche und Umleitung auf HTTPS ändern",
+        "description": "Übernimmt die angegebenen Felder, fehlende bleiben. Ändern sich die wirksamen Ports, antwortet die API mit 202 (restart = true, neue Ports) und Node64 startet kurz danach neu – die Oberfläche und die API sind dann unter dem neuen Port erreichbar. Zurück zur Umgebung: den Wert aus env_http_port bzw. env_https_port setzen.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "http_port": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  },
+                  "https_port": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535,
+                    "description": "0 = aus"
+                  },
+                  "https_redirect": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Gespeichert, Ports unverändert",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebPorts"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Gespeichert, Neustart mit den neuen Ports",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WebPorts"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Port von einem anderen Teil von Node64 oder einem fremden Programm belegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Port außerhalb 0–65535, beide Ports 0 oder gleich",
             "content": {
               "application/json": {
                 "schema": {
@@ -23488,7 +24181,7 @@
           "PROXY64"
         ],
         "summary": "ipv64-Blocklisten ein-/ausschalten, Freigabeliste und eigene Sperrliste setzen",
-        "description": "Abgewiesen wird am Eingang vor TLS und vor jeder Zugriffsliste, für Proxy-Hosts, Durchreich-Hosts und Streams. Die Listen kommen von ipv64.net und werden alle 30 Minuten aktualisiert. Listen der Kategorie honeypot (v64 Blocklist) lädt PROXY64 mit hinterlegtem Listen-Token in der Live-Fassung, sonst den Tagesstand.",
+        "description": "Abgewiesen wird am Eingang vor TLS und vor jeder Zugriffsliste, für Proxy-Hosts, Durchreich-Hosts und Streams. Die Listen kommen von ipv64.net und werden alle 30 Minuten aktualisiert. Listen der Kategorie honeypot (v64 Blocklist) gibt es nur für ipv64-Accounts ab Home / Supporter oder mit aktivem Honeypot64-Sensor: PROXY64 fragt die Berechtigung über den zentralen ipv64-API-Key ab (v64_offered) und lädt die Liste mit dem Listen-Token. Ohne Berechtigung steht sie nicht in lists und sperrt nichts; eine eingeschaltete Liste bleibt vorgemerkt.",
         "requestBody": {
           "required": true,
           "content": {
@@ -23519,7 +24212,7 @@
                   },
                   "token": {
                     "type": "string",
-                    "description": "Listen-Token aus dem ipv64-Account (32 Zeichen A-Z, a-z, 0-9) fuer die Live-Fassung der Listen der Kategorie honeypot; \"\" = loeschen, Feld weglassen = unveraendert. Wird nur token gesendet, bleiben eingeschaltete Listen und Ausnahmen unveraendert. Das Token wird verschluesselt gespeichert und nie zurueckgegeben."
+                    "description": "Listen-Token aus dem ipv64-Account (32 Zeichen A-Z, a-z, 0-9) fuer die Listen der Kategorie honeypot (v64 Blocklist); \"\" = loeschen, Feld weglassen = unveraendert. Wird nur token gesendet, bleiben eingeschaltete Listen und Ausnahmen unveraendert. Das Token wird verschluesselt gespeichert und nie zurueckgegeben."
                   }
                 }
               }
@@ -32722,6 +33415,66 @@
         }
       }
     },
+    "/monitor64/cluster/keys/import": {
+      "post": {
+        "tags": [
+          "Monitor64"
+        ],
+        "summary": "Eigenen Schlüssel verwenden",
+        "description": "Setzt einen selbst erzeugten privaten Schlüssel (OpenSSH oder PEM ohne Passphrase; ed25519, ECDSA oder RSA ab 2048 Bit) statt des erzeugten. Weiter wie ein Schlüsselwechsel: Agents werden im Hintergrund umgestellt, SSH-Hosts brauchen die neue Zeile (`authorized_key`). Die Antwort enthält nur den öffentlichen Teil.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "pem"
+                ],
+                "properties": {
+                  "pem": {
+                    "type": "string",
+                    "description": "Privater Schlüssel im OpenSSH- oder PEM-Format"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Monitor64ClusterKeys"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Kein gültiger (`key_invalid`), verschlüsselter (`key_encrypted`) oder zu schwacher Schlüssel (`key_weak`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Monitor64Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Modul läuft nicht (`not_running`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Monitor64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/monitor64/cluster/keys/retry": {
       "post": {
         "tags": [
@@ -35122,6 +35875,608 @@
             }
           },
           "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/settings": {
+      "get": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Einstellungen: automatischer Scan, Benachrichtigungen, ignorierte Geräte",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Settings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Einstellungen ändern",
+        "description": "Übernimmt die angegebenen Felder, fehlende bleiben.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "autoscan_minutes": {
+                    "type": "integer",
+                    "enum": [
+                      0,
+                      15,
+                      60
+                    ]
+                  },
+                  "notify_conflicts": {
+                    "type": "boolean"
+                  },
+                  "notify_devices": {
+                    "type": "boolean"
+                  }
+                },
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "autoscan_minutes ist kein wählbarer Abstand",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/ignored": {
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Gerät ignorieren",
+        "description": "Die MAC-Adresse erscheint nicht mehr bei Konflikten und unbekannten Geräten (höchstens 200, die älteste fällt heraus).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "mac": {
+                    "type": "string",
+                    "description": "MAC-Adresse, Schreibweise beliebig"
+                  }
+                },
+                "required": [
+                  "mac"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ignored": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/ignored/{mac}": {
+      "delete": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Gerät nicht mehr ignorieren",
+        "parameters": [
+          {
+            "name": "mac",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ignored": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/handover": {
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Feste Adressen an DNS64 übergeben",
+        "description": "Wie der Knopf der Übersicht: IPAM64 gibt die von ihm gekennzeichneten Einträge in DNS64 wieder frei. Braucht laufendes DNS64 (sonst 400).",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "released": {
+                      "type": "integer",
+                      "description": "freigegebene Einträge"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/dyncheck": {
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Dynamische Präfixe prüfen",
+        "description": "Vergleicht die dynamischen IPv6-Präfixe mit den Adressen der Node und nummeriert bei einem Wechsel Präfixe und Adressen um.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "changes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "description": "ein erkannter Wechsel",
+                        "properties": {
+                          "from": {
+                            "type": "string"
+                          },
+                          "to": {
+                            "type": "string"
+                          },
+                          "at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "prefixes": {
+                            "type": "integer",
+                            "description": "umnummerierte Präfixe"
+                          },
+                          "addresses": {
+                            "type": "integer",
+                            "description": "umnummerierte Adressen"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/import": {
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "CSV importieren (Vorschau oder Übernahme)",
+        "description": "Format des eigenen Exports (Spalten prefix, ip, name …; Trennzeichen Komma oder Semikolon), höchstens 2 MiB und 10000 Zeilen. Ohne apply nur die Vorschau mit dem Ergebnis je Zeile; mit apply werden die gültigen Zeilen übernommen (Präfixe zuerst).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "csv": {
+                    "type": "string",
+                    "description": "Inhalt der CSV-Datei"
+                  },
+                  "apply": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                },
+                "required": [
+                  "csv"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "description": "Vorschau: rows, valid, invalid. Mit apply: imported, failed.",
+                  "properties": {
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "line": {
+                            "type": "integer"
+                          },
+                          "kind": {
+                            "type": "string",
+                            "enum": [
+                              "address",
+                              "prefix"
+                            ]
+                          },
+                          "key": {
+                            "type": "string"
+                          },
+                          "exists": {
+                            "type": "boolean",
+                            "description": "ergänzt einen vorhandenen Eintrag"
+                          },
+                          "error": {
+                            "type": "string",
+                            "description": "warum die Zeile nicht übernommen wird"
+                          },
+                          "address": {
+                            "$ref": "#/components/schemas/IPAM64Address"
+                          },
+                          "prefix": {
+                            "$ref": "#/components/schemas/IPAM64Prefix"
+                          }
+                        }
+                      }
+                    },
+                    "valid": {
+                      "type": "integer"
+                    },
+                    "invalid": {
+                      "type": "integer"
+                    },
+                    "imported": {
+                      "type": "integer"
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "Fehlertext"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Datei zu groß",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Keine lesbare CSV-Datei",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ipam64/setup": {
+      "get": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Assistent: Vorschlag zur Übernahme aus DNS64",
+        "description": "Präfixe und Adressen, die sich aus DNS64 (DHCP-Netze, feste Adressen, lokale Einträge) übernehmen lassen, und was nicht passt.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "dns64_running": {
+                      "type": "boolean"
+                    },
+                    "prefixes": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "für take, \"p:<Präfix>\""
+                          },
+                          "source": {
+                            "type": "string",
+                            "enum": [
+                              "dhcp",
+                              "local"
+                            ]
+                          },
+                          "prefix": {
+                            "$ref": "#/components/schemas/IPAM64Prefix"
+                          }
+                        }
+                      }
+                    },
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "key": {
+                            "type": "string",
+                            "description": "für take, \"a:<IP>\""
+                          },
+                          "exists": {
+                            "type": "boolean",
+                            "description": "ergänzt eine vorhandene Adresse"
+                          },
+                          "claims": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "was in DNS64 gekennzeichnet wird"
+                          },
+                          "address": {
+                            "$ref": "#/components/schemas/IPAM64Address"
+                          }
+                        }
+                      }
+                    },
+                    "skipped": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "Kennung des Grunds"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IPAM64Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "IPAM64"
+        ],
+        "summary": "Assistent: ausgewählte Vorschläge übernehmen",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "take": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Schlüssel aus GET /ipam64/setup"
+                  }
+                },
+                "required": [
+                  "take"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "prefixes": {
+                      "type": "integer",
+                      "description": "angelegte Präfixe"
+                    },
+                    "addresses": {
+                      "type": "integer",
+                      "description": "angelegte bzw. ergänzte Adressen"
+                    },
+                    "failed": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "what": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "type": "string",
+                            "description": "Fehlertext"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
             "description": "Fehler",
             "content": {
               "application/json": {

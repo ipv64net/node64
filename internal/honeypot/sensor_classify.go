@@ -46,6 +46,8 @@ var sensorExploitPaths = []string{
 	"/telescope/requests", "/druid/", "/server-status", "/console/", "/device.rsp", "/geoserver/", "/webtools/control/",
 	"/developmentserver/metadatauploader", "/mifs/", "/cgi-mod/", "/invoker/", "/jmx-console/", "/web-console/",
 	"/ws/v1/cluster/apps", "/containers/json", "/php-cgi/", "/shell?", "/debug/default/view", "/cgi/",
+	// H9: offene KI-Server (Ollama, OpenAI-kompatibel) und Jupyter
+	"/api/generate", "/api/pull", "/v1/chat/completions", "/v1/completions", "/api/kernels", "/api/terminals",
 }
 
 // sensorResearch: User-Agents von Forschungs- und Suchmaschinen-Scannern (Teilstring -> Name).

@@ -1,5 +1,66 @@
 # Monitor64 – Changes
 
+## 0.1.34 – unreleased
+
+Fixed:
+
+- Agent, own scripts (`local.d`): when the agent rejects a script or the folder, this was not visible anywhere so far – the script simply delivered no service. On Windows this happens e.g. when the file is not owned by SYSTEM or the Administrators group (also with an administrator account as owner), when others may change it or the extension is not `.ps1`, `.bat`, `.cmd` or `.exe`; on Linux when it is not owned by root, writable by others or not executable. The reason is now shown as a note at the access on the host page and in “Test connection”, in polling and in push mode – as are the time limit, oversized output and unreadable lines of a script. It is a note, not an error: the access does not count as failing and no notification is sent. This also works with older agents (#328).
+- **Agent 0.1.13:** rejected scripts or a rejected `local.d` are additionally written as a warning to the agent log (Windows: `agent.log`, Linux: `journalctl -u monitor64-agent`) – once per message while it stays unchanged (#328).
+- **Agent 0.1.13:** built with Go 1.27.5 instead of 1.27.4 (security update of the Go standard library, among others GO-2026-7038) and `golang.org/x/crypto` 0.61.0, `x/sys` 0.51.0.
+
+New:
+
+- Linux, swap activity: the “Swap” service additionally shows “Swap in” and “Swap out” in pages per second (counters `pswpin` and `pswpout` from `/proc/vmstat`, rate over the polling interval). Swapping in means running processes are waiting for the disk: warning from 50 pages/s, critical from 500 pages/s, each only after 10 minutes. Swapping out is display only, a threshold can be set. With the agent and with SSH without agent. In LXC containers `/proc/vmstat` shows the counters of the host – there the values are those of the whole host (#327).
+- Linux, memory pressure: the “RAM” service additionally shows the memory pressure (PSI, `some avg60` from `/proc/pressure/memory`) – the share of time in which processes wait for memory. Warning from 10 %, critical from 30 %, after 5 minutes; `full avg60` is shown as a further value next to it. Needs kernel 4.20 or later; in a container the pressure of the container applies (cgroup v2). If the values are missing (older kernel, PSI switched off, FreeBSD, Windows, older agent), they are simply missing – without an error (#327).
+- The new thresholds are listed under Thresholds (section System) and in the service dialog, with a short explanation; in the Prometheus export as `swapin`, `swapout`, `pressure` and `pressure_full`.
+- **Agent 0.1.13:** delivers the swap activity counters and the memory pressure. Older agents keep working, just without these values (#327).
+
+Changed:
+
+- Swap used: if a host reports swap activity or memory pressure (Linux with agent 0.1.13 or newer, or SSH access), the fill level alone is no longer critical – its default is a warning from 80 % without a critical level, after 5 minutes as before. A full swap says little there; what matters is whether pages are swapped in and whether there is memory pressure. For all other sources (Windows, FreeBSD, SNMP, Prometheus, APIs, older agents) it stays at warning from 50 % and critical from 80 %, because the fill level is the only sign there. Whoever has set “Swap used” under Thresholds themselves keeps their values for all hosts; overrides for groups, tags, hosts and services stay as well (#327).
+- Containers (LXC, Docker, Podman): swap activity is only available there if the kernel keeps the counters per container. Inside a container `/proc/vmstat` shows the counters of the whole host – otherwise every container would have reported the host's swap-in as its own. Memory pressure inside a container applies to the container.
+
+## 0.1.33 – 2026-12-10
+
+Fixed:
+
+- SNMP: if a device does not answer the Printer or UPS MIB at all (e.g. QNAP NAS), waiting for it used up the time limit of the whole query – the device profile was no longer reached and reported “context deadline exceeded”. The profile and custom OIDs are now queried first, and a MIB that has never answered is skipped for 15 minutes (#320).
+
+## 0.1.32 – 2026-12-08
+
+Fixed:
+
+- A missing disk is critical: when a disk is removed from the host or fails so that it is no longer listed (e.g. Proxmox VE, PBS, TrueNAS, agent, SNMP), its service only showed "Unknown" so far. "Service vanished" did warn, but the missing values (temperature, wear, SMART) became "Unknown", which ranks above a warning. Now disks use the new rule "Disk no longer present" (default: critical, adjustable under thresholds), with "no longer present since …". Other vanished services no longer show "Unknown" either but a warning as intended. If the disk was removed on purpose: remove the service or confirm the state; an earlier confirmation of "Service vanished" on a disk still applies.
+
+## 0.1.31 – 2026-12-07
+
+Fixed:
+
+- Proxmox Backup Server: "Last backup too old" stayed although the backup had long since run. When Monitor64 could not read the backup groups of a datastore – for large or busy datastores the previous 10 seconds were often not enough – it kept calculating with the old state: the age kept growing, the warning appeared or stayed. Now the groups may take up to 25 seconds (at the end of the round, without crowding out jobs and disks) and are read again after 5 minutes following an error. While they cannot be read, the verdict of the last read applies, the text says "state from … min ago (backups currently not readable)" – no "too old" from outdated data. This also applies to unmounted removable datastores. As soon as the groups can be read again, the service returns to OK by itself.
+
+## 0.1.30 – 2026-12-03
+
+Fixed:
+
+- SNMP (QNAP and other profiles): if the device sometimes does not deliver single values – a whole table or just single columns of a row like a disk's temperature –, the thresholds keep evaluating the last value for up to 10 minutes. So far the values went “Unknown” after three intervals despite the “last state”, with alert and all-clear. Held values do not go into the history (#306).
+
+New:
+
+- Updates: new fixed rule “Updates pending, also without a security update” (off by default, like security updates only after one day). If you want to be told about every update, set it to warning under rules (#302).
+- Overview tile: in the service dialog (Advanced) you can switch on “Show on the overview tile”. The host's tile then shows these services (at most 4) instead of CPU, RAM and disk, e.g. the toner of a printer – with a bar for percentages. Also applies to the status page view “Tiles with details” (forum 5349).
+
+## 0.1.29 – 2026-11-30
+
+Fixed:
+
+- Proxmox: when a VMID is reused for a new guest (different name), Monitor64 takes over the new name. Services you renamed keep their name. Adjust a name that was already outdated once by hand; after that it follows – also after a switch of the node in the cluster and after export/import (#303).
+- Editing an access: copied fingerprints like “SHA256 Fingerprint=AB:CD:…” (openssl) or “Fingerprint (sha256): …” are accepted as pin, also with spaces. If saving fails, the reason now shows in the dialog instead of only briefly as a message (#301).
+
+New:
+
+- Status pages, view “Tiles with details”: Monitor64 provides the tile bars (CPU, RAM, fullest disk), the CPU history of the last 24 hours and, for single services, up to three measured values with a threshold plus their history – also for hosts monitored by another node in the cluster (#218).
+- Settings › Agent: “Use own key” sets a private key you generated yourself (OpenSSH or PEM without passphrase; ed25519, ECDSA or RSA with at least 2048 bits) instead of the one generated by Node64. As with a key switch, agents are switched over automatically; SSH hosts need the new line in authorized_keys. If the key does not fit, the reason shows in the dialog (forum 5321).
+
 ## 0.1.28 – 2026-11-25
 
 Fixed:

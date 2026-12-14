@@ -2,7 +2,9 @@
 // Richtung. Gilt fuer alle Tabellen mit thead; aus mit data-nosort an der Tabelle oder Spalte. Spalten, die schon auf
 // dem Server sortieren (Link in der Ueberschrift), bleiben wie sie sind. Gruppenzeilen (eine Zelle ueber die ganze
 // Breite, table-light, hc-group-row, dyn-domain-row, th im tbody) trennen Abschnitte, sortiert wird je Abschnitt;
-// Zeilen mit data-sort-child bzw. class collapse bleiben an ihrer Zeile davor. Wert einer Zelle: data-sort, sonst
+// Zeilen mit data-sort-child bzw. class collapse bleiben an ihrer Zeile davor; Zeilen mit data-sort-hide (z. B. freie
+// Bereiche in IPAM64, nur in der Reihenfolge des Servers sinnvoll) sind kein Trenner und werden beim Sortieren
+// ausgeblendet (#295). Wert einer Zelle: data-sort, sonst
 // datetime/title mit Datum, sonst der Text (Zahlen und Datumsangaben nach Sprache der Seite). Schreibt die Seite die
 // Zeilen neu (Live-Daten), bleibt die gewaehlte Sortierung.
 (function () {
@@ -94,18 +96,20 @@
 		var cols = table.tHead.rows[0] ? Array.prototype.reduce.call(table.tHead.rows[0].cells, function (n, c) { return n + (c.colSpan || 1); }, 0) : 0;
 		if (table._obs) { table._obs.disconnect(); }
 		Array.prototype.forEach.call(table.tBodies, function (tb) {
-			var seg = [], frag = document.createDocumentFragment(), out = [];
+			var seg = [], frag = document.createDocumentFragment(), out = [], hide = [];
 			var flush = function () {
 				seg.sort(function (a, b) { var c = compare(a.k, b.k); return (st.dir === "desc" ? -c : c) || a.i - b.i; });
 				seg.forEach(function (g) { g.rows.forEach(function (r) { out.push(r); }); });
 				seg = [];
 			};
 			Array.prototype.slice.call(tb.rows).forEach(function (tr, i) {
+				if (tr.hasAttribute("data-sort-hide")) { tr.hidden = true; hide.push(tr); return; }
 				if (isSeparator(tr, cols)) { flush(); out.push(tr); return; }
 				if (isChild(tr) && seg.length) { seg[seg.length - 1].rows.push(tr); return; }
 				seg.push({ rows: [tr], k: cellKey(cellAt(tr, st.col)), i: i });
 			});
 			flush();
+			out.push.apply(out, hide);
 			out.forEach(function (r) { frag.appendChild(r); });
 			tb.appendChild(frag);
 		});

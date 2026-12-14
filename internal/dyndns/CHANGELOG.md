@@ -1,5 +1,15 @@
 # Änderungen – DynDNS-Updater
 
+## 1.7.2 – 2026-12-10
+
+### Behoben
+- „Ziel hinzufügen“: Bei Accounts mit sehr vielen Domains lud die Auswahl „Domains und Records aus deinem Account“ lange und endete mit „Too many requests (429)“, weil die Records je Domain einzeln bei ipv64 abgefragt wurden. Die Auswahl kommt jetzt mit einer einzigen Anfrage. Kennt ipv64 die neue Abfrage noch nicht, wird wie bisher je Domain gefragt und eine von ipv64 erbetene kurze Pause abgewartet.
+
+## 1.7.1 – 2026-12-07
+
+### Geändert
+- Meldung „Öffentliche Adresse hat sich geändert“: Bei DS-Lite und CGNAT (laut Anschluss-Analyse) wird ein Wechsel der IPv4 nicht mehr gemeldet. Diese Adresse gehört dem Anbieter, wechselt laufend und führt nicht zu deinem Anschluss. Der Verlauf zeigt den Wechsel weiter, IPv6 wird wie bisher gemeldet (Forum 4974).
+
 ## 1.7.0 – 2026-11-15
 
 ### Neu

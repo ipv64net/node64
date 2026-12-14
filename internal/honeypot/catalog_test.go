@@ -144,7 +144,7 @@ func TestCatalogPresets(t *testing.T) {
 			on[r.Service+" "+r.Port] = true
 		}
 	}
-	if on["http 80"] || on["snmp 161"] || !on["ssh 22"] || !on["https 443"] || !on["tcp 445"] {
+	if on["http 80"] || on["snmp 161"] || !on["ssh 22"] || !on["https 443"] || !on["smb 445"] || !on["mongodb 27017"] || !on["ldap 389"] {
 		t.Fatalf("free: %v", on)
 	}
 	if f.preset("bogus", st) {

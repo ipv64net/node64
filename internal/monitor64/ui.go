@@ -292,6 +292,7 @@ type durOpt struct {
 
 type stdRow struct {
 	Kind, Label, Unit, Warn, Crit string
+	Hint                          string // kurze Erklaerung unter der Bezeichnung (ruleKind.Hint)
 	For                           int
 	ForOpts                       []durOpt
 	NoFor                         bool
@@ -348,11 +349,15 @@ func (m *Module) stdRows(r *http.Request, std eval.Table, lang string) ([]stdGro
 			rule := std[k.Kind]
 			e := eval.Resolve(eval.Table{k.Kind: rule}, nil, eval.HostRef{}, eval.HostLevel{}, k.Kind)
 			unit := k.Unit
-			if unit == "days" || unit == "min" {
-				unit = m.t(r, "monitor64.unit."+unit)
+			if uk := unitKey(unit); uk != "" {
+				unit = m.t(r, uk)
+			}
+			hint := ""
+			if k.Hint {
+				hint = m.t(r, "monitor64.kindhint."+kindKey(k.Kind))
 			}
 			sec := int(time.Duration(e.For) / time.Second)
-			sg.Rows = append(sg.Rows, stdRow{Kind: k.Kind, Label: m.t(r, "monitor64.kind."+kindKey(k.Kind)), Unit: unit, Warn: fmtLimit(e.Warn, k.Factor, lang),
+			sg.Rows = append(sg.Rows, stdRow{Kind: k.Kind, Label: m.t(r, "monitor64.kind."+kindKey(k.Kind)), Hint: hint, Unit: unit, Warn: fmtLimit(e.Warn, k.Factor, lang),
 				Crit: fmtLimit(e.Crit, k.Factor, lang), For: sec, ForOpts: durs(sec), NoFor: k.NoFor, Factor: k.Factor})
 		}
 		groups = append(groups, sg)
@@ -410,9 +415,12 @@ func (m *Module) basePage(r *http.Request, page, active string) *pageData {
 	for _, k := range coreTexts {
 		texts[k] = m.t(r, "monitor64."+k)
 	}
-	kinds := map[string]string{}
+	kinds, hints := map[string]string{}, map[string]string{}
 	for _, k := range ruleKinds {
 		kinds[k.Kind] = m.t(r, "monitor64.kind."+kindKey(k.Kind))
+		if k.Hint {
+			hints[k.Kind] = m.t(r, "monitor64.kindhint."+kindKey(k.Kind))
+		}
 	}
 	cats := map[string]string{}
 	for _, c := range svcCategories {
@@ -435,7 +443,7 @@ func (m *Module) basePage(r *http.Request, page, active string) *pageData {
 	}
 	running := m.scheduler() != nil
 	return &pageData{Page: page, Tabs: m.tabs(ctx, active), Running: running, JS: map[string]any{
-		"page": page, "csrf": csrf, "lang": lang, "t": texts, "kinds": ruleKinds, "kind_labels": kinds, "cats": cats, "cat_order": svcCategories,
+		"page": page, "csrf": csrf, "lang": lang, "t": texts, "kinds": ruleKinds, "kind_labels": kinds, "kind_hints": hints, "cats": cats, "cat_order": svcCategories,
 		"host_kinds": hostKinds, "host_kind_labels": hk, "access_labels": acc, "running": running,
 	}}
 }

@@ -279,12 +279,13 @@ var (
 	// dort waeren "\" und "@" Sonderzeichen). reLogin: Konten von Geraeten und APIs (Redfish, TrueNAS, NUT,
 	// Prometheus, SNMPv3), auch Verzeichnis-Konten wie user@domain und DOMAIN\user; ":" (Basic-Auth), Leer- und
 	// Steuerzeichen bleiben verboten.
-	reUser  = regexp.MustCompile(`^[A-Za-z0-9._-]{0,32}$`)
-	reLogin = regexp.MustCompile(`^[A-Za-z0-9._@\\-]{0,128}$`)
-	reToken = regexp.MustCompile(`^[A-Za-z0-9@!._:-]{0,128}$`)
-	reNode  = regexp.MustCompile(`^[A-Za-z0-9._-]{0,64}$`)
-	rePin   = regexp.MustCompile(`^([A-Fa-f0-9:]{0,128}|SHA256:[A-Za-z0-9+/]{43}=?)$`) // Zertifikat (hex) bzw. SSH-Host-Key (Docker ssh://)
-	reFP    = regexp.MustCompile(`^(SHA256:[A-Za-z0-9+/=]{20,64})?$`)
+	reUser      = regexp.MustCompile(`^[A-Za-z0-9._-]{0,32}$`)
+	reLogin     = regexp.MustCompile(`^[A-Za-z0-9._@\\-]{0,128}$`)
+	reToken     = regexp.MustCompile(`^[A-Za-z0-9@!._:-]{0,128}$`)
+	reNode      = regexp.MustCompile(`^[A-Za-z0-9._-]{0,64}$`)
+	rePinPrefix = regexp.MustCompile(`(?i)^(sha-?256\s*)?(fingerprint)?\s*(\(\s*sha-?256\s*\))?\s*[=:]\s*`)
+	rePin       = regexp.MustCompile(`^([A-Fa-f0-9:]{0,128}|SHA256:[A-Za-z0-9+/]{43}=?)$`) // Zertifikat (hex) bzw. SSH-Host-Key (Docker ssh://)
+	reFP        = regexp.MustCompile(`^(SHA256:[A-Za-z0-9+/=]{20,64})?$`)
 )
 
 // Grenzen fuer Geheimnisse: Token/Passwort; Docker-Zugangsdaten (TLS-Schluessel, Zertifikat und CA als PEM bzw.
@@ -293,6 +294,22 @@ const (
 	maxSecret       = 4096
 	maxSecretDocker = 64 << 10
 )
+
+// normPin: kopierter Fingerabdruck in der Form, die rePin erwartet (#301): bei "SHA256 Fingerprint=AB:CD:..." (openssl)
+// oder "Fingerprint (sha256): ab cd ..." faellt die Vorsilbe weg, Leerzeichen werden entfernt (Doppelpunkte bleiben, Hex
+// mit Leerzeichen wird zu Hex ohne Trennzeichen); SSH-Host-Keys ("SHA256:...") und bereits gueltige Angaben bleiben, wie
+// sie sind.
+func normPin(p string) string {
+	p = strings.TrimSpace(p)
+	if rePin.MatchString(p) {
+		return p
+	}
+	h := strings.Join(strings.Fields(rePinPrefix.ReplaceAllString(p, "")), "")
+	if h != "" && rePin.MatchString(h) && !strings.HasPrefix(strings.ToUpper(h), "SHA256:") {
+		return h
+	}
+	return p
+}
 
 // cleanAccessConfig prueft die Konfiguration eines Zugangs (streng, ohne Geheimnisse) und gibt sie normiert zurueck.
 func cleanAccessConfig(typ string, raw json.RawMessage) (json.RawMessage, error) {
@@ -304,7 +321,7 @@ func cleanAccessConfig(typ string, raw json.RawMessage) (json.RawMessage, error)
 			return nil, errBad("config", "error", err.Error())
 		}
 	}
-	c.User, c.URL, c.TokenID, c.Node, c.Pin = strings.TrimSpace(c.User), strings.TrimSpace(c.URL), strings.TrimSpace(c.TokenID), strings.TrimSpace(c.Node), strings.TrimSpace(c.Pin)
+	c.User, c.URL, c.TokenID, c.Node, c.Pin = strings.TrimSpace(c.User), strings.TrimSpace(c.URL), strings.TrimSpace(c.TokenID), strings.TrimSpace(c.Node), normPin(c.Pin)
 	if typ == "fritzbox" { // FRITZ!Box ohne Pin: neues Zertifikat bei jedem FRITZ!OS-Update (Forum 5134)
 		c.Pin = ""
 	}
@@ -889,6 +906,9 @@ func (m *Module) testAccess(ctx context.Context, h *Host, a Access) testResult {
 	} else if err != nil {
 		res.Error = err.Error()
 	}
+	if nt, ok := col.(noter); ok { // Hinweise des Agents (eigene Skripte abgelehnt ...): Warnung, kein Fehler
+		res.Warning = nt.accessNote()
+	}
 	res.OK = len(svcs) > 0 || err == nil
 	for _, s := range svcs {
 		res.Services = append(res.Services, serviceIn{Key: s.Key, Name: s.Name, Kind: s.Kind, Default: s.Default})
@@ -927,6 +947,7 @@ func (m *Module) testPush(ctx context.Context, a Access, cfg accessConfig, res *
 	if perr := sectionErrors(rep); perr != nil {
 		res.Error = perr.Error()
 	}
+	res.Warning = localNote(rep) // wie im Abfrage-Betrieb (testAccess)
 	slices.SortStableFunc(res.Services, func(x, y serviceIn) int { return kindOrder(x.Kind) - kindOrder(y.Kind) })
 }
 
@@ -1302,6 +1323,7 @@ type svcUpdateIn struct {
 	Name   *string                 `json:"name"`
 	Soll   *string                 `json:"soll"`   // "", run, off
 	Report *string                 `json:"report"` // "", show
+	Tile   *bool                   `json:"tile"`   // auf der Kachel der Uebersicht zeigen (Forum 5349)
 	Rules  map[string]ruleChangeIn `json:"rules"`  // Regel-Art -> Aenderung (fehlende Arten bleiben unveraendert)
 	Reset  bool                    `json:"reset"`  // alle Schwellen "dieser Host" der Arten dieses Dienstes entfernen
 	// Accept: Zustand einer Zustandsregel ist gewollt ("Port ohne Link ist in Ordnung") - mode "change" bis sich der
@@ -1472,6 +1494,10 @@ func (m *Module) apiServiceUpdate(w http.ResponseWriter, r *http.Request) {
 		p.Report = in.Report
 		details = append(details, "report="+*in.Report)
 	}
+	if in.Tile != nil {
+		p.Tile = in.Tile
+		details = append(details, fmt.Sprintf("tile=%v", *in.Tile))
+	}
 	if len(in.Rules) > maxRuleChanges {
 		m.fail(w, r, errBad("too_many"))
 		return
@@ -1614,7 +1640,7 @@ func (m *Module) checkRuleOrder(h *Host, svcRules map[string]eval.Rule, kindRule
 	} else {
 		hl.Service = nil
 	}
-	e := eval.Resolve(cfg.std, cfg.overrides, hostRef(h), hl, kind)
+	e := eval.Resolve(eval.StdFor(cfg.std, kind, m.softSwap(h.UID)), cfg.overrides, hostRef(h), hl, kind)
 	if err := e.Validate(); err != nil {
 		return errBad("rule_kind", "kind", kind, "error", err.Error())
 	}
@@ -1644,7 +1670,7 @@ func (m *Module) ruleKindsOfService(hostUID string, row *ServiceRow) []string {
 		add(k)
 	}
 	if !row.VanishedAt.IsZero() { // "Dienst verschwunden" ist bestaetigbar, solange er verschwunden ist
-		add(eval.KindServiceGone)
+		add(goneKind(row.Kind))
 	}
 	for k := range parseHostRules(row.HostRule) {
 		add(k)
@@ -1653,6 +1679,23 @@ func (m *Module) ruleKindsOfService(hostUID string, row *ServiceRow) []string {
 }
 
 // viewOf liefert den aktuellen Stand eines Hosts (nil = nicht eingeplant).
+// softSwap: liefert dieser Host zu "Swap belegt" auch Aktivitaetswerte (Metric.Soft)? Dann gilt fuer ihn der weiche
+// Standard (eval.StdFor) - in der Bewertung wie in der Anzeige der Stufen und beim Pruefen neuer Schwellen.
+func (m *Module) softSwap(uid string) bool {
+	v := m.viewOf(uid)
+	if v == nil {
+		return false
+	}
+	for _, s := range v.Services {
+		for _, mt := range s.Metrics {
+			if mt.Rule == eval.KindSwapUsed && mt.Soft {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (m *Module) viewOf(uid string) *HostView {
 	m.rtMu.Lock()
 	rt := m.rts[uid]

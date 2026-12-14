@@ -141,6 +141,10 @@ func (m *Module) effectOf(ctx context.Context, std eval.Table, before, after []e
 			}
 			hl := m.hostLevel(v.Host.UID, parseHostRules(row.HostRule), o.Kind)
 			check := func(mt *MetricView) {
+				std := std
+				if mt != nil { // Standard, der fuer diese Messgroesse gilt (Swap mit Aktivitaetswerten)
+					std = eval.StdFor(std, o.Kind, mt.Soft)
+				}
 				e := eval.Resolve(std, after, ref, hl, o.Kind)
 				if e.Override != idx {
 					if e.Override >= 0 && e.Override < idx {

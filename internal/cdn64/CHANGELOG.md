@@ -1,5 +1,54 @@
 # Änderungen – PROXY64
 
+## 1.59.0 – unveröffentlicht
+
+### Neu
+- Fehlerseite mit Ursache: Erreicht PROXY64 das Ziel eines Proxy-Hosts nicht (502) oder ist es ausgelastet (503), zeigt die Seite jetzt den Weg der Anfrage als Schaubild – Du → CDN64 → Node64 → Dienst, ohne CDN64, wenn die Anfrage nicht über die CDN64-Server kam – und markiert den Dienst als Fehlerstelle. Darunter steht, was passiert ist und was Besucher und Betreiber tun können (Deutsch/Englisch nach dem Browser, hell/dunkel). So sehen Besucher auch in CDN64 Modus 1 sofort, dass es nicht am CDN liegt. Passend zu den neuen Fehlerseiten der CDN64-Server.
+
+### Geändert
+- Die bisherige neutrale 502/503-Seite nannte Node64 nicht; die neue Seite tut das. Wer das nicht möchte, trägt am Proxy-Host eine eigene Fehlerseite ein (Erweitert → Eigene Fehlerseite) – sie geht wie bisher vor. Andere Fehlerseiten (403, 404, 429 …) bleiben neutral.
+
+## 1.58.7 – unveröffentlicht
+
+### Sicherheit
+- Gebaut mit Go 1.27.5 und `golang.org/x/net` 0.64.0: schließt Schwachstellen in Reverse Proxy und HTTP/2 der Go-Standardbibliothek (GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7037), über die präparierte Anfragen hohe CPU- und Speicherlast auslösen konnten.
+
+### Behoben
+- Blocklisten: Scheiterte das Laden einer eingeschalteten Liste beim Start (z. B. weil der Host die eigene Node als DNS-Server nutzt und DNS64 noch nicht bereit war), kam der nächste Versuch erst mit dem regulären Lauf nach 30 Minuten – bis dahin wurde niemand abgewiesen. Node64 versucht es jetzt nach 30 Sekunden, dann nach 1, 2, 5 und 10 Minuten erneut. Fehlt danach noch etwas (z. B. eine Liste, die es nicht mehr gibt, oder ein Land ohne Liste), bleibt es beim regulären Lauf alle 30 Minuten; „Jetzt aktualisieren“ beginnt wieder von vorn. Drosselt ipv64 die Abrufe (429), wartet Node64 die genannte Zeit ab. Das gilt auch für die Länderlisten und die Liste der KI-Bots (#330).
+- Blocklisten: Die Karte zeigt „noch nicht geladen“ statt „aktiv“, solange etwas Eingeschaltetes nicht geladen ist. API: `GET /api/cdn64/blocklists` liefert dazu `pending`.
+
+## 1.58.6 – 2026-12-08
+
+### Geändert
+- v64 Blocklist: Die Liste steht nur noch in der Auswahl, wenn dein ipv64-Account sie bekommt (Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat). PROXY64 fragt das über den zentralen ipv64-API-Key ab. Ohne Berechtigung erscheint sie nicht mehr; der Hinweis „Nicht verfügbar“ entfällt. Eine eingeschaltete Liste bleibt vorgemerkt und lädt von selbst wieder, sobald der Account berechtigt ist (z. B. wenn dein Sensor wieder meldet).
+- API: `GET /api/cdn64/blocklists` liefert `v64_offered` und `token_bad`; `no_token` entfällt, die v64 Blocklist steht nur bei Berechtigung in `lists`. Eine eingeschaltete, gerade nicht angebotene Liste bleibt auch bei `PUT` mit `enabled` vorgemerkt.
+
+### Behoben
+- v64 Blocklist: „Nicht verfügbar (HTTP 404)“ trotz berechtigtem Account, wenn das Listen-Token im ipv64-Account neu erzeugt wurde. PROXY64 holt das Token jetzt sofort neu statt erst beim nächsten Lauf. Ein von Hand hinterlegtes Token, das ipv64 nicht (mehr) annimmt, wird am Eingabefeld gemeldet; die Liste lädt dann mit dem Token des verbundenen Accounts weiter (Forum 5406).
+
+## 1.58.5 – 2026-12-07
+
+### Geändert
+- v64 Blocklist: ipv64.net gibt die Liste nur noch an Accounts ab Home / Supporter oder mit einem Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat. PROXY64 lädt sie wie bisher von selbst über den ipv64-API-Key. Ohne Berechtigung oder ohne API-Key ist die Liste nicht mehr verfügbar und sperrt nichts – der frei abrufbare Tagesstand wird nicht mehr geladen. Die Sicherheitsseite nennt den Grund.
+
+## 1.58.4 – 2026-12-03
+
+### Neu
+- Proxy-Hosts duplizieren: In der Liste und im Formular legt „Duplizieren“ einen neuen Host mit allen Einstellungen an (Ziel, Locations, Optionen, Zugriffsliste …) – nur noch die Namen eintragen. Ein fest gewähltes Zertifikat wird nicht übernommen (Forum 4974).
+
+### Behoben
+- Zertifikate „Alias über ipv64“ mit gemischten Namen (z. B. `test.ipv64.de` und `externedomain.de`, je mit Wildcard): Namen, die im ipv64-Account liegen, brauchen keinen CNAME mehr – Node64 setzt ihren Eintrag direkt. Bisher brach der Abruf mit „CNAME … missing“ ab. Die Liste der nötigen CNAMEs nennt jeden Namen nur noch einmal (#307).
+
+## 1.58.3 – 2026-11-30
+
+### Neu
+- Streams: Schalter „Ziel auf Erreichbarkeit prüfen“ wie bei den Proxy-Hosts. Ausgeschaltet baut die Node keine Prüfverbindung mehr zum Ziel auf (bisher bei TCP jede Minute) und zeigt keine Erreichbarkeit an. In der API heißt das Feld `no_probe`.
+
+## 1.58.2 – 2026-11-28
+
+### Behoben
+- Adressen mit Semikolon in der Abfrage (z. B. Znuny/OTRS: `index.pl?Action=AgentTicketZoom;TicketID=1`) kommen wieder vollständig beim Ziel an; bisher ging dieser Teil verloren und man landete auf der Startseite (Forum 5298). Gilt auch für die Anmeldung über einen vorgeschalteten Dienst (Forward-Auth).
+
 ## 1.58.1 – 2026-11-25
 
 ### Behoben

@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -74,6 +76,9 @@ func (f *fakeNFT) Remove() error {
 }
 
 const testToken = "abcdefghijklmnopqrstuvwxyz012345"
+
+// v64File: die v64 Blocklist gibt es nur unter der Adresse mit Listen-Token (newTestHelper setzt testToken).
+const v64File = "live/" + testToken + "/ipv64_blocklist_v64.txt"
 
 const testIndex = `{"lists":[
  {"id":"v64","category":"honeypot","files":{"all":"ipv64_blocklist_v64.txt"}},
@@ -149,7 +154,7 @@ func (ls *listServer) took(path string) bool {
 
 func newTestHelper(t *testing.T, ls *listServer, be Backend, mod func(*Config)) *Helper {
 	t.Helper()
-	cfg := Config{Mode: ModeNFTables, Base: ls.baseURL, Backend: be, Version: "test", CacheDir: t.TempDir(),
+	cfg := Config{Mode: ModeNFTables, Base: ls.baseURL, Backend: be, Version: "test", CacheDir: t.TempDir(), Token: testToken,
 		HostAddrs: func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("5.6.7.8")} }}
 	if mod != nil {
 		mod(&cfg)
@@ -164,7 +169,7 @@ func newTestHelper(t *testing.T, ls *listServer, be Backend, mod func(*Config)) 
 // Eigene IPv6-Adresse: das ganze /64 bleibt frei (die v64 Blocklist sperrt IPv6 je /64).
 func TestOwnIPv6Prefix(t *testing.T) {
 	ls := newListServer(t)
-	ls.set("ipv64_blocklist_v64.txt", "2a01:4f8:0:5::/64\n2a01:4f8:0:6::/64\n")
+	ls.set(v64File, "2a01:4f8:0:5::/64\n2a01:4f8:0:6::/64\n")
 	be := &fakeNFT{}
 	h := newTestHelper(t, ls, be, func(c *Config) {
 		c.HostAddrs = func() []netip.Addr { return []netip.Addr{netip.MustParseAddr("2a01:4f8:0:5::10")} }
@@ -192,9 +197,9 @@ func TestNewValidates(t *testing.T) {
 	}
 }
 
-func TestDailyApplyUpdateAndUnchanged(t *testing.T) {
+func TestApplyUpdateAndUnchanged(t *testing.T) {
 	ls := newListServer(t)
-	ls.set("ipv64_blocklist_v64.txt", "# v64\n1.2.3.4\n1.2.3.5\n10.0.0.1\n5.6.7.8\n2a01:4f8::/48\nfd00::1\n")
+	ls.set(v64File, "# v64\n1.2.3.4\n1.2.3.5\n10.0.0.1\n5.6.7.8\n2a01:4f8::/48\nfd00::1\n")
 	be := &fakeNFT{}
 	h := newTestHelper(t, ls, be, nil)
 	ctx := context.Background()
@@ -206,11 +211,11 @@ func TestDailyApplyUpdateAndUnchanged(t *testing.T) {
 	}
 	eqRanges(t, be.v4, rs(t, "1.2.3.4-1.2.3.5")) // privat und eigene Adresse 5.6.7.8 raus
 	eqRanges(t, be.v6, rs(t, "2a01:4f8::-2a01:4f8:0:ffff:ffff:ffff:ffff:ffff"))
-	if !ls.took("ipv64_blocklist_v64.txt") || ls.took("live/"+testToken+"/ipv64_blocklist_v64.txt") {
+	if ls.took("ipv64_blocklist_v64.txt") || !ls.took(v64File) {
 		t.Fatal(ls.paths)
 	}
 	st := h.Status()
-	if !st.Active || st.V4 != 1 || st.V6 != 1 || st.Lists[0].Edition != "daily" || st.Lists[0].Entries != 6 || st.Updated.IsZero() || st.Live {
+	if !st.Active || st.V4 != 1 || st.V6 != 1 || st.Lists[0].Edition != "live" || st.Lists[0].Entries != 6 || st.Updated.IsZero() || !st.Live {
 		t.Fatalf("%+v", st)
 	}
 
@@ -220,7 +225,7 @@ func TestDailyApplyUpdateAndUnchanged(t *testing.T) {
 	}
 
 	// nur IPv4 geaendert: Update nur fuer das IPv4-Set
-	ls.set("ipv64_blocklist_v64.txt", "1.2.3.4\n9.9.9.9\n2a01:4f8::/48\n")
+	ls.set(v64File, "1.2.3.4\n9.9.9.9\n2a01:4f8::/48\n")
 	if !h.Refresh(ctx) || be.updates != 1 || !be.upd4 || be.upd6 {
 		t.Fatalf("updates %d v4 %v v6 %v", be.updates, be.upd4, be.upd6)
 	}
@@ -230,7 +235,7 @@ func TestDailyApplyUpdateAndUnchanged(t *testing.T) {
 	be.mu.Lock()
 	be.exists = false
 	be.mu.Unlock()
-	ls.set("ipv64_blocklist_v64.txt", "1.2.3.4\n9.9.9.9\n2a01:4f8::/48\n#x\n")
+	ls.set(v64File, "1.2.3.4\n9.9.9.9\n2a01:4f8::/48\n#x\n")
 	if !h.Refresh(ctx) || be.applies != 2 {
 		t.Fatalf("applies %d", be.applies)
 	}
@@ -240,20 +245,23 @@ func TestDailyApplyUpdateAndUnchanged(t *testing.T) {
 	h.WriteMetrics(w)
 	_, _ = w.WriteTo(&buf)
 	for _, want := range []string{`node64_firewall_entries{family="ipv4"} 2`, `node64_firewall_entries{family="ipv6"} 1`,
-		"node64_firewall_last_update_timestamp ", "node64_firewall_errors_total 0", `node64_firewall_list_entries{list="v64",edition="daily"} 3`} {
+		"node64_firewall_last_update_timestamp ", "node64_firewall_errors_total 0", `node64_firewall_list_entries{list="v64",edition="live"} 3`} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("metrics without %q:\n%s", want, buf.String())
 		}
 	}
 }
 
-func TestLiveWithTokenAndFallback(t *testing.T) {
+// Die v64 Blocklist gibt es nur mit Listen-Token eines berechtigten Accounts: ohne Berechtigung (aeltere Antwort mit
+// Kopfzeile daily, 403) wird sie verworfen und sperrt nichts mehr; der oeffentliche Stand wird nie geladen.
+func TestV64OnlyWithEntitlement(t *testing.T) {
 	ls := newListServer(t)
-	ls.set("ipv64_blocklist_v64.txt", "1.1.1.1\n")
-	ls.set("live/"+testToken+"/ipv64_blocklist_v64.txt", "1.1.1.1\n2.2.2.2\n")
+	ls.set("ipv64_blocklist_v64.txt", "9.9.9.9\n") // oeffentlicher (alter) Stand: darf nie geladen werden
+	ls.set(v64File, "1.1.1.1\n2.2.2.2\n")
 	ls.set("ipv64_blocklist_feodo.txt", "3.3.3.3\n")
 	be := &fakeNFT{}
-	h := newTestHelper(t, ls, be, func(c *Config) { c.Token, c.Lists = testToken, []string{"v64", "feodo"} })
+	cache := t.TempDir()
+	h := newTestHelper(t, ls, be, func(c *Config) { c.Lists, c.CacheDir = []string{"v64", "feodo"}, cache })
 	ctx := context.Background()
 	if !h.Refresh(ctx) {
 		t.Fatal(h.Status())
@@ -266,33 +274,58 @@ func TestLiveWithTokenAndFallback(t *testing.T) {
 	if ls.took("live/" + testToken + "/ipv64_blocklist_feodo.txt") {
 		t.Fatal("feodo live loaded")
 	}
+	if _, err := os.Stat(filepath.Join(cache, "v64.txt")); err != nil {
+		t.Fatalf("v64 not cached: %v", err)
+	}
 
-	// Token ohne Berechtigung: ipv64 liefert den Tagesstand mit X-IPv64-List: daily
+	// Token ohne Berechtigung, aeltere Antwort von ipv64 (oeffentlicher Stand mit X-IPv64-List: daily): verworfen
 	ls.mu.Lock()
-	ls.header["live/"+testToken+"/ipv64_blocklist_v64.txt"] = "daily"
-	ls.files["live/"+testToken+"/ipv64_blocklist_v64.txt"] = "1.1.1.1\n"
+	ls.header[v64File] = "daily"
+	ls.files[v64File] = "1.1.1.1\n"
 	ls.mu.Unlock()
-	h.Refresh(ctx)
-	if st := h.Status(); st.Lists[0].Edition != "daily" || !st.Lists[0].LiveDenied {
+	if !h.Refresh(ctx) {
+		t.Fatal(h.Status())
+	}
+	if st := h.Status(); st.Lists[0].Edition != "" || !st.Lists[0].LiveDenied || st.Lists[0].Entries != 0 || st.Lists[0].Error != "" {
+		t.Fatalf("%+v", st.Lists[0])
+	}
+	eqRanges(t, be.v4, rs(t, "3.3.3.3"))
+	if _, err := os.Stat(filepath.Join(cache, "v64.txt")); !os.IsNotExist(err) {
+		t.Fatalf("cache kept after denial: %v", err)
+	}
+
+	// wieder berechtigt: Liste kommt zurueck
+	ls.mu.Lock()
+	delete(ls.header, v64File)
+	ls.files[v64File] = "1.1.1.1\n2.2.2.2\n"
+	ls.mu.Unlock()
+	if !h.Refresh(ctx) {
+		t.Fatal(h.Status())
+	}
+	eqRanges(t, be.v4, rs(t, "1.1.1.1", "2.2.2.2", "3.3.3.3"))
+	if st := h.Status(); st.Lists[0].Edition != "live" || st.Lists[0].LiveDenied {
 		t.Fatalf("%+v", st.Lists[0])
 	}
 
-	// widerrufen: 403 -> Tagesstand
+	// keine Berechtigung: 403 -> verworfen, Grund sichtbar
 	ls.mu.Lock()
-	ls.status["live/"+testToken+"/ipv64_blocklist_v64.txt"] = 403
+	ls.status[v64File] = 403
 	ls.mu.Unlock()
 	if !h.Refresh(ctx) {
 		t.Fatal(h.Status())
 	}
 	st = h.Status()
-	if st.Lists[0].Edition != "daily" || st.Lists[0].LiveError != "live: HTTP 403" || st.Lists[0].Error != "" {
+	if st.Lists[0].Edition != "" || !st.Lists[0].LiveDenied || st.Lists[0].LiveError != "HTTP 403" || st.Lists[0].Error != "" || st.Lists[0].Entries != 0 {
 		t.Fatalf("%+v", st.Lists[0])
 	}
-	eqRanges(t, be.v4, rs(t, "1.1.1.1", "3.3.3.3"))
+	eqRanges(t, be.v4, rs(t, "3.3.3.3"))
+	if ls.took("ipv64_blocklist_v64.txt") {
+		t.Fatal("public v64 file loaded")
+	}
 
 	// Fehler nennen das Token nie
 	ls.mu.Lock()
-	ls.status["live/"+testToken+"/ipv64_blocklist_v64.txt"] = 500
+	ls.status[v64File] = 500
 	ls.mu.Unlock()
 	if h.Refresh(ctx) {
 		t.Fatal("500 not reported")
@@ -303,6 +336,25 @@ func TestLiveWithTokenAndFallback(t *testing.T) {
 	}
 	if !st.Active { // Sets bleiben mit dem letzten Stand
 		t.Fatal("not active after fetch error")
+	}
+}
+
+// Ohne Listen-Token gibt es die v64 Blocklist nicht: nichts geladen (auch nicht der oeffentliche Stand), leere Sets.
+func TestV64WithoutToken(t *testing.T) {
+	ls := newListServer(t)
+	ls.set("ipv64_blocklist_v64.txt", "9.9.9.9\n")
+	ls.set(v64File, "1.1.1.1\n")
+	be := &fakeNFT{}
+	h := newTestHelper(t, ls, be, func(c *Config) { c.Token = "" })
+	if !h.Refresh(context.Background()) {
+		t.Fatal(h.Status())
+	}
+	st := h.Status()
+	if st.Lists[0].Edition != "" || !st.Lists[0].LiveDenied || st.Lists[0].LiveError != "no list token" || st.Lists[0].Entries != 0 || st.Live {
+		t.Fatalf("%+v", st.Lists[0])
+	}
+	if len(be.v4) != 0 || ls.took("ipv64_blocklist_v64.txt") || ls.took(v64File) {
+		t.Fatalf("v4 %v paths %v", be.v4, ls.paths)
 	}
 }
 
@@ -328,13 +380,13 @@ func TestUnknownListAndNothingLoaded(t *testing.T) {
 
 func TestEmptyListSetsUpTable(t *testing.T) {
 	ls := newListServer(t)
-	ls.set("ipv64_blocklist_v64.txt", "") // v64 ohne Eintraege ist ein gueltiger Stand
+	ls.set(v64File, "") // v64 ohne Eintraege ist ein gueltiger Stand
 	be := &fakeNFT{}
 	h := newTestHelper(t, ls, be, nil)
 	if !h.Refresh(context.Background()) || be.applies != 1 || len(be.v4)+len(be.v6) != 0 || !h.Status().Active {
 		t.Fatalf("applies %d %+v", be.applies, h.Status())
 	}
-	ls.set("ipv64_blocklist_v64.txt", "1.1.1.1\n")
+	ls.set(v64File, "1.1.1.1\n")
 	if !h.Refresh(context.Background()) || be.updates != 1 {
 		t.Fatalf("updates %d", be.updates)
 	}
@@ -343,12 +395,12 @@ func TestEmptyListSetsUpTable(t *testing.T) {
 
 func TestUpdateErrorReappliesAndApplyError(t *testing.T) {
 	ls := newListServer(t)
-	ls.set("ipv64_blocklist_v64.txt", "1.1.1.1\n")
+	ls.set(v64File, "1.1.1.1\n")
 	be := &fakeNFT{}
 	h := newTestHelper(t, ls, be, nil)
 	ctx := context.Background()
 	h.Refresh(ctx)
-	ls.set("ipv64_blocklist_v64.txt", "1.1.1.1\n2.2.2.2\n")
+	ls.set(v64File, "1.1.1.1\n2.2.2.2\n")
 	be.failUpd = errors.New("netlink broken")
 	if h.Refresh(ctx) {
 		t.Fatal("update error not reported")
@@ -368,7 +420,7 @@ func TestUpdateErrorReappliesAndApplyError(t *testing.T) {
 
 func TestCacheAfterRestartWithoutNetwork(t *testing.T) {
 	ls := newListServer(t)
-	ls.set("ipv64_blocklist_v64.txt", "1.1.1.1\n")
+	ls.set(v64File, "1.1.1.1\n")
 	dir := t.TempDir()
 	h := newTestHelper(t, ls, &fakeNFT{}, func(c *Config) { c.CacheDir = dir })
 	h.Refresh(context.Background())
@@ -389,7 +441,7 @@ func TestCacheAfterRestartWithoutNetwork(t *testing.T) {
 func TestRunRemovesTableOrKeeps(t *testing.T) {
 	for _, keep := range []bool{false, true} {
 		ls := newListServer(t)
-		ls.set("ipv64_blocklist_v64.txt", "1.1.1.1\n")
+		ls.set(v64File, "1.1.1.1\n")
 		be := &fakeNFT{}
 		h := newTestHelper(t, ls, be, func(c *Config) { c.Keep = keep })
 		ctx, cancel := context.WithCancel(context.Background())

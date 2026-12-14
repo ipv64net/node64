@@ -1,5 +1,20 @@
 # Changes – Healthchecks
 
+## 3.4.1 – 2026-12-10
+
+### Fixed
+- Overview: the “Selected” bar (pause, tag, apply) had no spacing to the table above and to the “Online measurements today” card below (#323).
+
+## 3.4.0 – 2026-11-30
+
+### New
+- Status pages: new view “Tiles with details”. Monitor64 systems appear as a tile like in the Monitor64 overview: bars for CPU, RAM and the fullest disk plus the CPU history of the last 24 hours. Single services show their measured values with a threshold (e.g. pending updates) and their history. The values are also in `status.json`; without a current state they are missing (no value instead of 0). Only this view publishes the values; list, tiles and compact still show only the state (#218).
+
+## 3.3.4 – 2026-11-28
+
+### Fixed
+- The hourly aggregation recomputes the daily values only for the last two days instead of the whole retention of raw measurements. With many checks it read millions of rows every hour; the disk was busy for minutes and cluster sync and Monitor64 ran into timeouts (#294). On node start everything is recomputed as before.
+
 ## 3.3.3 – 2026-11-25
 
 ### Fixed

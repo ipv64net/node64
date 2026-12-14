@@ -97,7 +97,7 @@
 				{{with .OnlineErr}}<div class="text-danger text-break"><i class="bi bi-cloud-slash"></i> {{$v.T (print "cdn64.online.e." .)}}</div>{{end}}</td>
 			<td class="font-monospace text-break">{{.TargetHost}}:{{.TargetPort}}</td>
 			<td>{{if .TLSCertID}}<span class="badge text-bg-success" title="{{.CertName}}"><i class="bi bi-lock-fill"></i></span>{{else}}<span class="text-body-secondary">–</span>{{end}}</td>
-			<td>{{if .Enabled}}{{with .Reach}}
+			<td>{{if and .Enabled (not .NoProbe)}}{{with .Reach}}
 				{{if eq .State "up"}}<span class="badge text-bg-success">{{$v.T "cdn64.reach.up" "ms" .Ms}}</span>
 				{{else if eq .State "slow"}}<span class="badge text-bg-warning">{{$v.T "cdn64.reach.slow" "ms" .Ms}}</span>
 				{{else if eq .State "down"}}<span class="badge text-bg-danger" title="{{.Error}}">{{$v.T "cdn64.reach.down"}}</span>

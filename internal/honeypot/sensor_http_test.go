@@ -79,7 +79,7 @@ func TestSensorHTTPBait(t *testing.T) {
 
 	code, _, _ = sensorGet(t, cl, "GET", base+"/.env", browser, "", nil)
 	e = rec.wait(t, func(e Event) bool { return e.Path == "/.env" })
-	if code != 403 || e.Kind != KindHTTPExploit || !strings.Contains(e.Detail, "path:/.env") {
+	if code != 200 || e.Kind != KindHTTPExploit || !strings.Contains(e.Detail, "path:/.env") || !strings.Contains(e.Detail, "bait=env") { // Koeder-Datei
 		t.Fatalf(".env: %d %+v", code, e)
 	}
 

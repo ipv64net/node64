@@ -23,9 +23,12 @@ import (
 
 // ovMeter ist ein Balken auf der Host-Kachel (CPU, RAM, groesster Fuellstand).
 type ovMeter struct {
-	Label string  `json:"label"` // cpu, ram, disk
+	Label string  `json:"label"` // cpu, ram, disk; svc: gewaehlter Dienst (Name, Unit)
 	Value float64 `json:"value"`
 	State string  `json:"state"`
+	Name  string  `json:"name,omitempty"` // svc: Anzeigename des Dienstes
+	Unit  string  `json:"unit,omitempty"` // svc: Einheit (Balken nur bei %)
+	Key   string  `json:"key,omitempty"`  // svc: Messgroesse
 }
 
 type maintBrief struct {
@@ -122,6 +125,88 @@ func metricOf(s SvcView, name string) (MetricView, bool) {
 	return MetricView{}, false
 }
 
+// svcMeter: Balken eines Dienstes in der Kachel (CPU, RAM, Datentraeger in %); alte Werte (Host nicht erreichbar)
+// nicht als Balken.
+func svcMeter(s SvcView) (ovMeter, bool) {
+	name, label := "used", ""
+	switch s.Kind {
+	case "cpu":
+		name, label = "util", "cpu"
+	case "mem":
+		label = "ram"
+	case "fs", "zfs", "store", "ds":
+		label = "disk"
+	default:
+		return ovMeter{}, false
+	}
+	mt, ok := metricOf(s, name)
+	if !ok || !mt.StaleAt.IsZero() || (label == "disk" && mt.Unit != "%") {
+		return ovMeter{}, false
+	}
+	return ovMeter{Label: label, Value: mt.Value, State: stateName(mt.Status.Level)}, true
+}
+
+// maxTileMeters: so viele gewaehlte Dienste zeigt eine Kachel hoechstens.
+const maxTileMeters = 4
+
+// tileMeter: Wert eines fuer die Kachel gewaehlten Dienstes (Forum 5349) - bevorzugt ein Prozentwert mit Schwelle
+// (Toner, Fuellstand), sonst ein Prozentwert, ein Wert mit Schwelle, der erste Wert; alte Werte nicht.
+func tileMeter(s SvcView) (ovMeter, bool) {
+	best, rank := -1, 0
+	for i, mt := range s.Metrics {
+		if !mt.StaleAt.IsZero() || mt.Name == "trend_days" {
+			continue
+		}
+		r := 1
+		if mt.Unit == "%" {
+			r += 2
+		}
+		if mt.Rule != "" {
+			r++
+		}
+		if r > rank {
+			best, rank = i, r
+		}
+	}
+	if best < 0 {
+		return ovMeter{}, false
+	}
+	mt := s.Metrics[best]
+	return ovMeter{Label: "svc", Value: mt.Value, State: stateName(mt.Status.Level), Name: s.Name, Unit: mt.Unit, Key: mt.Name}, true
+}
+
+// hostMeters: Balken einer Kachel wie in der Uebersicht - die fuer die Kachel gewaehlten Dienste (hoechstens
+// maxTileMeters), sonst CPU und RAM, dazu der vollste Datentraeger.
+func hostMeters(services []SvcView) []ovMeter {
+	var out []ovMeter
+	for _, s := range services {
+		if s.Tile && len(out) < maxTileMeters {
+			if mt, ok := tileMeter(s); ok {
+				out = append(out, mt)
+			}
+		}
+	}
+	for _, s := range services {
+		if s.Tile {
+			return out // gewaehlt (auch wenn gerade ohne Wert): keine Standard-Balken
+		}
+	}
+	var disk *ovMeter
+	for _, s := range services {
+		if mt, ok := svcMeter(s); ok {
+			if mt.Label != "disk" {
+				out = append(out, mt)
+			} else if disk == nil || mt.Value > disk.Value {
+				disk = &mt
+			}
+		}
+	}
+	if disk != nil {
+		out = append(out, *disk)
+	}
+	return out
+}
+
 func unreachText(v *HostView) string {
 	var errs []string
 	for _, a := range v.Accesses {
@@ -161,7 +246,6 @@ func (m *Module) overview(ctx context.Context) ovData {
 			d.Problems = append(d.Problems, p)
 		}
 		away := v.View == eval.ViewOffline // darf ausgeschaltet sein (#229): weder Zaehler noch Probleme
-		var disk *ovMeter
 		for _, s := range v.Services {
 			svcNames[h.UID+"|"+s.Key] = s.Name
 			o.Services++
@@ -187,28 +271,22 @@ func (m *Module) overview(ctx context.Context) ovData {
 					d.Problems = append(d.Problems, p)
 				}
 			}
-			switch s.Kind {
-			case "cpu":
-				if mt, ok := metricOf(s, "util"); ok && mt.StaleAt.IsZero() { // alte Werte (Host nicht erreichbar) nicht als Balken
+			if mt, ok := svcMeter(s); ok {
+				switch mt.Label {
+				case "cpu":
 					o.CPU, o.HasCPU = mt.Value, true
-					o.Meters = append(o.Meters, ovMeter{Label: "cpu", Value: mt.Value, State: stateName(mt.Status.Level)})
-				}
-			case "mem":
-				if mt, ok := metricOf(s, "used"); ok && mt.StaleAt.IsZero() {
+				case "ram":
 					o.RAM, o.HasRAM = mt.Value, true
-					o.Meters = append(o.Meters, ovMeter{Label: "ram", Value: mt.Value, State: stateName(mt.Status.Level)})
-				}
-			case "fs", "zfs", "store", "ds":
-				if mt, ok := metricOf(s, "used"); ok && mt.StaleAt.IsZero() && mt.Unit == "%" && (disk == nil || mt.Value > disk.Value) {
-					disk = &ovMeter{Label: "disk", Value: mt.Value, State: stateName(mt.Status.Level)}
 				}
 			}
 			if o.Text == "" && s.Text != "" {
 				o.Text = s.Text
 			}
 		}
-		if disk != nil {
-			o.Meters = append(o.Meters, *disk)
+		if !away {
+			if ms := hostMeters(v.Services); ms != nil { // gewaehlte Dienste, sonst CPU, RAM, vollster Datentraeger
+				o.Meters = ms
+			}
 		}
 		d.Services += o.Services
 		d.Hosts = append(d.Hosts, o)
@@ -276,8 +354,9 @@ type levelsOut struct {
 
 func (m *Module) levels(cfg *cfgCache, h *Host, row *ServiceRow, kind string) *levelsOut {
 	hl := m.hostLevel(h.UID, parseHostRules(row.HostRule), kind)
-	l := &levelsOut{Kind: kind, Std: cfg.std[kind], HostKind: hl.Kind, Service: hl.Service}
-	l.Eff = eval.Resolve(cfg.std, cfg.overrides, hostRef(h), hl, kind)
+	std := eval.StdFor(cfg.std, kind, m.softSwap(h.UID)) // Standard, der fuer diesen Host gilt
+	l := &levelsOut{Kind: kind, Std: std[kind], HostKind: hl.Kind, Service: hl.Service}
+	l.Eff = eval.Resolve(std, cfg.overrides, hostRef(h), hl, kind)
 	l.State = l.Eff.IsState
 	if i := l.Eff.Override; i >= 0 && i < len(cfg.overrides) {
 		o := cfg.overrides[i]
@@ -328,7 +407,8 @@ type accessState struct {
 	OK       bool   `json:"ok"`
 	Failures int    `json:"failures"`
 	Error    string `json:"error,omitempty"`
-	Known    bool   `json:"known"` // schon abgefragt
+	Note     string `json:"note,omitempty"` // Hinweise des Agents (AccessView.Note)
+	Known    bool   `json:"known"`          // schon abgefragt
 	// Agent: Version und Update-Stand eines Agent-Zugangs (agentdist.go; nil bei anderen Zugaengen)
 	Agent *agentHostOut `json:"agent,omitempty"`
 }
@@ -387,7 +467,7 @@ func (m *Module) hostDetail(ctx context.Context, uid string) (*hostDetail, error
 		if v != nil {
 			for _, av := range v.Accesses {
 				if av.UID == a.UID {
-					as.OK, as.Failures, as.Error, as.Known = av.OK, av.Failures, av.Error, true
+					as.OK, as.Failures, as.Error, as.Note, as.Known = av.OK, av.Failures, av.Error, av.Note, true
 				}
 			}
 		}
@@ -405,7 +485,7 @@ func (m *Module) hostDetail(ctx context.Context, uid string) (*hostDetail, error
 			if row == nil {
 				row = &ServiceRow{HostUID: uid, Key: s.Key, Kind: s.Kind}
 			}
-			o.CustomName, o.Soll, o.Report = row.Name, row.Soll, row.Report
+			o.CustomName, o.Soll, o.Report, o.Tile = row.Name, row.Soll, row.Report, row.Tile // Tile sofort, nicht erst nach der naechsten Runde
 			seen := map[string]bool{}
 			for i, mt := range s.Metrics {
 				rk := firstNonEmpty(mt.RuleKind, mt.Metric.Rule)

@@ -127,6 +127,10 @@ func (m *Module) checkAll(ctx context.Context) {
 			if !s.Enabled {
 				continue
 			}
+			if s.NoProbe { // Pruefung abgeschaltet: keine Anzeige und keine Verbindung zum Ziel
+				m.sreach.forget(s.ID)
+				continue
+			}
 			wg.Add(1)
 			sem <- struct{}{}
 			go func(s *Stream) {

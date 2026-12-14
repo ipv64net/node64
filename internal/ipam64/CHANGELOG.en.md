@@ -1,5 +1,15 @@
 # IPAM64 – Changes
 
+## 0.6.6 – 2026-12-08
+
+- API: everything that only the web interface could do so far – `GET`/`PUT /api/ipam64/settings` (automatic scan, notifications; plus ignored devices and last scan), `POST /api/ipam64/ignored` and `DELETE /api/ipam64/ignored/{mac}`, `POST /api/ipam64/handover` (hand over to DNS64), `POST /api/ipam64/dyncheck` (check dynamic prefixes), `POST /api/ipam64/import` (CSV: preview or apply) and `GET`/`POST /api/ipam64/setup` (assistant for taking over from DNS64).
+- AI interface (MCP): `ipam64_overview` lists the settings.
+
+## 0.6.5 – 2026-11-28
+
+- Address list of a prefix: sorting by a column (e.g. name) sorts the whole list; the rows with free ranges used to split it into sections and are now hidden while sorted (#295).
+- Sorting by IP address orders numerically (192.168.1.20 before 192.168.10.1).
+
 ## 0.6.4 – 2026-11-22
 
 - Takeover from DNS64: the name of a manual DHCP reservation (e.g. “Tablet Lea”) is kept when the address has no host name.

@@ -1,8 +1,10 @@
 package dns64
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"os"
 	"path/filepath"
@@ -164,14 +166,68 @@ func (m *Module) centralSelf(ctx context.Context, c config) (*tls.Certificate, i
 	return crt, got.ID, nil
 }
 
-// certChanged: die Verwaltung hat ein Zertifikat neu ausgestellt bzw. erneuert. Ist es das von DNS64, gilt es
-// sofort (m.cur); aendern sich dabei die Namen, startet DNS64 neu (Anmeldung beim Eingang).
+// tlsCert: das Zertifikat fuer DoH/DoT/DoQ, bei jeder Verbindung aus der Verwaltung (wie PROXY64), sonst m.cur.
+func (m *Module) tlsCert() *tls.Certificate {
+	if id := m.certInUse.Load(); id > 0 && m.certs != nil {
+		if c := m.certs.ByID(id); c != nil {
+			return c
+		}
+	}
+	return m.cur.Load()
+}
+
+// curLeaf: das Zertifikat, das DNS64 gerade ausliefert (nil, wenn DNS64 nicht verschluesselt laeuft).
+func (m *Module) curLeaf() *x509.Certificate {
+	c := m.tlsCert()
+	if c == nil || len(c.Certificate) == 0 {
+		return nil
+	}
+	if c.Leaf != nil {
+		return c.Leaf
+	}
+	leaf, err := x509.ParseCertificate(c.Certificate[0])
+	if err != nil {
+		return nil
+	}
+	return leaf
+}
+
+// certChanged: die Verwaltung hat ein Zertifikat ausgestellt, erneuert, hochgeladen oder geloescht (id 0: mehrere, z. B.
+// Sicherung eingespielt). Ist es das von DNS64, gilt es sofort (m.cur). Bei "central" wechselt DNS64 ausserdem auf ein
+// neueres gueltiges Zertifikat derselben CA mit denselben Namen (z. B. von der eigenen CA neu hochgeladen) und merkt
+// es sich; vorher lieferte DoT bis zum erneuten Speichern das alte (#287). Ein Zertifikat einer anderen CA (Let's
+// Encrypt statt eigener CA) ist kein Nachfolger, die Wahl des Nutzers bleibt. Wird das Zertifikat ohne Nachfolger
+// geloescht, startet DNS64 neu und nimmt bis zur neuen Wahl die Heimnetz-CA (serverCert). Aendern sich die Namen,
+// startet DNS64 ebenfalls neu (Anmeldung beim Eingang).
 func (m *Module) certChanged(id int64) {
-	if m.certs == nil || id != m.certInUse.Load() {
+	inUse := m.certInUse.Load()
+	if m.certs == nil || inUse == 0 {
 		return
 	}
-	crt := m.certs.ByID(id)
+	ref := m.certRef(inUse)
+	if id != inUse && id != 0 { // anderes Zertifikat: nur als Nachfolger interessant, sonst nichts tun
+		if c := m.certs.ByID(id); c == nil || c.Leaf == nil || ref == nil || !sameCert(c.Leaf, ref) {
+			return
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if m.core.SettingOr(ctx, setCertMode, "") == certCentral {
+		if next := m.certSuccessor(ctx, inUse, ref); next != 0 && next != inUse && m.core.SetSetting(ctx, setCertID, strconv.FormatInt(next, 10)) == nil {
+			m.log.Info("dns64 switches to a newer certificate of the same CA with the same names", "old", inUse, "new", next)
+			m.certInUse.Store(next)
+			inUse, id = next, next
+		}
+	}
+	if id != inUse && id != 0 {
+		return
+	}
+	crt := m.certs.ByID(inUse)
 	if crt == nil {
+		if id == inUse && m.running() != nil { // geloescht, kein Nachfolger: das geloeschte nicht weiter ausliefern
+			m.log.Warn("dns64 certificate was deleted, using the home network CA until another one is chosen", "id", inUse)
+			_ = m.restart(context.Background())
+		}
 		return
 	}
 	m.mu.Lock()
@@ -190,6 +246,49 @@ func (m *Module) certChanged(id int64) {
 	if restart {
 		_ = m.restart(context.Background())
 	}
+}
+
+// certRef: das Zertifikat in Gebrauch; geloescht: das, das DNS64 noch ausliefert (Vergleich fuer Nachfolger).
+func (m *Module) certRef(id int64) *x509.Certificate {
+	if c := m.certs.ByID(id); c != nil && c.Leaf != nil {
+		return c.Leaf
+	}
+	return m.curLeaf()
+}
+
+// sameCert: derselbe Aussteller und dieselben Namen. Verlaengerungen behalten in der Verwaltung ihre Kennung; es geht
+// nur um hochgeladene Ersatz-Zertifikate, deren Aussteller (eigene CA) gleich bleibt.
+func sameCert(a, b *x509.Certificate) bool {
+	return bytes.Equal(a.RawIssuer, b.RawIssuer) && slices.Equal(sorted(certNames(a)), sorted(certNames(b)))
+}
+
+// certSuccessor: das gueltige Zertifikat der Verwaltung derselben CA mit denselben Namen wie ref und dem spaetesten
+// Ablauf nach dem bisherigen (0: keins). Fehlt das bisherige (geloescht), zaehlt jedes passende.
+func (m *Module) certSuccessor(ctx context.Context, cur int64, ref *x509.Certificate) int64 {
+	if ref == nil {
+		return 0
+	}
+	var notAfter time.Time
+	if crt := m.certs.ByID(cur); crt != nil && crt.Leaf != nil {
+		notAfter = crt.Leaf.NotAfter
+	}
+	list, err := m.certs.List(ctx)
+	if err != nil {
+		return 0
+	}
+	owned, _ := m.certs.Owned(ctx, certOwner)
+	best := int64(0)
+	for _, c := range list {
+		if c.Status != certs.StatusValid || (owned != nil && c.ID == owned.ID) || !c.NotAfter.After(notAfter) {
+			continue
+		}
+		crt := m.certs.ByID(c.ID)
+		if crt == nil || crt.Leaf == nil || !sameCert(crt.Leaf, ref) {
+			continue
+		}
+		best, notAfter = c.ID, c.NotAfter
+	}
+	return best
 }
 
 func sorted(s []string) []string {
@@ -222,7 +321,14 @@ func (m *Module) centralList(ctx context.Context) []centralOpt {
 		if c.Status != certs.StatusValid || (owned != nil && c.ID == owned.ID) {
 			continue
 		}
-		out = append(out, centralOpt{ID: c.ID, Name: firstOr(c.Names, ""), Title: strings.Join(c.Names, ", "), Issuer: c.Issuer, NotAfter: c.NotAfter})
+		name := "" // erster Name ohne Wildcard ("*.srv.lan" ist kein Name fuer Geraete, #287)
+		for _, n := range c.Names {
+			if !strings.HasPrefix(n, "*.") {
+				name = n
+				break
+			}
+		}
+		out = append(out, centralOpt{ID: c.ID, Name: name, Title: strings.Join(c.Names, ", "), Issuer: c.Issuer, NotAfter: c.NotAfter})
 	}
 	return out
 }

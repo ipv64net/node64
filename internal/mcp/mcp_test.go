@@ -109,6 +109,7 @@ type fakeBackend struct {
 	off   map[string]bool
 	mu    sync.Mutex
 	audit []string
+	over  map[string]string // eigene Antworten fuer einzelne Pfade (vor den Fixtures)
 }
 
 func newFake() *fakeBackend {
@@ -137,6 +138,9 @@ func newFake() *fakeBackend {
 func (f *fakeBackend) Get(ctx context.Context, id Identity, path string, q url.Values) (int, []byte, error) {
 	if id.UserID != 1 {
 		return 0, nil, errors.New("wrong identity")
+	}
+	if b, ok := f.over[path]; ok {
+		return 200, []byte(b), nil
 	}
 	rec := httptest.NewRecorder()
 	f.mux.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, "GET", path+"?"+q.Encode(), nil))
@@ -453,5 +457,39 @@ func TestMonitor64NewFields(t *testing.T) {
 	raw, res := callTool(t, cs, "monitor64_host", map[string]any{"host": "H1"})
 	if res.IsError || !strings.Contains(raw, `"accepted"`) || !strings.Contains(raw, "cpu.util") || !strings.Contains(raw, `"firing"`) || !strings.Contains(raw, "if.down") {
 		t.Fatalf("host: %s", raw)
+	}
+}
+
+// Neue Werte aus Honeypot64 0.24-0.27 und PROXY64 1.58.6 kommen bei der KI an: die Art "token:used" unveraendert
+// (der zentrale Filter machte daraus "token:***"), der Name der benutzten Koeder-Zugangsdaten, angegriffene Luecken,
+// die neuen Schalter und der Zugang zur v64 Blocklist - nie ein Feld mit "token" im Namen und nie das Token selbst.
+func TestHoneypotAndBlocklistNewFields(t *testing.T) {
+	b := newFake()
+	b.over = map[string]string{
+		"/api/honeypot/events": `[{"time":"2026-12-08T08:00:00Z","service":"http","port":80,"kind":"token:used","src":"203.0.113.9","source":"honeypot","detail":"token=db,issued=2026-12-07","username":"svc_db","password":"Kd8xPq2m"},
+			{"time":"2026-12-08T07:00:00Z","service":"ssh","port":22,"kind":"ssh:exploit","src":"203.0.113.9","source":"honeypot","detail":"url=http://198.51.100.7/x/bot.sh"}]`,
+		"/api/honeypot/stats": `{"since":"2026-12-07T09:00:00Z","events":5,"sources":1,"logins":1,"by_kind":[{"key":"token:used","count":1},{"key":"proxy:abuse","count":4}],
+			"by_cve":[{"key":"CVE-2021-44228","count":3}],"top_hosts":[{"key":"cloud.example","count":2}]}`,
+		"/api/honeypot/config": `{"profile":"full","scan":true,"report":true,"no_bait":true,"commands":true,"hostname":"gw-7","vulnerable":["ssh:22"],"personas":{"ssh:22":"dropbear"},"services":[]}`,
+		"/api/cdn64/blocklists": `{"lists":[{"id":"v64","name":"v64 Blocklist","category":"honeypot","enabled":true,"entries":0,"live_denied":true,"live_error":"HTTP 404"}],
+			"token_set":true,"token_auto":false,"token_bad":"HTTP 404","v64_offered":true,"blocked":0,"active":false,"countries":[],"geo_blocked":0}`,
+	}
+	cs := connect(t, b, allIdentity(), NewCounter())
+	raw, res := callTool(t, cs, "honeypot_events", map[string]any{})
+	if res.IsError || !strings.Contains(raw, `"kind":"token:used"`) || !strings.Contains(raw, `"bait_used":"db"`) || !strings.Contains(raw, `"kind":"ssh:exploit"`) || strings.Contains(raw, "token:***") {
+		t.Fatalf("events: %s", raw)
+	}
+	raw, res = callTool(t, cs, "honeypot_stats", map[string]any{})
+	if res.IsError || !strings.Contains(raw, `"kind":"token:used"`) || !strings.Contains(raw, `"cve":"CVE-2021-44228"`) || !strings.Contains(raw, "cloud.example") {
+		t.Fatalf("stats: %s", raw)
+	}
+	raw, res = callTool(t, cs, "honeypot_config", map[string]any{"part": "config"})
+	if res.IsError || !strings.Contains(raw, `"no_bait":true`) || !strings.Contains(raw, `"commands":true`) || !strings.Contains(raw, `"ssh:22":"dropbear"`) || !strings.Contains(raw, `"hostname":"gw-7"`) {
+		t.Fatalf("config: %s", raw)
+	}
+	raw, res = callTool(t, cs, "proxy_blocked", map[string]any{})
+	if res.IsError || !strings.Contains(raw, `"v64_offered":true`) || !strings.Contains(raw, `"v64_access_manual":true`) || !strings.Contains(raw, `"v64_access_rejected":"HTTP 404"`) ||
+		!strings.Contains(raw, `"fetch_refused":true`) || !strings.Contains(raw, `"fetch_refused_reason":"HTTP 404"`) || strings.Contains(raw, "token_") {
+		t.Fatalf("blocked: %s", raw)
 	}
 }

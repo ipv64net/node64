@@ -73,6 +73,23 @@ func (s *Sensor) handleTelnet(c *trapConn) {
 		}
 		pass, err := tl.line(false)
 		attempts++
+		if err == nil && s.shellAccept(user, pass) { // „Befehle annehmen“ (sensor_shell.go)
+			e := c.event(KindTelnetBrute)
+			e.Username, e.Password, e.Detail = user, pass, "accepted"
+			s.login(e)
+			_ = c.SetDeadline(time.Now().Add(sensorShellWait))
+			prompt := "$ "
+			if user == "root" || user == "admin" {
+				prompt = "# "
+			}
+			if _, err := io.WriteString(c, "\r\n"); err == nil {
+				s.shellLines(c, struct {
+					io.Reader
+					io.Writer
+				}{tl.br, c}, KindTelExploit, user, "", prompt)
+			}
+			return
+		}
 		s.telLogin(c, user, pass)
 		if err != nil {
 			break

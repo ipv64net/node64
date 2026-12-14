@@ -9,6 +9,83 @@ Short summary of what changes per version. Details per module are in the node un
 - VPN64: hybrid – Node64 connects to the CloudRouter64 from inside (no port forwarding, works behind DS-Lite and CGNAT) and announces home network and VPN networks. Devices can get two ways home: direct and via the CloudRouter, with a QR code each.
 - VPN64: routes in both directions – Node64 itself sends traffic for networks behind a peer of the CloudRouter into the cloud connection (local routes, each can be switched off, further ones can be added). Conversely, Node64 also announces freely specified networks on the CloudRouter via its peer. Devices with the choice *Home network and networks on the CloudRouter* reach them as well.
 - VPN64: check the routes in the router – Node64 lists the routes the home router needs and checks at the push of a button whether they are in place.
+- PROXY64: when the target of a proxy host is not reachable (502) or busy (503), the error page now shows the path of the request as a diagram (you → CDN64 → Node64 → service) with a short explanation for visitors and operators – in CDN64 mode 1 as well. A proxy host's own error page still takes precedence.
+- CDN64: the error pages of the CDN64 servers now show the path of the request as a diagram (you → CDN64 server → Node64 → service) and mark where it is stuck – with a short explanation of what happened and what visitors and operators can do (cdn64-edge 0.24.0). Requests rejected by an access or block list now get 403 instead of 503 in mode 1 on port 80. From cdn64-edge 0.24.2 the page tells apart whether the Node64 is not connected at all or connected and not answering.
+- Security: Go 1.27.4 → 1.27.5 and updated packages (`golang.org/x/net` 0.63.0 → 0.64.0, `x/crypto` 0.60.0 → 0.61.0, `x/sys` 0.50.0 → 0.51.0, `x/text` 0.44.0 → 0.45.0) – fixes six vulnerabilities in the Go standard library (GO-2026-7037, -7038, -7039, -7049, -7051, -7052; among them high CPU and memory load from crafted requests to the reverse proxy and HTTP server). Affects Node64, the Monitor64 agent (from 0.1.13), Sonar64, the CDN64 servers (from cdn64-edge 0.24.1) and the hubs.
+- Monitor64: on Linux, Monitor64 now measures whether swap is really being used – “Swap in” and “Swap out” (pages/s) at the Swap service and the “Memory pressure” (PSI, share of time processes wait for memory) at the RAM service, via the agent (from 0.1.13) and the SSH access. Default: swap-in warns from 50 and reports critical from 500 pages/s after 10 minutes, memory pressure from 10 % and 30 % after 5 minutes (#327).
+- Monitor64: changed default – if a host reports swap activity or memory pressure, a full swap alone is only a warning from 80 %. For all other sources (Windows, FreeBSD, SNMP, older agents) it stays at warning from 50 % and critical from 80 %; thresholds you set yourself stay. In containers swap activity is only available if the kernel counts it per container (#327).
+- Certificates: new key type ECDSA P-384 for self-signed and Let's Encrypt certificates, when creating and by switching; ECDSA P-256 stays the default. In a cluster P-384 can only be chosen once every node that syncs certificates runs at least 1.7.24 – older ones would otherwise renew such a certificate with P-256 unnoticed (#326).
+- Monitor64: if the agent rejects an own script in `local.d` (e.g. because of its owner or file extension), the reason is now shown at the access, in “Test connection” and in `agent.log` – so far the note was lost. New agent 0.1.13 (#328).
+- PROXY64: blocklists that could not be loaded at start are retried after 30 seconds and then at growing intervals instead of only after 30 minutes; the card shows “not loaded yet” until then (#330).
+
+## 1.7.23 – 2026-12-10
+
+- DynDNS: “Add target” – on accounts with a very large number of domains the selection from the account ended with “Too many requests (429)”; it now arrives with a single request.
+
+## 1.7.22 – 2026-12-10
+
+- Self-update: if shutting down before the restart hangs, Node64 restarts after 90 seconds anyway; if the restart fails, the service exits with an error so that systemd or Docker start it again – also on older package installations (forum 5422).
+- Monitor64: SNMP – if a device does not answer the Printer or UPS MIB at all (e.g. QNAP NAS), the values of the device profile are no longer missing because of “context deadline exceeded” (#320).
+- DNS64: “IPv6: DNS via router advertisement” announces the address from the network of the interface if it has several global addresses (#321).
+- Healthchecks: spacing of the “Selected” bar to the table and to the quota card (#323).
+- Honeypot64: decoys with an emulated API – open Docker API, kubelet and Elasticsearch show a made-up inventory; what a bot wants to start, run or delete is confirmed and only recorded (image, command, ransom note). New traps SMB, LDAP and MongoDB in the “full” profile.
+- Honeypot64: more bait files (`docker-compose.yml`, `.git-credentials`, `.kube/config`, `backup.zip` …), a bait SSH key and an address known only to those who read a bait file; device roles as templates (NAS, router, web server …); more than 200 known vulnerabilities; fingerprint for HTTP without TLS as well.
+
+## 1.7.21 – 2026-12-08
+
+- CDN64: the CDN64 servers can reject visitors that are on the v64 Blocklist of the Honeypot64 community right at the server – before they reach the tunnel or the target (cdn64-edge 0.23.0). ipv64 switches this centrally for all names: off, count only or block – it starts in count-only mode. The allow list from PROXY64 takes precedence.
+- CDN64: a CDN64 server now stops cleanly within 20 seconds on an update (cdn64-edge 0.23.1); the restart per server is about 10 seconds shorter.
+- Monitor64: a removed or failed disk that is no longer listed now reports critical ("Disk no longer present") instead of just "Unknown"; other vanished services warn instead of showing "Unknown".
+
+## 1.7.20 – 2026-12-08
+
+- PROXY64, Honeypot64: the v64 Blocklist is only offered if the ipv64 account gets it (a plan from Home / Supporter or a Honeypot64 sensor that reported within the last 7 days); without entitlement it no longer appears, the note “Not available” is gone. Fixed: “Not available (HTTP 404)” despite an entitled account after the list token had been regenerated in the account (forum 5406).
+- DNS64: block rules of a device group also apply to own records, local zones, local names and reverse lookups (PTR, SOA) – an isolated network can no longer look up the device names of another one (forum 4974).
+- AI interface (MCP): the Honeypot64 kind `token:used` arrived as `token:***` – kinds now stay unchanged, plus the name of the bait credentials that were used. New to read: targeted vulnerabilities (`by_cve`), bait files, “accept commands” and service profiles of Honeypot64, access to the v64 Blocklist in PROXY64 (never the list token), held values in Monitor64, more fields for DNS64, DynDNS and streams.
+- API: description (`/api/docs`) completed with missing fields, among them the new Honeypot64 settings, `split` for DNS64, Docker details of proxy hosts, CDN64 connections, certificates in the cluster and Monitor64 values; `node.base_url` is validated like in the web interface.
+- API: what only the web interface could do so far is now available via the API – web ports and “redirect HTTP to HTTPS” (`GET`/`PUT /api/web`), for IPAM64 settings, ignored devices, handover to DNS64, check of dynamic prefixes, CSV import and the assistant, for DNS64 renaming a custom blocklist and a new home network CA.
+
+## 1.7.19 – 2026-12-07
+
+- Monitor64: Proxmox Backup Server – "Last backup too old" no longer stays although the backup has run: the backup groups of large or busy datastores get more time to answer, and an outdated state no longer raises an alert.
+- Honeypot64: new traps without a login – open proxies (SOCKS 1080, HTTP 3128/8888), foreign web shells (empty success reply, commands are only recorded) and an open AI server (Ollama API on 11434); switchable in the catalog, part of the "full" profile.
+- Honeypot64: bait files – on `/.env`, `/.git/config`, `/backup.sql` and similar paths the web traps serve a made-up file with bait credentials; if a value is later used at a trap, the event `token:used` appears (on by default, can be switched off).
+- Honeypot64: "SSH and Telnet: accept commands" (off by default) – a share of logins appears to work, the bots' commands and the addresses of their malware are recorded; nothing is executed or downloaded.
+- Honeypot64: known vulnerabilities by name – attempts on more than 120 frequently attacked vulnerabilities (PHP2Shell, React2Shell, Log4Shell and others) carry the CVE number in the event and show up in the overview under "Targeted vulnerabilities"; the list is built into the program.
+
+## 1.7.18 – 2026-12-07
+
+- PROXY64, Honeypot64 (firewall helper): the v64 Blocklist is now only available for ipv64 accounts with a plan from Home / Supporter or with a Honeypot64 sensor that reported within the last 7 days. Node64 still fetches it on its own; without entitlement the list is not available and blocks nothing (previously: daily version).
+
+## 1.7.17 – 2026-12-07
+
+- Health checks on ipv64.net: push checks – a heartbeat was occasionally accepted (`OK`) but not counted, the check reported “push missing” (#309). Online checks: if the measuring point's DNS resolver does not answer, there is a second attempt via public resolvers instead of “DNS lookup failed: i/o timeout” (#315). Both are active on the measuring points since 2026-12-07.
+- DNS64: DoH upstreams are back right after a short forced reconnect instead of “failed” for about 15 minutes (#310); `resolver.arpa` is no longer forwarded to the upstream, devices no longer bypass DNS64 (forum 5314); DHCP status in a cluster without the ID of a removed node (forum 5391).
+- DynDNS: with DS-Lite and CGNAT no more alert when the IPv4 changes (forum 4974).
+- Dependencies updated (crypto, DNS and compression libraries); the check for known vulnerabilities has no findings.
+
+## 1.7.16 – 2026-12-03
+
+- Health checks on ipv64.net: a check occasionally stayed “down” although all current measuring points reported OK (re-evaluation on a state change failed, or the failed measuring point no longer measures). This is now checked every minute and re-evaluated (active since 2026-12-03).
+- PROXY64: certificates “Alias via ipv64” mixing ipv64 names and an own domain work (#307); proxy hosts can be duplicated (forum 4974).
+- DNS64: CDN64 names straight to the node in the home network can now be turned off and are recognisable in the query log (forum 5361); no more upstream alerts after a short forced reconnect, simultaneous failures in one alert (#289).
+- Monitor64: SNMP gaps of single values (QNAP) no longer lead to “Unknown” (#306); rule for all pending updates, off by default (#302); own values on the overview tile, e.g. toner (forum 5349).
+
+## 1.7.15 – 2026-11-30
+
+- Status pages: new view “Tiles with details” with CPU, RAM, disk and 24-hour history of Monitor64 systems or the measured values of single services, also in status.json (#218).
+- PROXY64: the reachability check of the target can be turned off for streams, as for proxy hosts.
+- Monitor64: Proxmox guests with a reused VMID show the new name, also after a node switch in the cluster (#303); copied fingerprints (e.g. “SHA256 Fingerprint=…”) are accepted as pin, save errors show in the dialog (#301).
+- DNS64: searching the query log for an IP address shows only that client (not also 10.0.2.178 for 10.0.2.17).
+- Monitor64: use your own SSH key instead of the one generated by Node64 (Settings › Agent, forum 5321).
+
+## 1.7.14 – 2026-11-28
+
+- PROXY64: URLs with a semicolon in the query (e.g. Znuny/OTRS) reach the target in full again (forum 5298); likewise via CDN64 (mode 3 and TLS at the CDN server; CDN64 servers with cdn64-edge 0.22.8).
+- IPAM64: sorting the address list by name etc. sorts the whole list, by IP numerically correct (#295).
+- Healthchecks: the hourly aggregation no longer reads the whole retention every hour – no more minutes of disk load (#294).
+- DNS64: encryption with a wildcard certificate uses the configured name for devices and profile; a newly uploaded certificate applies right away; profile with the node’s addresses; note on Apple’s 825-day limit (#287). Group rules stay collapsed or as last left (#291).
+- Web UI: `/favicon.ico` is reachable without sign-in, e.g. for the icon in Bitwarden (#297).
 
 ## 1.7.13 – 2026-11-25
 

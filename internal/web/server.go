@@ -205,6 +205,18 @@ func (s *Server) parseTemplates() error {
 func (s *Server) routes() {
 	static, _ := fs.Sub(staticFS, "static")
 	s.mux.Handle("GET /static/", http.StripPrefix("/static/", cacheControl(http.FileServerFS(static))))
+	// /favicon.ico ohne Anmeldung und ohne Weiterleitung: Passwort-Manager (Bitwarden-Icon-Dienst) und manche Browser
+	// fragen dort zuerst (#297)
+	s.mux.HandleFunc("GET /favicon.ico", func(w http.ResponseWriter, r *http.Request) {
+		b, err := fs.ReadFile(static, "img/favicon.png")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write(b)
+	})
 	s.mux.HandleFunc("GET /api/health", s.apiHealth)
 
 	s.mux.HandleFunc("GET /setup", s.setupForm)

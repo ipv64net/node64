@@ -67,9 +67,10 @@ func (s *Server) termInit() {
 	discard := log.New(io.Discard, "", 0)
 	tr := &http.Transport{DialContext: s.termDial, DisableKeepAlives: true, MaxResponseHeaderBytes: 1 << 20, ExpectContinueTimeout: time.Second}
 	t.proxy = &httputil.ReverseProxy{Transport: tr, FlushInterval: -1, ErrorLog: discard, ErrorHandler: s.termError,
-		ModifyResponse: originErrorPage, // 5xx der Node: Fehlerseite fuer Browser (errorpage.go)
+		ModifyResponse: s.originErrorPage, // 5xx der Node: Fehlerseite fuer Browser (errorpage.go)
 		Rewrite: func(pr *httputil.ProxyRequest) { // X-Forwarded-* und Forwarded entfernt Rewrite schon
 			pr.Out.URL.Scheme, pr.Out.URL.Host, pr.Out.Host = "http", pr.In.Host, pr.In.Host
+			pr.Out.URL.RawQuery = pr.In.URL.RawQuery // Go entfernt vor Rewrite Parameter mit ";" (Znuny/OTRS), unveraendert weiter
 			pr.Out.Header.Del("X-Real-Ip")
 			pr.Out.Header.Set("X-Forwarded-Proto", "https")
 		}}
@@ -355,18 +356,23 @@ func (s *Server) serveTerm(w http.ResponseWriter, r *http.Request) {
 	if aerr == nil && !re.allows(ap.Addr()) {
 		st.block(bACL, ap.Addr())
 		s.mx.termReject("acl")
-		termPage(w, r, http.StatusForbidden, host, "Zugriff von dieser Adresse nicht erlaubt.", "Access from this address is not allowed.")
+		s.causePage(w, r, http.StatusForbidden, pageCtx{cause: pcACL, direct: re.Mode == 3})
+		return
+	}
+	if aerr == nil && s.v64Hit(re, st, ap.Addr()) { // v64 Blocklist (wenn fuer den Namen eingeschaltet)
+		s.mx.termReject("v64")
+		s.causePage(w, r, http.StatusForbidden, pageCtx{cause: pcACL, direct: re.Mode == 3})
 		return
 	}
 	if re.Blocked != "" {
 		s.mx.termReject("blocked")
-		termPage(w, r, http.StatusServiceUnavailable, host, "Dieser Dienst ist vorübergehend nicht verfügbar.", "This service is temporarily unavailable.")
+		s.causePage(w, r, http.StatusServiceUnavailable, pageCtx{cause: pcBlocked, direct: re.Mode == 3, reason: re.Blocked})
 		return
 	}
 	if re.WAF && wafHit(r) { // Muster-WAF (waf.go)
 		st.block(bWAF, ap.Addr())
 		s.mx.termReject("waf")
-		termPage(w, r, http.StatusForbidden, host, "Diese Anfrage wurde von der CDN64-WAF blockiert.", "This request was blocked by the CDN64 WAF.")
+		s.causePage(w, r, http.StatusForbidden, pageCtx{cause: pcWAF, direct: re.Mode == 3})
 		return
 	}
 	if s.term.h3 != nil && r.ProtoMajor < 3 {
@@ -405,7 +411,7 @@ func (s *Server) termDial(ctx context.Context, _, _ string) (net.Conn, error) {
 		ts, err := s.openPeer(ctx, p, tunnel.Header{Kind: tunnel.KindHTTP, Client: tq.client, Host: tq.host, Port: 443})
 		if err != nil {
 			st.NoTunnel.Add(1)
-			return nil, err
+			return nil, err // Tunnel besteht, der Stream scheitert: termError zeigt "antwortet nicht", nicht "nicht verbunden"
 		}
 		st.conn(tq.ip)
 		return &termConn{Conn: ts, st: st, bw: s.bw, uid: tq.re.UserID}, nil
@@ -425,8 +431,11 @@ func (s *Server) termError(w http.ResponseWriter, r *http.Request, err error) {
 	if errors.Is(err, context.Canceled) {
 		return // Besucher hat abgebrochen
 	}
-	termPage(w, r, http.StatusBadGateway, hostOnly(r.Host), "Der Server hinter dieser Adresse ist gerade nicht erreichbar. Bitte später noch einmal versuchen.",
-		"The server behind this address is not reachable right now. Please try again later.")
+	pc := pageCtx{cause: pcNodeFail} // verbunden, aber die Anfrage brach ab bzw. blieb ohne Antwort
+	if errors.Is(err, errNoTunnel) {
+		pc.cause = pcNode
+	}
+	s.causePage(w, r, http.StatusBadGateway, pc)
 }
 
 // termRedirect: Port 80 eines Modus-2/3-Namens -> HTTPS. Nur auf eigene Namen: bei einer Anfrage in absoluter Form

@@ -20,7 +20,7 @@ func (m *Module) pageBlocklistsSave(w http.ResponseWriter, r *http.Request) {
 	}
 	if !blTokenValid(tok) {
 		m.g.Flash(w, r, "danger", m.g.T(r, "cdn64.bl.err_token"))
-	} else if err := m.blSave(r.Context(), r.PostForm["list"], allow); err != nil {
+	} else if err := m.blSave(r.Context(), m.blKeepHidden(r.Context(), r.PostForm["list"], r.PostFormValue("v64") == "1"), allow); err != nil {
 		m.g.Flash(w, r, "danger", m.g.T(r, "cdn64.bl.err_allow"))
 	} else {
 		m.g.Audit(r, "cdn64.blocklists", strings.Join(r.PostForm["list"], ","), "allow="+strings.Join(strings.Fields(allow), ","))
@@ -37,7 +37,7 @@ func (m *Module) pageBlocklistsSave(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/cdn64/security#blocklists", http.StatusSeeOther)
 }
 
-// pageBlocklistsTokenDelete loescht das Listen-Token (v64-Listen wieder im Tagesstand).
+// pageBlocklistsTokenDelete loescht das von Hand hinterlegte Listen-Token (dann gilt wieder das ueber den API-Key geholte).
 func (m *Module) pageBlocklistsTokenDelete(w http.ResponseWriter, r *http.Request) {
 	if err := m.blSetToken(r.Context(), ""); err != nil {
 		m.g.Flash(w, r, "danger", err.Error())
@@ -62,14 +62,19 @@ type blocklistsView struct {
 	Denied  int64            `json:"denied"`  // von der eigenen Sperrliste abgewiesen seit dem Start
 	Blocked int64            `json:"blocked"` // abgewiesen seit dem Start
 	Active  bool             `json:"active"`  // mindestens eine Liste geladen und eingeschaltet
+	// Pending: etwas Eingeschaltetes ist (noch) nicht geladen - bis dahin weist es niemanden ab (#330)
+	Pending bool `json:"pending"`
 
 	Countries  []GeoState `json:"countries"`   // Laenderlisten der Laendersperre (Hosts mit Laendersperre; Rueckfall ohne Standort)
 	GeoBlocked int64      `json:"geo_blocked"` // von der Laendersperre abgewiesen seit dem Start
 	// GeoData: Standortdaten (DB-IP ueber ipv64.net), nach denen die Laendersperre entscheidet (#139)
 	GeoData geoip.Status `json:"geo_data"`
 
-	TokenSet  bool `json:"token_set"`  // Listen-Token von Hand hinterlegt (das Token wird nie ausgegeben)
-	TokenAuto bool `json:"token_auto"` // Listen-Token automatisch ueber den zentralen API-Key geholt
+	TokenSet  bool `json:"token_set"`   // Listen-Token von Hand hinterlegt (das Token wird nie ausgegeben)
+	TokenAuto bool `json:"token_auto"`  // Listen-Token automatisch ueber den zentralen API-Key geholt
+	V64       bool `json:"v64_offered"` // der Account bekommt die v64 Blocklist, sie steht in lists
+	// TokenBad: ipv64 lehnt das Token von Hand ab (z. B. "HTTP 404": unbekannt, "HTTP 403": Account nicht berechtigt)
+	TokenBad string `json:"token_bad,omitempty"`
 
 	AIBots AIBotsState `json:"ai_bots"` // User-Agent-Liste der KI-Bots (Hosts mit KI-Sperre)
 }
@@ -77,9 +82,15 @@ type blocklistsView struct {
 func (m *Module) blView(r *http.Request) blocklistsView {
 	v := blocklistsView{Lists: m.blStates(r.Context()), Allow: strings.Fields(m.core.SettingOr(r.Context(), setBlockAllow, "")),
 		Deny: strings.Fields(m.core.SettingOr(r.Context(), setBlockDeny, "")), Denied: m.bl.denied.Load(), Blocked: m.bl.blocked.Load(),
-		Active: m.bl.set.Load() != nil, Countries: m.geoStates(), GeoBlocked: m.bl.geo.blocked.Load(), GeoData: geoip.Current(), AIBots: m.aiState()}
+		Active: m.bl.set.Load() != nil, Pending: m.blPending(r.Context()), Countries: m.geoStates(), GeoBlocked: m.bl.geo.blocked.Load(), GeoData: geoip.Current(), AIBots: m.aiState()}
 	v.TokenSet = m.blTokenOf(r.Context(), setBlockToken) != ""
 	v.TokenAuto = !v.TokenSet && m.blTokenOf(r.Context(), setBlockTokenAuto) != ""
+	v.V64 = m.blOffered(r.Context())
+	if v.TokenSet {
+		m.bl.mu.Lock()
+		v.TokenBad = m.bl.tokenBad
+		m.bl.mu.Unlock()
+	}
 	if v.Allow == nil {
 		v.Allow = []string{}
 	}
@@ -130,6 +141,8 @@ func (m *Module) apiBlocklistsPut(w http.ResponseWriter, r *http.Request) {
 		if in.Allow != nil {
 			allow = strings.Join(in.Allow, "\n")
 		}
+		// eine eingeschaltete v64 Blocklist, die gerade nicht in lists steht, bleibt vorgemerkt (wie im Formular)
+		in.Enabled = m.blKeepHidden(r.Context(), in.Enabled, m.blOffered(r.Context()))
 		if err := m.blSave(r.Context(), in.Enabled, allow); err != nil {
 			m.apiFail(w, err)
 			return

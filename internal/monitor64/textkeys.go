@@ -49,7 +49,7 @@ var collectorTexts = []string{
 	"txt.half_duplex", "txt.half_duplex_name", "txt.health_v", "txt.held", "txt.http_plain", "txt.in_pool",
 	"txt.inodes_used", "txt.input_v", "txt.kernel_newer", "txt.lacp_mismatch", "txt.lacp_other_agg",
 	"txt.lacp_other_partner", "txt.last_backup", "txt.last_backup_limit", "txt.last_parity", "txt.last_run",
-	"txt.last_scrub", "txt.last_smart_test", "txt.level_unknown", "txt.line_too_long", "txt.load_pct", "txt.lock",
+	"txt.last_scrub", "txt.last_smart_test", "txt.level_unknown", "txt.line_too_long", "txt.load_pct", "txt.local_notes", "txt.lock",
 	"txt.lock_longer", "txt.lock_since", "txt.login_no_token", "txt.lost_h", "txt.mailflow", "txt.mailq",
 	"txt.may_be_off", "txt.may_be_off_ha", "txt.may_be_off_policy", "txt.mc_ctr_down", "txt.mc_hint_auth",
 	"txt.mc_no_containers", "txt.mc_no_vmail", "txt.mc_quarantine", "txt.media_errors", "txt.mib_names",
@@ -64,7 +64,7 @@ var collectorTexts = []string{
 	"txt.nut_tls_gone", "txt.nut_tls_unconfigured", "txt.nut_tls_unsupported", "txt.nut_unknown_ups",
 	"txt.nut_user_required", "txt.nvme_warning", "txt.off", "txt.oid_invalid", "txt.on", "txt.open_n", "txt.osds_up",
 	"txt.pages", "txt.paper_present", "txt.parity_failed", "txt.parity_never", "txt.parity_paused",
-	"txt.parity_running", "txt.parity_running_pct", "txt.partial", "txt.paused", "txt.pi_power_ok", "txt.pi_throttled",
+	"txt.parity_running", "txt.parity_running_pct", "txt.partial", "txt.paused", "txt.pbs_groups_held", "txt.pi_power_ok", "txt.pi_throttled",
 	"txt.pi_throttled_seen", "txt.pi_undervolt", "txt.pi_undervolt_seen", "txt.pin_format", "txt.pin_https",
 	"txt.pin_mismatch", "txt.pin_tls", "txt.pm_404", "txt.pm_auth", "txt.pm_collector_failed",
 	"txt.pm_collectors_failed", "txt.pm_cred_chars", "txt.pm_cred_in_url", "txt.pm_custom_factor",
@@ -112,7 +112,7 @@ var collectorTexts = []string{
 	"txt.uf_st_provisioning", "txt.uf_st_upgrading", "txt.uf_starting", "txt.uf_summary", "txt.uf_update_app",
 	"txt.uf_update_fw", "txt.uf_version", "txt.uf_wan_down", "txt.uf_wan_line_down", "txt.uf_wan_warn",
 	"txt.uf_wans_online", "txt.unit_unknown", "txt.unknown", "txt.unread", "txt.up_since", "txt.update_available",
-	"txt.updates", "txt.updates_forbidden", "txt.updates_vuln", "txt.ups_boost", "txt.ups_calibrating",
+	"txt.updates", "txt.updates_forbidden", "txt.updates_pending", "txt.updates_vuln", "txt.ups_boost", "txt.ups_calibrating",
 	"txt.ups_charging", "txt.ups_count",
 	"txt.ups_depleted", "txt.ups_discharging", "txt.ups_fsd", "txt.ups_fsd_short", "txt.ups_high_battery",
 	"txt.ups_low_battery", "txt.ups_name_invalid", "txt.ups_name_skipped", "txt.ups_off", "txt.ups_on_battery",
@@ -131,7 +131,7 @@ var collectorTexts = []string{
 // Das Skript bekommt dazu, was der Kern in seine Texte einsetzt: die Bezeichnung der Regel-Art und die Einheit in der
 // Ursache ("RAM belegt 92 % (Schwelle 90 %)") und den Namen des Zugangs ("Zugang Proxmox VE").
 func init() {
-	coreTexts = append(coreTexts, "detail.threshold_free", "unit.days", "unit.min")
+	coreTexts = append(coreTexts, "detail.threshold_free", "unit.days", "unit.min", "unit.pages_s")
 	coreTexts = append(coreTexts, collectorTexts...)
 	for _, k := range ruleKinds {
 		coreTexts = append(coreTexts, "kind."+kindKey(k.Kind))

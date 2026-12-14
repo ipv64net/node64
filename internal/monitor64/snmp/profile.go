@@ -523,9 +523,37 @@ type acc struct {
 }
 
 // heldSvc ist der letzte gelieferte Stand eines Dienstes aus einem Teil (Skalare oder eine Tabelle) eines Profils.
+// mAt: Messwerte, die schon aus einem frueheren Stand weitergereicht werden, mit dem Zeitpunkt ihrer letzten Lieferung.
 type heldSvc struct {
-	at time.Time
-	s  model.Service
+	at  time.Time
+	s   model.Service
+	mAt map[string]time.Time
+}
+
+// metricAt: wann ein Messwert des Standes zuletzt vom Geraet kam.
+func (h heldSvc) metricAt(name string) time.Time {
+	if t, ok := h.mAt[name]; ok {
+		return t
+	}
+	return h.at
+}
+
+// heldMetrics: Messwerte eines Standes, die hoechstens profileHold alt sind, als gehalten markiert (#306: die Schwellen
+// bewerten sie weiter statt nach 3 Intervallen "Unbekannt", in den Verlauf kommen sie nicht). skip: schon gelieferte.
+func heldMetrics(h heldSvc, now time.Time, skip map[string]bool) (out []model.Metric, at map[string]time.Time) {
+	for _, mt := range h.s.Metrics {
+		t := h.metricAt(mt.Name)
+		if skip[mt.Name] || now.Sub(t) > profileHold || now.Before(t) {
+			continue
+		}
+		mt.Held = true
+		out = append(out, mt)
+		if at == nil {
+			at = map[string]time.Time{}
+		}
+		at[mt.Name] = t
+	}
+	return out, at
 }
 
 // walkProfileTable fragt eine Tabelle ab und wiederholt das bei einem Aussetzer einmal mit kleineren GETBULK-Antworten
@@ -694,12 +722,30 @@ func (c *Collector) collectProfile(r *round, p *Profile) {
 		if failed[pt] {
 			continue
 		}
+		prev := map[string]heldSvc{}
+		for _, h := range c.held[pt] {
+			prev[h.s.Key] = h
+		}
 		var list []heldSvc
 		seen := map[string]bool{}
 		for _, k := range partKeys[pt] {
 			if a, ok := accs[k]; ok && !seen[k] {
 				seen[k] = true
-				list = append(list, heldSvc{at: r.now, s: a.s})
+				h := heldSvc{at: r.now, s: a.s}
+				h.s.Metrics = append([]model.Metric(nil), a.s.Metrics...)
+				// einzelne Werte der Zeile fehlen (QNAP liefert zeitweise nicht alle Spalten, #306): letzter Stand
+				if p, had := prev[k]; had {
+					got := map[string]bool{}
+					for _, mt := range a.s.Metrics {
+						got[mt.Name] = true
+					}
+					if add, at := heldMetrics(p, r.now, got); len(add) > 0 {
+						a.s.Metrics = append(a.s.Metrics, add...)
+						h.s.Metrics = append(h.s.Metrics, add...)
+						h.mAt = at
+					}
+				}
+				list = append(list, h)
 			}
 		}
 		for _, h := range c.held[pt] { // diesmal fehlende Dienste behalten ihren alten Stand (useHeld laesst ihn verfallen)
@@ -726,8 +772,8 @@ func tableParts(p *Profile) []string {
 }
 
 // useHeld ergaenzt Dienste, die in dieser Runde fehlen (Teil ohne Antwort oder Zeile nicht geliefert), aus ihrem
-// letzten Stand, solange er hoechstens profileHold alt ist: ohne Messwerte (keine alten Zahlen im Verlauf), mit Zustand
-// und Hinweis. Dienste, die ein anderer Teil schon geliefert hat, bleiben unberuehrt. Aeltere Staende verfallen (eine
+// letzten Stand, solange er hoechstens profileHold alt ist: mit den Messwerten als gehalten (die Schwellen bewerten sie
+// weiter, in den Verlauf kommen sie nicht, #306) und Hinweis. Dienste, die ein anderer Teil schon geliefert hat, bleiben unberuehrt. Aeltere Staende verfallen (eine
 // ausgebaute Platte fehlt also nach profileHold).
 func (c *Collector) useHeld(r *round, p *Profile, parts []string, failed map[string]bool, accs map[string]*acc, order *[]string) {
 	for _, pt := range parts {
@@ -746,7 +792,7 @@ func (c *Collector) useHeld(r *round, p *Profile, parts []string, failed map[str
 				continue
 			}
 			s := h.s
-			s.Metrics = nil
+			s.Metrics, _ = heldMetrics(h, r.now, nil)
 			s.Text = model.Join(s.Text, model.T("monitor64.txt.snmp_held", "n", int(age/time.Minute)))
 			accs[s.Key] = &acc{s: s}
 			*order = append(*order, s.Key)

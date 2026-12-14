@@ -322,6 +322,8 @@ function fmtBytes(b) {
 	while (Math.abs(b) >= 1000 && i < u.length - 1) { b /= 1000; i++; }
 	return fmtNum(b, b < 10 && i > 0 ? 1 : 0) + ' ' + u[i];
 }
+// unitText: Einheit fuer die Anzeige - Seiten/s (Swap-Aktivitaet) ist uebersetzt, alles andere steht, wie es kommt.
+function unitText(u) { return u === 'pages/s' ? L('unit.pages_s') : u; }
 function fmtVal(v, unit) {
 	switch (unit) {
 	case '%': return fmtNum(v) + ' %';
@@ -331,7 +333,7 @@ function fmtVal(v, unit) {
 	case 'Mbit/s': return v >= 1000 ? fmtNum(v / 1000, 1) + ' Gbit/s' : fmtNum(v, v < 10 ? 1 : 0) + ' Mbit/s';
 	case '': case undefined: case null: return fmtNum(v);
 	}
-	return fmtNum(v) + ' ' + unit;
+	return fmtNum(v) + ' ' + unitText(unit);
 }
 function pad(x) { return (x < 10 ? '0' : '') + x; }
 function toDate(s) { var d = s instanceof Date ? s : new Date(s); return isNaN(d.getTime()) || d.getFullYear() < 2000 ? null : d; }
@@ -551,7 +553,7 @@ function srcLabel(lv) {
 }
 function thrVals(e, unit) {
 	if (!e) { return ''; }
-	var m = kindMeta(e.kind) || {}, f = m.factor || 1, u = m.unit === 'min' ? L('unit.min') : m.unit === 'days' ? L('unit.days') : (unit || m.unit || '');
+	var m = kindMeta(e.kind) || {}, f = m.factor || 1, u = m.unit === 'min' ? L('unit.min') : m.unit === 'days' ? L('unit.days') : unitText(unit || m.unit || '');
 	if (e.mode === 'free') {
 		var wf = lim(e.warn_free), cf = lim(e.crit_free);
 		return '&lt; ' + (wf === null ? '–' : fmtNum(wf)) + ' / &lt; ' + (cf === null ? '–' : fmtNum(cf)) + ' ' + esc(L('unit.gb_free'));
@@ -578,7 +580,12 @@ function pageOverview() {
 	}
 	function meter(m) {
 		var cls = m.state === 'crit' ? 'crit' : m.state === 'warn' ? 'warn' : '';
-		return '<div class="meter"><span class="meter-label">' + esc(m.label === 'cpu' ? L('ov.m_cpu') : m.label === 'ram' ? L('ov.m_ram') : L('ov.m_disk')) + '</span><div class="bar"><span class="' + cls + '" style="width:' + Math.max(0, Math.min(100, m.value)) + '%"></span></div><span class="meter-val">' + fmtNum(m.value, 0) + ' %</span></div>';
+		// svc: fuer die Kachel gewaehlter Dienst (Forum 5349) - Name des Dienstes, Balken nur bei Prozent
+		var svc = m.label === 'svc', pct = !svc || m.unit === '%';
+		var lab = svc ? tx(m.name || '') : m.label === 'cpu' ? L('ov.m_cpu') : m.label === 'ram' ? L('ov.m_ram') : L('ov.m_disk');
+		return '<div class="meter' + (svc ? ' meter-svc' : '') + '"><span class="meter-label text-truncate" title="' + esc(lab) + '">' + esc(lab) + '</span>' +
+			(pct ? '<div class="bar"><span class="' + cls + '" style="width:' + Math.max(0, Math.min(100, m.value)) + '%"></span></div>' : '<div></div>') +
+			'<span class="meter-val' + (svc && !pct && cls ? ' text-' + (cls === 'crit' ? 'danger' : 'warning') + '-emphasis' : '') + '">' + esc(pct ? fmtNum(m.value, 0) + ' %' : fmtVal(m.value, m.unit)) + '</span></div>';
 	}
 	function hostState(h) { return h.view === 'unreachable' || h.view === 'offline' ? 'unknown' : h.state; }
 	function tile(h) {
@@ -788,7 +795,8 @@ function destroyable(ch, off) {
 }
 function unitFmt(unit) {
 	if (unit === 'B/s') { return { factor: 1e6, label: 'MB/s', fmt: function (v) { return fmtNum(v, 1) + ' MB/s'; } }; }
-	return { factor: 1, label: unit, fmt: function (v) { return fmtNum(v, unit === '%' ? 0 : 1) + ' ' + unit; } };
+	var ut = unitText(unit);
+	return { factor: 1, label: ut, fmt: function (v) { return fmtNum(v, unit === '%' ? 0 : 1) + ' ' + ut; } };
 }
 
 // ---------- Verbindung testen (Host-Seite und Assistent) ----------
@@ -1035,7 +1043,8 @@ function pageHost() {
 		var html = H.accesses.map(function (a) {
 			return '<div class="list-group-item d-flex flex-wrap align-items-center gap-2 access-row" data-acc="' + esc(a.uid) + '">' + accState(a) + '<div class="me-auto min-w-0"><div class="fw-semibold">' + esc(accLabel(a.type)) + (a.enabled ? '' : ' <span class="badge text-bg-secondary">' + esc(L('host.acc_off')) + '</span>') + '</div>' +
 				'<div class="small text-body-secondary text-truncate">' + esc(accSummary(a)) + (a.hostkey ? ' · ' + esc(L('acc.hostkey')) + ' <code>' + esc(a.hostkey) + '</code>' : '') + '</div>' +
-				(a.error ? '<div class="small text-danger-emphasis">' + esc(tx(a.error)) + '</div>' : '') + agentAccLine(a.agent) + '</div>' +
+				(a.error ? '<div class="small text-danger-emphasis">' + esc(tx(a.error)) + '</div>' : '') +
+				(a.note ? '<div class="small text-warning-emphasis"><i class="bi bi-info-circle"></i> ' + esc(tx(a.note)) + '</div>' : '') + agentAccLine(a.agent) + '</div>' +
 				'<div class="btn-group btn-group-sm"><button class="btn btn-outline-secondary" type="button" data-acc-act="test"><i class="bi bi-plug"></i> ' + esc(L('acc.test')) + '</button>' +
 				'<button class="btn btn-outline-secondary" type="button" data-acc-act="edit" title="' + esc(L('acc.edit')) + '"><i class="bi bi-pencil"></i> <span class="d-none d-sm-inline">' + esc(L('acc.edit_short')) + '</span></button>' +
 				(a.hostkey ? '<button class="btn btn-outline-secondary" type="button" data-acc-act="hostkey" title="' + esc(L('acc.hostkey_reset')) + '" aria-label="' + esc(L('acc.hostkey_reset')) + '"><i class="bi bi-key"></i></button>' : '') +
@@ -1229,7 +1238,7 @@ function pageHost() {
 		var meta = kindMeta(lv.kind) || {}, mt = metricByName(s, lv.metric);
 		if (meta.unit === 'min') { return L('unit.min'); }
 		if (meta.unit === 'days') { return L('unit.days'); }
-		return (mt && mt.unit) || meta.unit || '';
+		return unitText((mt && mt.unit) || meta.unit || '');
 	}
 	function durOpts(cur, inherit) {
 		var list = [0, 300, 900, 3600, 86400];
@@ -1244,6 +1253,7 @@ function pageHost() {
 		var sv = lv.state ? esc(sevLabel(lv.std && lv.std.severity)) : thrVals(stdVals(lv.std, lv.kind), unit);
 		sv += lv.std && lv.std['for'] ? ' · ' + esc(durLabel(lv.std['for'])) : '';
 		var html = '<div class="rule-block mb-3" data-rk="' + esc(lv.kind) + '"><div class="d-flex align-items-baseline gap-2 mb-1"><span class="fw-semibold me-auto">' + esc(kindLabel(lv.kind)) + '</span>' + (mt ? '<span class="small">' + esc(fmtVal(mt.value, mt.unit)) + '</span>' : '') + '</div>' +
+			(D.kind_hints && D.kind_hints[lv.kind] ? '<div class="small text-body-secondary mb-2">' + esc(D.kind_hints[lv.kind]) + '</div>' : '') +
 			lvlBox(!grp && !own, 'bi-globe2', esc(L('sd.lvl_std')), sv) +
 			// Gruppe / Tags nur, wenn fuer diesen Dienst eine Abweichung greift (sonst nimmt die leere Zeile nur Platz)
 			(lv.override ? lvlBox(grp, 'bi-tags', esc(targetLabel(lv.override.target_type, lv.override.target)) + ' <span class="text-body-tertiary small">' + esc(L('sd.ovr_no', { n: lv.override.index + 1 })) + '</span>', ruleVals(lv.override.rule, e, unit)) : '');
@@ -1354,6 +1364,7 @@ function pageHost() {
 		}
 		html += '<details class="mt-3"><summary class="small text-body-secondary">' + esc(L('advanced')) + '</summary><div class="pt-2">' +
 			'<div class="mb-2"><label class="form-label small mb-0" for="m64-sd-name">' + esc(L('sd.display_name')) + '</label><input class="form-control form-control-sm" id="m64-sd-name" maxlength="200" value="' + esc(tx(s.custom_name || '')) + '" placeholder="' + esc(svcName(s)) + '"></div>' +
+			(s.kind !== 'access' ? '<div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="m64-sd-tile"' + (s.tile ? ' checked' : '') + '><label class="form-check-label small" for="m64-sd-tile">' + esc(L('sd.tile')) + '</label><div class="form-text mt-0">' + esc(L('sd.tile_hint')) + '</div></div>' : '') +
 			'<div class="small text-body-secondary mt-1">' + esc(L('sd.access_info', { a: tx(s.via || '') || '–', i: fmtDur(H.host.interval_sec) })) + '</div><div class="small text-body-tertiary">' + esc(s.key) + '</div></div></details>';
 		var canAck = st !== 'ok' && s.since;
 		html += '<div class="d-flex flex-wrap gap-2 mt-3"><button class="btn btn-primary btn-sm" type="button" data-sd="save">' + esc(L('save')) + '</button>' +
@@ -1396,6 +1407,8 @@ function pageHost() {
 			if (nm !== tx(s.custom_name || '')) { req.name = nm; } // angezeigt wird der uebersetzte Name: unveraendert = nicht senden
 			var so = $('[name=m64-sd-soll]:checked', body);
 			if (so && so.value !== (s.soll || '')) { req.soll = so.value; }
+			var tl = $('#m64-sd-tile', body); // auf der Kachel zeigen (Forum 5349)
+			if (tl && tl.checked !== !!s.tile) { req.tile = tl.checked; }
 			var changes = {}, bad = false;
 			blocks.forEach(function (b) {
 				if (snapshot(b.el) === b.snap) { return; } // unveraendert: nicht senden
@@ -1723,7 +1736,11 @@ function pageHost() {
 			var acc = accessFromForm(body, a);
 			if (hk && acc.type === 'ssh') { acc.hostkey = hk; }
 			if (a) { delete acc.type; }
-			return api(a ? 'PUT' : 'POST', a ? au : '/api/monitor64/hosts/' + encodeURIComponent(uid) + '/access', acc).then(function () { close(); toast(L('acc.saved_toast')); return reload(); });
+			return api(a ? 'PUT' : 'POST', a ? au : '/api/monitor64/hosts/' + encodeURIComponent(uid) + '/access', acc).then(function () { close(); toast(L('acc.saved_toast')); return reload(); }, function (e) {
+				// Fehler auch im Dialog zeigen (nicht nur als Toast): sonst wirkt "Speichern" wie erledigt (#301)
+				$('#m64-af-res', body).innerHTML = '<span class="text-danger">' + esc(tx(e.message)) + '</span>';
+				throw e;
+			});
 		} }], true);
 		body.insertAdjacentHTML('beforeend', '<div class="mt-3 small" id="m64-af-res"></div>');
 		$('#m64-af-type', body).onchange = function () { accessShow(body); $('#m64-af-res', body).innerHTML = ''; };
@@ -2247,7 +2264,7 @@ function pageRules() {
 	};
 	function ovrVals(o) {
 		var meta = kindMeta(o.kind) || {}, r = o.rule || {}, f = meta.factor || 1;
-		var unit = meta.unit === 'min' ? L('unit.min') : meta.unit === 'days' ? L('unit.days') : meta.unit || '';
+		var unit = meta.unit === 'min' ? L('unit.min') : meta.unit === 'days' ? L('unit.days') : unitText(meta.unit || '');
 		if (meta.state) { return esc(sevLabel(r.severity || '')); }
 		if (r.mode === 'free') { return '&lt; ' + (lim(r.warn_free) === null ? '–' : fmtNum(r.warn_free)) + ' / &lt; ' + (lim(r.crit_free) === null ? '–' : fmtNum(r.crit_free)) + ' ' + esc(L('unit.gb_free')); }
 		var op = meta.down ? '&lt;' : '≥';
@@ -2318,7 +2335,7 @@ function pageRules() {
 		box.innerHTML = html;
 		function units(first) {
 			var k = $('#m64-nf-k').value, meta = kindMeta(k) || {}, u = $('#m64-nf-u');
-			var lbl = meta.unit === 'min' ? L('unit.min') : meta.unit === 'days' ? L('unit.days') : meta.unit || '–';
+			var lbl = meta.unit === 'min' ? L('unit.min') : meta.unit === 'days' ? L('unit.days') : unitText(meta.unit || '–');
 			u.innerHTML = meta.store ? '<option value="used">' + esc(L('sd.mode_used')) + '</option><option value="free">' + esc(L('sd.mode_free')) + '</option>' : '<option value="used">' + esc(lbl) + '</option>';
 			if (first && r.mode === 'free') { u.value = 'free'; }
 			$$('[data-num]', box).forEach(function (x) { x.classList.toggle('d-none', !!meta.state); });
@@ -2533,6 +2550,28 @@ function pageSettings() {
 	var clr = $('#m64-trap-clear');
 	if (clr) { clr.onclick = function () { lock(clr, function () { return api('DELETE', '/api/monitor64/traps/unknown').then(function () { renderUnknown([]); }); }).catch(fail); }; }
 	if (D.cluster) { clusterKeys(D.cluster.key || {}); clusterKeyActions(); }
+	// eigener SSH-Schluessel statt des erzeugten (Forum 5321); der private Teil geht nur an die eigene Node
+	var own = $('#m64-key-own');
+	if (own) {
+		own.onclick = function () {
+			modal(L('st.key_own'), '<p class="small">' + esc(L('st.key_own_text')) + '</p><label class="form-label small" for="m64-key-pem">' + esc(L('st.key_own_label')) + '</label>' +
+				'<textarea class="form-control font-monospace small" id="m64-key-pem" rows="8" spellcheck="false" autocomplete="off" placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"></textarea>' +
+				'<div class="alert alert-danger small py-2 mt-2 mb-0" id="m64-key-err" role="alert" hidden></div>',
+			[{ label: L('cancel') }, { label: L('st.key_own_use'), cls: 'btn-primary', click: function (close) {
+				var err = $('#m64-key-err');
+				err.hidden = true;
+				return api('POST', '/api/monitor64/cluster/keys/import', { pem: $('#m64-key-pem').value }).then(function () {
+					close();
+					toast(L('st.key_own_toast'));
+					setTimeout(function () { location.reload(); }, 1200);
+				}, function (e) { // Fehler im Dialog stehen lassen (Schluessel korrigieren), abgelaufene Sitzung wie sonst
+					if (e && e.session) { throw e; }
+					err.textContent = e && e.message ? tx(e.message) : String(e);
+					err.hidden = false;
+				});
+			} }]);
+		};
+	}
 }
 // clusterKeys: Karte Cluster – gemeinsamer Schluessel (Fingerabdruck, Zeile fuer authorized_keys), Schluessel wechseln,
 // offene Umstellungen der Agents bzw. SSH-Hosts, alte Schluessel verwerfen.

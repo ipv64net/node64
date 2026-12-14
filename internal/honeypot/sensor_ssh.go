@@ -9,7 +9,8 @@ import (
 
 // SSH-Falle: Banner und Algorithmen je Profil (OpenSSH Debian 12 / Ubuntu 24.04, Dropbear), jede Anmeldung
 // (Passwort, Public Key, Keyboard-Interactive) wird abgelehnt und gemeldet. Kein Kanal, keine Shell, keine
-// Weiterleitung (die Verbindung endet mit der Anmeldung).
+// Weiterleitung (die Verbindung endet mit der Anmeldung). Nur mit „Befehle annehmen“ (sensor_shell.go) gelingt ein Teil
+// der Passwoerter scheinbar; dann wird der Befehl erfasst und nichts ausgefuehrt.
 const (
 	sensorSSHTries   = 6
 	sensorSSHTimeout = 60 * time.Second
@@ -72,6 +73,11 @@ func (s *Sensor) handleSSH(c *trapConn, keys *sensorSSHKeys) {
 			attempts++
 			e := ev(m)
 			e.Password = string(pw)
+			if s.shellAccept(m.User(), e.Password) {
+				e.Detail = "accepted"
+				s.login(e)
+				return &ssh.Permissions{}, nil
+			}
 			s.login(e)
 			return nil, errSensorDenied
 		},
@@ -80,6 +86,7 @@ func (s *Sensor) handleSSH(c *trapConn, keys *sensorSSHKeys) {
 			e := ev(m)
 			e.Detail = ssh.FingerprintSHA256(key)
 			s.login(e)
+			s.baitKeyUsed(e, e.Detail) // Koeder-Schluessel aus id_rsa/id_ed25519 (sensor_bait.go)
 			return nil, errSensorDenied
 		},
 		KeyboardInteractiveCallback: func(m ssh.ConnMetadata, ask ssh.KeyboardInteractiveChallenge) (*ssh.Permissions, error) {
@@ -90,6 +97,11 @@ func (s *Sensor) handleSSH(c *trapConn, keys *sensorSSHKeys) {
 			attempts++
 			e := ev(m)
 			e.Password = ans[0]
+			if s.shellAccept(m.User(), e.Password) {
+				e.Detail = "accepted"
+				s.login(e)
+				return &ssh.Permissions{}, nil
+			}
 			s.login(e)
 			return nil, errSensorDenied
 		},
@@ -100,8 +112,8 @@ func (s *Sensor) handleSSH(c *trapConn, keys *sensorSSHKeys) {
 	for _, k := range hostKeys {
 		cfg.AddHostKey(k)
 	}
-	if sc, _, _, err := ssh.NewServerConn(c, cfg); err == nil {
-		_ = sc.Close() // kann nicht passieren (alles wird abgelehnt), sicherheitshalber
+	if sc, chans, reqs, err := ssh.NewServerConn(c, cfg); err == nil {
+		s.sshSession(c, sc, chans, reqs) // nur mit „Befehle annehmen“: Befehl erfassen, nichts ausfuehren
 	}
 	if attempts == 0 {
 		// Verbindung ohne Anmeldeversuch (Banner-Abfrage, Scanner)

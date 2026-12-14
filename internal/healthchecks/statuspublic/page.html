@@ -46,6 +46,18 @@
 {{- range .Items}}<li class="it tl s-{{.State}}" id="i{{.ID}}" data-id="{{.ID}}"><div class="row"><span class="lb">{{.Label}}</span><span class="st">{{.StateText}}</span>{{if $.ShowUptime}}{{template "up" .}}{{end}}</div></li>{{end}}
 </ul></section>
 {{- end}}
+{{- else if eq .Layout "details"}}
+{{- range .Groups}}
+{{if .Section}}<h2 class="sec">{{.Section}}</h2>{{end}}{{if .Divider}}<hr class="dv">{{end}}
+<section class="grp">{{if .Heading}}<h2 class="gh s-{{.Overall}}"><span class="dot" aria-hidden="true"></span><span class="gn">{{.Name}}</span><span class="cnt">{{.Counts}}</span><span class="sr">{{.OverallText}}</span></h2>{{end}}
+<ul class="its">
+{{- range .Items}}<li class="it xd s-{{.State}}" id="i{{.ID}}" data-id="{{.ID}}"><div class="row"><div class="xh"><span class="dot" aria-hidden="true"></span><span class="lb">{{.Label}}</span><span class="tag">{{.StateText}}</span></div>
+{{- if $.ShowUptime}}{{template "up" .}}{{end}}
+{{- range .Meters}}<div class="mt"><span class="ml">{{.Label}}</span>{{if .Width}}<span class="mb"><span class="{{.State}}" style="{{.Width}}"></span></span>{{else}}<span></span>{{end}}<span class="mv">{{.Text}}</span></div>{{end}}
+{{- if .Spark}}<div class="sp s-{{.State}}">{{.Spark}}<div class="spc"><span>{{.SparkCap}}</span><span>{{.SparkMax}}</span></div></div>{{end}}
+<span class="bars"{{if .Bars}}{{if .FirstHour}} data-h="{{.FirstHour}}"{{else}} data-s="{{.FirstDay}}"{{end}} role="img" aria-label="{{.BarsLabel}}"{{end}}>{{.Bars}}</span></div></li>{{end}}
+</ul></section>
+{{- end}}
 {{- else}}
 {{- range .Groups}}
 {{if .Section}}<h2 class="sec">{{.Section}}</h2>{{end}}{{if .Divider}}<hr class="dv">{{end}}

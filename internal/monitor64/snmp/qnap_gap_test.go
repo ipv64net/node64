@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"github.com/gosnmp/gosnmp"
+
+	"github.com/ipv64net/node64/internal/monitor64/model"
 )
 
 const qnapBase = ".1.3.6.1.4.1.24681.1.2"
@@ -42,7 +44,7 @@ func keysOfKind(svcs []string, prefix string) int {
 
 // #136: Die Tabellen der NAS-MIB antworten bei QNAP zeitweise nicht rechtzeitig. Ein einzelner Aussetzer wird in der
 // Runde noch einmal versucht; haelt er an, liefert der Sammler die letzten Werte der Platten und Volumes noch eine
-// Weile (mit Hinweis, ohne Messwerte) weiter, statt sie fehlen zu lassen – sonst stehen alle Platten nach drei
+// Weile (mit Hinweis, Messwerte als gehalten markiert: bewertet, aber nicht in den Verlauf, #306) weiter, statt sie fehlen zu lassen – sonst stehen alle Platten nach drei
 // Intervallen auf "Unbekannt". Erst wenn die Tabelle laenger ausbleibt, fehlen sie.
 func TestQNAPTableGap(t *testing.T) {
 	c, fc, now := newTestCollector(t, qnapMIB(), Config{})
@@ -70,7 +72,7 @@ func TestQNAPTableGap(t *testing.T) {
 		t.Fatalf("nach Wiederholung nicht frisch: %+v", h1)
 	}
 
-	// anhaltender Aussetzer: Platten und Volume kommen mit dem letzten Stand (ohne Messwerte, mit Hinweis) und als
+	// anhaltender Aussetzer: Platten und Volume kommen mit dem letzten Stand (Messwerte gehalten, mit Hinweis) und als
 	// Teilfehler
 	fc.failOn, fc.failTimes = qnapBase+".1", 0 // beide Tabellen
 	for i := 1; i <= 5; i++ {
@@ -80,7 +82,7 @@ func TestQNAPTableGap(t *testing.T) {
 			t.Fatalf("Runde %d ohne Teilfehler: %v", i, err)
 		}
 		h1 := svcByKey(t, svcs, "disk:HDD1")
-		if hasMetric(h1, "temp") || !strings.Contains(de(h1.Text), "Stand von vor") {
+		if !heldMetric(h1, "temp") || !strings.Contains(de(h1.Text), "Stand von vor") {
 			t.Fatalf("Runde %d: gehaltene Platte %+v", i, h1)
 		}
 		svcByKey(t, svcs, "store:DataVol1")
@@ -97,8 +99,44 @@ func TestQNAPTableGap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h1 := svcByKey(t, svcs, "disk:HDD1"); !hasMetric(h1, "temp") || strings.Contains(de(h1.Text), "Stand von vor") {
+	if h1 := svcByKey(t, svcs, "disk:HDD1"); !hasMetric(h1, "temp") || heldMetric(h1, "temp") || strings.Contains(de(h1.Text), "Stand von vor") {
 		t.Fatalf("nach Erholung: %+v", h1)
+	}
+}
+
+// heldMetric: der Dienst hat den Messwert, als gehalten markiert.
+func heldMetric(s model.Service, name string) bool {
+	for _, m := range s.Metrics {
+		if m.Name == name {
+			return m.Held
+		}
+	}
+	return false
+}
+
+// #306: Liefert QNAP eine Zeile ohne einzelne Spalten (hier die Temperatur von HDD1), kommt der Wert aus dem letzten
+// Stand, als gehalten markiert - sonst stand er nach drei Intervallen auf "Unbekannt". Nach profileHold fehlt er.
+func TestQNAPCellGap(t *testing.T) {
+	m := qnapMIB()
+	c, _, now := newTestCollector(t, m, Config{})
+	if _, err := c.Collect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	m.del(qnapBase + ".11.1.3.1")
+	for i := 1; i <= 3; i++ {
+		*now = now.Add(3 * time.Minute)
+		svcs, _ := c.Collect(t.Context())
+		if h1 := svcByKey(t, svcs, "disk:HDD1"); !heldMetric(h1, "temp") {
+			t.Fatalf("Runde %d: Temperatur nicht gehalten: %+v", i, h1)
+		}
+		if h2 := svcByKey(t, svcs, "disk:HDD2"); !hasMetric(h2, "temp") || heldMetric(h2, "temp") {
+			t.Fatalf("Runde %d: HDD2 nicht frisch: %+v", i, h2)
+		}
+	}
+	*now = now.Add(3 * time.Minute) // 12 min ohne Wert: verfallen
+	svcs, _ := c.Collect(t.Context())
+	if h1 := svcByKey(t, svcs, "disk:HDD1"); hasMetric(h1, "temp") {
+		t.Fatalf("nach Ablauf noch gehalten: %+v", h1)
 	}
 }
 

@@ -1,5 +1,54 @@
 # Changes – PROXY64
 
+## 1.59.0 – unreleased
+
+### New
+- Error page with cause: when PROXY64 cannot reach the target of a proxy host (502) or the target is busy (503), the page now shows the path of the request as a diagram – you → CDN64 → Node64 → service, without CDN64 if the request did not come through the CDN64 servers – and marks the service as the point of failure. Below that it says what happened and what visitors and operators can do (German/English by browser, light/dark). This way visitors see at once, even in CDN64 mode 1, that the CDN is not the cause. Matches the new error pages of the CDN64 servers.
+
+### Changed
+- The former neutral 502/503 page did not mention Node64; the new page does. If you do not want that, set your own error page on the proxy host (Advanced → Custom error page) – it takes precedence as before. Other error pages (403, 404, 429 …) stay neutral.
+
+## 1.58.7 – unreleased
+
+### Security
+- Built with Go 1.27.5 and `golang.org/x/net` 0.64.0: fixes vulnerabilities in the reverse proxy and HTTP/2 of the Go standard library (GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7037) that let crafted requests cause high CPU and memory load.
+
+### Fixed
+- Blocklists: if loading an enabled list failed at start (e.g. because the host uses its own node as DNS server and DNS64 was not ready yet), the next attempt only came with the regular run after 30 minutes – until then nobody was rejected. Node64 now retries after 30 seconds, then after 1, 2, 5 and 10 minutes. If something is still missing after that (e.g. a list that no longer exists, or a country without a list), it stays with the regular run every 30 minutes; “Refresh now” starts over. If ipv64 throttles the requests (429), Node64 waits for the time it names. This also applies to the country lists and the AI bot list (#330).
+- Blocklists: the card shows “not loaded yet” instead of “active” while something enabled is not loaded. API: `GET /api/cdn64/blocklists` returns `pending` for this.
+
+## 1.58.6 – 2026-12-08
+
+### Changed
+- v64 Blocklist: the list is only offered in the selection if your ipv64 account gets it (a plan from Home / Supporter or a Honeypot64 sensor that reported within the last 7 days). PROXY64 asks for that with the central ipv64 API key. Without entitlement the list no longer appears; the note “Not available” is gone. An enabled list stays remembered and loads again on its own as soon as the account is entitled (e.g. when your sensor reports again).
+- API: `GET /api/cdn64/blocklists` returns `v64_offered` and `token_bad`; `no_token` is gone, the v64 Blocklist is only part of `lists` when the account is entitled. An enabled list that is currently not offered also stays remembered on `PUT` with `enabled`.
+
+### Fixed
+- v64 Blocklist: “Not available (HTTP 404)” despite an entitled account after the list token had been regenerated in the ipv64 account. PROXY64 now fetches the token again right away instead of on the next run. A manually stored token that ipv64 does not (or no longer) accept is reported at the input field; the list then keeps loading with the token of the connected account (forum 5406).
+
+## 1.58.5 – 2026-12-07
+
+### Changed
+- v64 Blocklist: ipv64.net now provides the list only to accounts with a plan from Home / Supporter or with a Honeypot64 sensor that reported within the last 7 days. PROXY64 still fetches it on its own via the ipv64 API key. Without entitlement or without an API key the list is no longer available and blocks nothing – the freely available daily version is no longer loaded. The security page shows the reason.
+
+## 1.58.4 – 2026-12-03
+
+### New
+- Duplicate proxy hosts: in the list and in the form, “Duplicate” creates a new host with all settings (target, locations, options, access list …) – just enter the names. A fixed certificate is not copied (forum 4974).
+
+### Fixed
+- Certificates “Alias via ipv64” with mixed names (e.g. `test.ipv64.de` and `externaldomain.de`, each with wildcard): names in the ipv64 account no longer need a CNAME – Node64 sets their record directly. So far the request stopped with “CNAME … missing”. The list of required CNAMEs names each name only once (#307).
+
+## 1.58.3 – 2026-11-30
+
+### New
+- Streams: switch “Check target reachability” as for proxy hosts. When off, the node no longer opens a check connection to the target (so far every minute for TCP) and shows no reachability. In the API the field is `no_probe`.
+
+## 1.58.2 – 2026-11-28
+
+### Fixed
+- URLs with a semicolon in the query (e.g. Znuny/OTRS: `index.pl?Action=AgentTicketZoom;TicketID=1`) reach the target in full again; that part used to be dropped and you ended up on the start page (forum 5298). Also applies to sign-in via an upstream service (forward auth).
+
 ## 1.58.1 – 2026-11-25
 
 ### Fixed

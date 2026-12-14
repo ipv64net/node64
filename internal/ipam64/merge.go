@@ -103,6 +103,21 @@ type Entry struct {
 // Addr ist die Adresse als netip.Addr.
 func (e Entry) Addr() netip.Addr { return e.ip }
 
+// SortKey ist der Sortierwert der Adresse fuer die Tabelle (data-sort): je Byte drei Ziffern mit Buchstaben davor, damit
+// table-sort.js als Text vergleicht und nicht "192.168.10.1" als Zahl 192168101 liest (#295).
+func (e Entry) SortKey() string {
+	b := e.ip.As16()
+	var sb strings.Builder
+	sb.Grow(49)
+	sb.WriteByte('a')
+	for _, x := range b {
+		sb.WriteByte('0' + x/100)
+		sb.WriteByte('0' + x/10%10)
+		sb.WriteByte('0' + x%10)
+	}
+	return sb.String()
+}
+
 // Snapshot ist die Belegung aller Praefixe zu einem Zeitpunkt (nicht veraendern: zwischengespeichert).
 type Snapshot struct {
 	Nets    []Net

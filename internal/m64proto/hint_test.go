@@ -63,3 +63,24 @@ func TestLocalizeOnce(t *testing.T) {
 	var none *Report
 	none.Localize(f) // kein Absturz
 }
+
+// Der Hinweis "erster Lauf laeuft noch" eines eigenen Skripts: der Text der Agents bis 0.1.12 bleibt erkennbar, nur
+// im Abschnitt local, Ablehnungen und andere Hinweise sind es nicht.
+func TestIsLocalFirstRun(t *testing.T) {
+	for _, c := range []struct {
+		sec, note string
+		want      bool
+	}{
+		{SecLocal, "slow.sh: running for the first time - result follows with the next query", true},
+		{SecLocal, "300/x y.ps1" + LocalFirstRun, true},
+		{SecSmart, "slow.sh" + LocalFirstRun, false},
+		{SecLocal, "slow.sh ignored: not executable", false},
+		{SecLocal, "slow.sh: 3 unreadable lines", false},
+		{SecLocal, "slow.sh" + LocalFirstRun + " ignored: x", false},
+		{SecLocal, "", false},
+	} {
+		if got := IsLocalFirstRun(SectionNote{Section: c.sec, Note: c.note}); got != c.want {
+			t.Errorf("%s %q = %v", c.sec, c.note, got)
+		}
+	}
+}

@@ -3,6 +3,7 @@ package snmp
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/ipv64net/node64/internal/monitor64/model"
 )
@@ -36,9 +37,12 @@ func (c *Collector) collectUPS(r *round) {
 	if c.isAbsent("ups", r.now) {
 		return
 	}
+	start := time.Now()
 	res, err := getScalars(r.ctx, r.c, []string{upsManufacturer, upsModel, upsBattStatus, upsSecsOnBatt, upsMinutesLeft, upsCharge, upsBattTemp, upsOutSource})
 	if err != nil {
-		r.part.add("UPS-MIB", err, "ups")
+		if !c.noAnswer(r, "ups", err, len(res) == 0, start) {
+			r.part.add("UPS-MIB", err, "ups")
+		}
 		return
 	}
 	_, hasStatus := res[upsBattStatus]
@@ -47,6 +51,7 @@ func (c *Collector) collectUPS(r *round) {
 	if !hasStatus && !hasSource {
 		return
 	}
+	c.seen["ups"] = true
 	t, err := walkColumns(r.ctx, r.c, []string{upsOutLoad, upsInVoltage, upsAlarmDescr}, c.cfg.MaxRep)
 	if err != nil {
 		r.part.add(model.T("monitor64.txt.mib_tables", "mib", "UPS-MIB"), err, "ups")

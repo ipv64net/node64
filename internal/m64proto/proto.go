@@ -125,6 +125,13 @@ type Mem struct {
 	Available uint64 `json:"avail"`
 	SwapTotal uint64 `json:"swap_total"`
 	SwapFree  uint64 `json:"swap_free"`
+	// Nur Linux (#327), sonst nil: Zaehler der ein- und ausgelagerten Seiten seit dem Start (/proc/vmstat pswpin und
+	// pswpout; die Rate rechnet die Node aus zwei Berichten) und Speicherdruck (PSI ab Kernel 4.20: Anteil der Zeit
+	// in Prozent, in der Prozesse auf Speicher warten, Mittel ueber 60 s; some = mindestens einer, full = alle).
+	SwapIn       *uint64  `json:"swap_in,omitempty"`
+	SwapOut      *uint64  `json:"swap_out,omitempty"`
+	PressureSome *float64 `json:"psi_some,omitempty"`
+	PressureFull *float64 `json:"psi_full,omitempty"`
 }
 
 // Load: Durchschnittslast 1/5/15 min.

@@ -140,7 +140,7 @@ func TestTextKeys(t *testing.T) {
 	for _, k := range coreTexts {
 		core[k] = true
 	}
-	for _, k := range append([]string{"detail.threshold", "detail.threshold_free", "detail.access", "unit.days", "unit.min", "kind.mem_used",
+	for _, k := range append([]string{"detail.threshold", "detail.threshold_free", "detail.access", "unit.days", "unit.min", "unit.pages_s", "kind.mem_used", "kind.swap_in", "kind.mem_pressure",
 		"kind.fs_trend_days", "access.docker", "access.snmp", "access.agent"}, collectorTexts...) {
 		if !core[k] {
 			t.Errorf("coreTexts ohne %s", k)
@@ -325,6 +325,11 @@ func TestDescribe(t *testing.T) {
 			"Temperatur (System/CPU) 71 °C (Schwelle 70 °C)", "Temperature (system/CPU) 71 °C (threshold 70 °C)"},
 		{eval.MetricStatus{Name: "errrate", Status: st(0.25, 0.1)}, eval.KindIfErrRate, false,
 			"Port-Fehlerrate 0.25 % (Schwelle 0.1 %)", "Port error rate 0.25 % (threshold 0.1 %)"},
+		// Swap-Aktivitaet und Speicherdruck (#327): Einheit Seiten/s ist uebersetzt
+		{eval.MetricStatus{Name: "swapin", Status: st(120.4, 50)}, eval.KindSwapIn, false,
+			"Swap einlagern 120 Seiten/s (Schwelle 50 Seiten/s)", "Swap in 120 pages/s (threshold 50 pages/s)"},
+		{eval.MetricStatus{Name: "pressure", Status: st(12.34, 10)}, eval.KindMemPressure, false,
+			"Speicherdruck 12 % (Schwelle 10 %)", "Memory pressure 12 % (threshold 10 %)"},
 		// Zustandsregel ohne Text des Sammlers: Bezeichnung der Regel statt des rohen Namens
 		{eval.MetricStatus{Name: eval.KindRAIDDegraded, Status: eval.Status{Threshold: eval.Limit{Off: true}}}, "", false, "RAID / ZFS degraded", "RAID / ZFS degraded"},
 		// unbekannte Messgroesse: Name bleibt (entschaerft)

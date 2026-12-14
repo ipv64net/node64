@@ -79,7 +79,7 @@ var factKinds = map[string][]string{
 	"dsl":     {eval.KindDeviceCrit},
 	"routing": {eval.KindDeviceWarn},
 	"bond":    {eval.KindBondMemberDown, eval.KindBondLACP},
-	"updates": {eval.KindUpdatesSecurity, eval.KindFirmwareUpdate},
+	"updates": {eval.KindUpdatesSecurity, eval.KindUpdatesPending, eval.KindFirmwareUpdate},
 	"reboot":  {eval.KindRebootRequired},
 	"systemd": {eval.KindSystemdFailed},
 	"vm":      {eval.KindGuestDown},
@@ -112,6 +112,8 @@ func factKind(code string) string {
 		return eval.KindBondLACP
 	case "updates_security":
 		return eval.KindUpdatesSecurity
+	case "updates_pending":
+		return eval.KindUpdatesPending
 	case "firmware_update":
 		return eval.KindFirmwareUpdate
 	case "reboot_required":
@@ -218,6 +220,7 @@ type SvcView struct {
 	ShowOnly bool       `json:"show_only,omitempty"`
 	Acked    bool       `json:"acked,omitempty"`
 	Detail   string     `json:"detail,omitempty"` // "smart": alle SMART-Werte abrufbar (smartdetail.go)
+	Tile     bool       `json:"tile,omitempty"`   // auf der Kachel der Uebersicht zeigen (Forum 5349)
 	// Pending: Zustandsregeln, deren Bedingung gilt, die aber erst nach ihrer Dauer melden (z. B. Sicherheitsupdates
 	// nach 24 Std.) – damit sichtbar ist, warum der Dienst noch OK ist
 	Pending []PendView   `json:"pending,omitempty"`
@@ -252,6 +255,8 @@ type AccessView struct {
 	OK       bool   `json:"ok"`
 	Failures int    `json:"failures"`
 	Error    string `json:"error,omitempty"`
+	// Note: Hinweise des Agents zu eigenen Skripten (localNote) - nur Anzeige, kein Fehler
+	Note string `json:"note,omitempty"`
 }
 
 // foundSvc ist ein in der Runde gelieferter Dienst mit seinem Zugang (bei mehreren der mit dem besten Rang).
@@ -507,6 +512,9 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			}
 		}
 		av.Failures = rt.Failures[a.row.UID]
+		if nt, ok := a.col.(noter); ok { // Hinweise des Agents (eigene Skripte): nur Anzeige am Zugang
+			av.Note = nt.accessNote()
+		}
 		accViews = append(accViews, av)
 		accInputs = append(accInputs, eval.Access{Name: a.row.UID, Failures: av.Failures})
 		rank := accessRank(a.row.Type)
@@ -638,7 +646,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 		}
 		g, ok := found[r.Key]
 		acked := open[r.Key] != nil && open[r.Key].Acked
-		sv := SvcView{Key: r.Key, Name: firstNonEmpty(r.Name, g.svc.Name, r.Key), Kind: r.Kind, Adopted: 1, Vanished: !r.VanishedAt.IsZero(), Via: g.via, Acked: acked}
+		sv := SvcView{Key: r.Key, Name: firstNonEmpty(r.Name, g.svc.Name, r.Key), Kind: r.Kind, Adopted: 1, Vanished: !r.VanishedAt.IsZero(), Via: g.via, Acked: acked, Tile: r.Tile}
 		if ok {
 			sv.Text = g.svc.Text
 		}
@@ -650,6 +658,12 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			sv.Detail = "smart"
 		}
 		hostRules := parseHostRules(r.HostRule)
+		if old, has := hostRules[eval.KindServiceGone]; has && r.Kind == "disk" {
+			// bis 0.1.31 bestaetigt bzw. eingestellt als "Dienst verschwunden": gilt fuer "Platte nicht mehr vorhanden" weiter
+			if _, own := hostRules[eval.KindDiskGone]; !own {
+				hostRules[eval.KindDiskGone] = old
+			}
+		}
 		var ms []eval.MetricStatus
 		delivered := map[string]bool{}
 		metrics := g.svc.Metrics
@@ -666,13 +680,13 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 		var numDone []string // erledigte Ausnahmen "in Ordnung bis zu diesem Wert" (Zahlenwerte)
 		// Zahlenwerte
 		for _, mt := range metrics {
-			if ok && mt.Name != "trend_days" {
+			if ok && mt.Name != "trend_days" && !mt.Held {
 				m.appendSeries(h.UID, r.Key, mt.Name, now, mt.Value)
 			}
 			mv := MetricView{Metric: mt}
 			if mt.Rule != "" {
 				delivered[mt.Name] = true
-				e := eval.Resolve(cfg.std, cfg.overrides, ref, m.hostLevel(r.HostUID, hostRules, mt.Rule), mt.Rule)
+				e := eval.Resolve(eval.StdFor(cfg.std, mt.Rule, mt.Soft), cfg.overrides, ref, m.hostLevel(r.HostUID, hostRules, mt.Rule), mt.Rule)
 				key := r.Key + "|" + mt.Name
 				tr := rt.tracker(key, iv)
 				rt.Kinds[key] = mt.Rule
@@ -730,6 +744,9 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			if ok && tr.Level == eval.OK {
 				continue // Dienst geliefert, Wert gewollt weggelassen (gestoppte VM, schlafende Platte, Port ohne Link)
 			}
+			if !r.VanishedAt.IsZero() {
+				continue // Dienst verschwunden: es zaehlt die Regel "verschwunden", nicht "Unbekannt" der fehlenden Werte
+			}
 			e := eval.Resolve(cfg.std, cfg.overrides, ref, m.hostLevel(r.HostUID, hostRules, kind), kind)
 			st := rt.missingStatus(tr, e, now, iv, startup)
 			if ok && st.State == eval.Unknown && (svcStopped(g.svc) || smartOff[g.acc] && smartMetric(kind)) {
@@ -774,8 +791,9 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 				kinds[k] = true
 			}
 		}
+		goneK := goneKind(r.Kind)
 		if !r.VanishedAt.IsZero() {
-			kinds[eval.KindServiceGone] = true
+			kinds[goneK] = true
 		}
 		kindList := make([]string, 0, len(kinds))
 		for k := range kinds {
@@ -802,7 +820,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 				}
 			}
 			switch k {
-			case eval.KindServiceGone:
+			case goneK:
 				cond, text = true, i18nText("monitor64.detail.vanished", "since", r.VanishedAt.UTC().Format(time.RFC3339))
 			case eval.KindSmartSectorsUp:
 				if until := rt.Rising[r.Key]; now.Before(until) {
@@ -835,7 +853,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			// "in Ordnung, bis sich der Zustand aendert": solange die Bedingung gilt, meldet sie nichts; entfaellt sie
 			// (Dienst geliefert bzw. wieder da), ist die Ausnahme erledigt
 			isSmart := k == eval.KindSmartFailed || k == eval.KindSmartSectors || k == eval.KindSmartSectorsUp
-			if hr := hostRules[k]; hr.Accepted != nil && *hr.Accepted && (ok || k == eval.KindServiceGone) {
+			if hr := hostRules[k]; hr.Accepted != nil && *hr.Accepted && (ok || k == goneK) {
 				switch {
 				case cond:
 					// mit gespeicherter Menge: ein neues Element (weitere Unit fehlgeschlagen) beendet die Ausnahme
@@ -858,8 +876,10 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			tr := rt.tracker(r.Key+"|state:"+k, iv)
 			var st eval.Status
 			switch {
-			case k == eval.KindServiceGone:
+			case k == goneK:
 				st = tr.Observe(e, eval.Sample{At: now, Value: eval.Bool(cond)})
+			case !r.VanishedAt.IsZero():
+				continue // Dienst verschwunden: seine uebrigen Regeln sind nicht mehr zu beurteilen (nicht "Unbekannt")
 			case isSmart && smartUnreadable && !cond && tr.Level == eval.OK:
 				continue // SMART nicht lesbar (z. B. virtuelle Platte) und vorher kein Problem: nicht bewerten
 			case !ok || (isSmart && smartUnreadable && !cond):
@@ -1259,11 +1279,11 @@ func describe(ms eval.MetricStatus, kind string, free bool) string {
 		if rk.Factor > 0 {
 			v /= rk.Factor
 		}
-		switch rk.Unit {
-		case "":
+		if rk.Unit == "" {
 			return model.Sub(shortNum(v))
-		case "days", "min":
-			return model.Sub(shortNum(v) + " " + model.T("monitor64.unit."+rk.Unit))
+		}
+		if uk := unitKey(rk.Unit); uk != "" {
+			return model.Sub(shortNum(v) + " " + model.T(uk))
 		}
 		return model.Sub(shortNum(v) + " " + rk.Unit)
 	}
@@ -1432,6 +1452,15 @@ func (m *Module) defaultChannelIDs(ctx context.Context) map[int64]bool {
 // defaultChannels steht in der Benachrichtigung fuer "Standardkanaele der Node" (keine eigene Auswahl).
 const defaultChannels = "default"
 
+// goneKind ist die Regel fuer einen verschwundenen Dienst dieser Art: eine Platte, die nicht mehr da ist (gezogen,
+// ausgefallen), ist kritisch (disk.vanished), alles andere eine Warnung (svc.vanished).
+func goneKind(svcKind string) string {
+	if svcKind == "disk" {
+		return eval.KindDiskGone
+	}
+	return eval.KindServiceGone
+}
+
 // lastValues merkt sich die Messwerte eines gelieferten Dienstes bzw. zeigt fuer einen fehlenden (Host nicht
 // erreichbar, Geraet offline) die zuletzt gelieferten als "letzter Wert" an: Diagramme der Host-Seite und der Verlauf
 // im Dienst bleiben so erreichbar. Bewertet werden sie nicht (das erledigen die Tracker), der Zustand fehlender Werte
@@ -1531,8 +1560,10 @@ func (m *Module) lastFromHistory(rt *hostRT, key, kind string) (lastMetrics, boo
 // unitOf: Einheit einer Messgroesse nach ihrem Namen (wie sie die Sammler liefern), fuer Werte aus dem Verlauf.
 func unitOf(kind, name string) string {
 	switch name {
-	case "util", "inodes", "wear", "errrate", "frag", "battery", "charge", "load_pct":
+	case "util", "inodes", "wear", "errrate", "frag", "battery", "charge", "load_pct", "pressure", "pressure_full":
 		return "%"
+	case "swapin", "swapout":
+		return unitPages
 	case "used":
 		if kind == "cpu" || kind == "mem" || kind == "swap" || kind == "fs" || kind == "zfs" || kind == "store" || kind == "ds" {
 			return "%"

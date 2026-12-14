@@ -67,7 +67,7 @@ func (o ipv64Online) SetLists(ctx context.Context, tunnelID string, allow, deny 
 	return o.k.Client().CDN64SetLists(ctx, o.k.Get(ctx), tunnelID, allow, deny)
 }
 
-// ListToken: Listen-Token fuer die Live-Fassung der v64 Blocklist (blocklist_live.go).
+// ListToken: Listen-Token fuer die v64 Blocklist (blocklist_live.go).
 func (o ipv64Online) ListToken(ctx context.Context) (*ipv64api.ListToken, error) {
 	return o.k.Client().HoneypotListToken(ctx, o.k.Get(ctx))
 }

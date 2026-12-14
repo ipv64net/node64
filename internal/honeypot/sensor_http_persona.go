@@ -13,7 +13,7 @@ import (
 )
 
 // HTTP-Profile (sensor_persona.go): Webserver (nginx, Apache) beantworten Pfade mit den neutralen Koedern wie bisher;
-// Anwendungen (Proxmox VE, Webmin, Home Assistant, Grafana, NAS, Elasticsearch, FortiGate) antworten mit Kopfzeilen, Status und
+// Anwendungen (Proxmox VE, Webmin, Home Assistant, Grafana, NAS, Elasticsearch, FortiGate, Docker-API, Kubelet) antworten mit Kopfzeilen, Status und
 // API-Format wie das Original, wenn man nicht angemeldet ist. Seiten nur schlicht (Titel und neutrales Formular,
 // keine Logos, kein nachgebautes JavaScript). Erfasst wird unabhaengig davon in serveHTTP.
 
@@ -22,7 +22,7 @@ func sensorWebServer(persona string) bool { return persona == PersonaNginx || pe
 
 // sensorPersonaPage: Koeder-Name fuer die Statistik, wenn eine Anwendung ihre Startseite bzw. Anmeldung zeigt.
 var sensorPersonaPage = map[string]string{PersonaPVE: "pve", PersonaWebmin: "webmin", PersonaHA: "homeassistant", PersonaGrafana: "grafana",
-	PersonaNAS: "nas", PersonaElastic: "elastic", PersonaForti: "sslvpn"}
+	PersonaNAS: "nas", PersonaElastic: "elastic", PersonaForti: "sslvpn", PersonaDocker: "docker", PersonaKubelet: "kubelet"}
 
 // sensorHTTPHeaders setzt die Kopfzeilen des Profils, die jede Antwort traegt.
 func sensorHTTPHeaders(h http.Header, persona string, id *sensorIdent) {
@@ -78,12 +78,17 @@ func sensorHTTPAppMain(persona, path string) bool {
 		return p == "/login"
 	case PersonaForti:
 		return p == "/remote/login" || p == "/login"
+	case PersonaDocker:
+		p = "/" + strings.TrimPrefix(p, sensorDockerVerRe.FindString(p))
+		return p == "/version" || p == "/info" || p == "/_ping"
+	case PersonaKubelet:
+		return p == "/pods" || p == "/healthz"
 	}
 	return false
 }
 
 // sensorHTTPApp schreibt die Antwort einer Anwendung (nicht angemeldet). failed = Login-Versuch erkannt.
-func sensorHTTPApp(w http.ResponseWriter, r *http.Request, persona string, id *sensorIdent, failed bool) {
+func sensorHTTPApp(w http.ResponseWriter, r *http.Request, persona string, id *sensorIdent, failed bool, call string) {
 	h := w.Header()
 	p := strings.ToLower(r.URL.Path)
 	switch persona {
@@ -149,9 +154,15 @@ func sensorHTTPApp(w http.ResponseWriter, r *http.Request, persona string, id *s
 			sensorHTTPError(w, r, persona, id, 0, http.StatusNotFound)
 		}
 	case PersonaElastic:
-		sensorElastic(w, r, id)
+		if !sensorElasticMore(w, r, id, call) {
+			sensorElastic(w, r, id)
+		}
 	case PersonaForti:
 		sensorForti(w, r, id, failed)
+	case PersonaDocker:
+		sensorDocker(w, r, id)
+	case PersonaKubelet:
+		sensorKubelet(w, r, id)
 	}
 }
 

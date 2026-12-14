@@ -61,6 +61,13 @@ func ipam64Overview(c *call, _ map[string]any) (map[string]any, error) {
 	if so, err := c.getObj("/api/ipam64/scan", nil); err == nil {
 		out["scan"] = obj{"running": boolean(so, "running"), "prefix": str(so, "prefix"), "finished": ts(so["finished"]), "found": i64(so, "found")}
 	}
+	if st, err := c.getObj("/api/ipam64/settings", nil); err == nil { // automatischer Scan, Benachrichtigungen, ignorierte Geraete
+		set := pick(st, "autoscan_minutes", "notify_conflicts", "notify_devices", "ignored", "last_scan", "dns64_running")
+		if dl := asObj(st["dyn_last"]); len(dl) > 0 {
+			set["dyn_last"] = pick(dl, "from", "to", "at", "prefixes", "addresses")
+		}
+		out["settings"] = set
+	}
 	return out, nil
 }
 

@@ -1,5 +1,67 @@
 # Änderungen – Honeypot64
 
+## 0.28.0 – 2026-12-10
+
+### Neu
+- Köder mit nachgebildeter API, im Dienste-Katalog schaltbar und im Profil „full“ enthalten:
+  - **Offene Docker-API** (2375): Versions- und Bestandsabfragen bekommen feste, erfundene Antworten. Will ein Bot ein Image holen, einen Container anlegen, starten oder darin etwas ausführen, wird das bestätigt und nur erfasst – Image, Befehl und die auffälligen Schalter stehen im Ereignis (`docker=create,image=…,privileged,bind=…,cmd=…`). Es gibt keinen Container und keine Verbindung zur Docker-Anbindung der Node.
+  - **Kubelet mit anonymem Zugriff** (10250): `/pods` und `/healthz` antworten wie ein falsch eingestellter Knoten; Befehle in Pods (`/run`, `/exec`) werden nur erfasst (`kubelet=run,pod=…,cmd=…`).
+  - **Elasticsearch mit Indizes** (9200): Der Knoten zeigt drei erfundene Indizes. Löschen und das Hinterlegen einer Notiz werden bestätigt und erfasst (`es=delete,index=…`, die Notiz als Anfang der Nutzlast); gespeichert wird nichts.
+- Neue Fallen im Profil „full“ (statt der bloßen TCP-Ports 445 und 27017):
+  - **SMB** (445): Aushandlung und NTLM-Anmeldung. Erfasst werden Benutzer, Domain und Rechnername (neue Art `smb:bruteforce`); die Antwort auf die Challenge wird nicht gespeichert, jede Anmeldung abgelehnt. Keine Freigaben, kein Dateisystem.
+  - **LDAP** (389, nur TCP): Anmeldung mit Zugangsdaten (neue Art `ldap:bruteforce`) und Suchanfragen.
+  - **MongoDB** (27017): wirkt wie eine Datenbank ohne Zugriffsschutz. Lösch-Befehle und die hinterlegte Notiz der Lösegeld-Bots werden bestätigt und erfasst (`db:exploit`), nichts wird gespeichert.
+- Mehr Köder-Dateien: `docker-compose.yml`, `.git-credentials`, `.npmrc`, `.docker/config.json`, `config/database.yml`, `.kube/config`, `terraform.tfstate`, `backup.sql.gz`, `backup.zip`, `www.tar.gz`. Dazu ein Köder-SSH-Schlüssel (`id_rsa`, `id_ed25519`) – bietet ihn jemand an der SSH-Falle an, entsteht `token:used` mit `token=sshkey` – und eine Adresse (`ADMIN_URL` in `.env`), die nur in den Köder-Dateien steht: Wer sie aufruft, hat eine Köder-Datei gelesen (`token=adminurl`).
+- Geräte-Rollen als Vorlage im Dienste-Katalog (NAS, Virtualisierungs-Host, Web- und Entwickler-Server, Router, Smart Home, Büro): eine stimmige Auswahl für ein Gerät statt aller Dienste auf einer Adresse.
+- Fingerabdruck auch bei HTTP ohne TLS (`h1:…`, aus der Reihenfolge der Kopfzeilen) und ein Hash der gesendeten Daten im Ereignis (`sha=…`). In der Meldung an ipv64 steht je Quelle ein Fingerabdruck des Werkzeugs.
+
+### Geändert
+- Liste der bekannten Lücken von 126 auf über 200 erweitert (u. a. Netgear, Four-Faith, GeoVision, Edimax, FortiOS, SonicWall, Ivanti, Citrix, OFBiz, CyberPanel, CrushFTP, Telerik, Jenkins, GitLab, XWiki, mehrere WordPress-Plugins, Ray, Ollama).
+- Die Anmeldeseiten der Köder sehen wie übliche Anmeldeseiten aus (weiterhin ohne Logos und ohne nachgebaute Herstellerseiten).
+
+### Hinweis
+- SMB, MongoDB und die Docker-API wirken nach außen wie offene Dienste. Solche Anschlüsse tauchen in Suchmaschinen für offene Dienste auf, und der Provider kann einen Hinweis schicken. Die Fallen stehen deshalb nur im Profil „full“ und in den passenden Rollen.
+
+## 0.27.1 – 2026-12-08
+
+### Geändert
+- Sensor ohne Oberfläche, Firewall-Helfer: Die Info-Seite führt die v64 Blocklist nur noch auf, wenn der ipv64-Account sie bekommt (Klasse ab Home / Supporter oder ein Sensor, der in den letzten 7 Tagen gemeldet hat); der Hinweis „nicht verfügbar“ entfällt. Kennt ipv64 das Listen-Token nicht (z. B. im Account neu erzeugt), steht das weiter dort.
+
+## 0.27.0 – 2026-12-07
+
+### Neu
+- Bekannte Lücken beim Namen: Sieht eine Anfrage an eine Web-Falle nach einem Versuch auf eine bekannte, häufig angegriffene Lücke aus, steht die Nummer im Ereignis (`cve=CVE-…`) und es zählt als `http:exploit`. Die Liste (über 120 Lücken, darunter PHP2Shell, React2Shell, Log4Shell, SharePoint, Exchange, Fortinet, Ivanti, viele Router und Kameras) ist fest im Programm, kommt also nicht von einem Server; neue Einträge kommen mit einem Update. Es wird weiterhin nichts ausgeführt.
+- Übersicht: unter „Was wurde angegriffen“ die Zeile „Angegriffene Lücken“ (häufigste zuerst); API: `by_cve` in `GET /api/honeypot/stats`.
+
+### Behoben
+- Ruft ein Forschungs-Scanner (z. B. Censys, LeakIX) eine Köder-Datei ab, bleibt das Ereignis `scanner:research` statt `http:exploit`.
+
+## 0.26.0 – 2026-12-07
+
+### Neu
+- „SSH und Telnet: Befehle annehmen“ (Einstellungen, Standard aus; ohne Oberfläche `NODE64_HONEYPOT_COMMANDS=1`): Ein fester Teil der Zugangsdaten gelingt an den SSH- und Telnet-Fallen scheinbar, dazu jeder Wert aus einer Köder-Datei. Die Falle notiert die Befehle des Bots (neue Arten `ssh:exploit`, `telnet:exploit`; Adressen aus `wget`/`curl`/`tftp` als `url=…`) und trennt nach wenigen Zeilen. Ausgeführt und geladen wird nichts; SSH-Weiterleitungen und SFTP werden abgelehnt und nur erfasst (Weiterleitung als `proxy:abuse`). Hinweis: Der Server wirkt damit wie ein übernommenes Gerät und zieht mehr Verkehr an.
+
+## 0.25.0 – 2026-12-07
+
+### Neu
+- Köder-Dateien: Auf Pfaden wie `/.env`, `/.git/config`, `/wp-config.php.bak`, `/backup.sql`, `/config.json` und `/.vscode/sftp.json` liefern die Web-Fallen eine kleine erfundene Datei mit Köder-Zugangsdaten statt 403 bzw. 404 (`bait=<datei>`). Die Werte gibt es nur an diesem Sensor und sie wechseln täglich. Benutzt jemand einen Wert in den folgenden 30 Tagen an einer Falle des Sensors (Passwort oder Bearer-Token), entsteht zusätzlich das Ereignis `token:used`. Standard an; abschalten unter Einstellungen „Köder-Dateien ausliefern“ bzw. `NODE64_HONEYPOT_BAIT=0`.
+
+### Geändert
+- Der PROXY64-Köder antwortet unter den echten Namen und bleibt deshalb neutral: keine Köder-Dateien und keine Erfolgsantwort auf Webshell-Pfade (dort wieder 404 wie vor 0.24.0); erfasst wird wie bisher.
+
+## 0.24.0 – 2026-12-07
+
+### Neu
+- Fallen ohne Login, alle im Dienste-Katalog einzeln schaltbar und im Profil „full“ enthalten:
+  - **Offene Proxys:** SOCKS-Falle (1080, SOCKS4/4a/5) und Köder „Offener HTTP-Proxy“ (3128, 8888). Jede Anfrage wird abgelehnt, das gewünschte Ziel steht im Ereignis (neue Art `proxy:abuse`, Zugangsdaten als `proxy:bruteforce`). Zum Ziel wird nie eine Verbindung aufgebaut.
+  - **Fremde Webshells:** Auf Pfade verbreiteter Webshells (`/shell.php`, `/wso.php`, `/alfa.php` …) antworten die Web-Fallen mit einer leeren Erfolgsseite statt 404 – Bots schicken darauf ihre Befehle, die erfasst (`webshell=<datei>`) und nie ausgeführt werden.
+  - **Offener KI-Server:** Köder „Offener KI-Server (Ollama-API)“ auf 11434. Versuche, ein Modell zu laden oder rechnen zu lassen, sind `http:exploit` mit `ai=<endpunkt>`; die Pfade von Ollama, der OpenAI-kompatiblen Schnittstelle und Jupyter zählen auf allen Web-Fallen als Exploit-Pfad.
+
+## 0.23.3 – 2026-12-07
+
+### Geändert
+- Firewall-Helfer (Sensor-Modus): Die v64 Blocklist gibt es nur noch mit Listen-Token eines berechtigten ipv64-Accounts (aktiver Honeypot64-Sensor oder Klasse ab Home / Supporter). Mit `NODE64_IPV64_KEY` holt Node64 das Token wie bisher selbst. Ohne Token oder ohne Berechtigung wird die Liste nicht mehr geladen (bisher der Tagesstand) und sperrt nichts; die Info-Seite nennt den Grund.
+
 ## 0.23.2 – 2026-11-15
 
 ### Sicherheit

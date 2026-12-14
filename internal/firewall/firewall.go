@@ -1,8 +1,8 @@
 // Package firewall: Node64 als Firewall-Helfer (Honeypot64 H6, docs/PLAN-NODE64-HONEYPOT64.md Abschnitt 7). Node64
 // traegt die v64 Blocklist in nftables des Hosts ein, wie ein Firewall-Bouncer: eigene Tabelle "inet node64" mit je
 // einem Set fuer IPv4 und IPv6 (flags interval) und den Ketten input und forward (vor filter, policy accept), die
-// Pakete von Adressen in den Sets verwerfen. Die Listen kommen von ipv64.net (ohne Listen-Token Tagesstand, mit
-// Token live), werden alle 30 Minuten nur bei Aenderung geladen und in einer Transaktion in die Sets geschrieben.
+// Pakete von Adressen in den Sets verwerfen. Die Listen kommen von ipv64.net (die v64 Blocklist nur mit Listen-Token
+// eines berechtigten Accounts), werden alle 30 Minuten nur bei Aenderung geladen und in einer Transaktion in die Sets geschrieben.
 // Eigene, private und reservierte Netze werden nie gesperrt. Beim Beenden wird die Tabelle geloescht (Keep laesst
 // sie stehen).
 //
@@ -61,7 +61,7 @@ type Backend interface {
 type Config struct {
 	Mode     string         // "nftables"
 	Lists    []string       // IDs aus index.json (Standard v64)
-	Token    string         // Listen-Token (leer = Tagesstand)
+	Token    string         // Listen-Token (leer = keine v64 Blocklist)
 	Allow    []netip.Prefix // eigene Netze, nie sperren
 	Keep     bool           // Tabelle beim Beenden stehen lassen
 	CacheDir string         // letzte Fassung der Listen (leer = kein Cache)
@@ -78,8 +78,8 @@ type Config struct {
 // ListStatus ist der Stand einer Liste.
 type ListStatus struct {
 	ID         string    `json:"id"`
-	Edition    string    `json:"edition,omitempty"` // live | daily | cache
-	LiveDenied bool      `json:"live_denied,omitempty"`
+	Edition    string    `json:"edition,omitempty"`     // live | daily | cache
+	LiveDenied bool      `json:"live_denied,omitempty"` // Account ohne Zugang zur Liste (v64): nicht geladen, sperrt nichts
 	LiveError  string    `json:"live_error,omitempty"`
 	Entries    int       `json:"entries"`
 	Updated    time.Time `json:"updated,omitzero"`

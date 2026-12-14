@@ -66,6 +66,7 @@ type apiHost struct {
 	Mappings []apiMapping `json:"mappings,omitempty"` // Portmapper (Modus 3 direkt, Modus 1/2 durch den Tunnel)
 	WAF      *bool        `json:"waf,omitempty"`      // Muster-WAF in Modus 2/3 (fehlt = an)
 	JA4      string       `json:"ja4,omitempty"`      // off | count | block (fehlt = count)
+	V64      string       `json:"v64,omitempty"`      // v64 Blocklist: count | block (fehlt = aus; Admin-Schalter bei ipv64)
 }
 
 type apiState struct {
@@ -297,6 +298,7 @@ func (s *Server) apiReport(ctx context.Context) {
 		JA4Hits      int64      `json:"ja4_hits,omitempty"`
 		BlockedIPs   int64      `json:"blocked_ips,omitempty"` // verschiedene gesperrte IPs (IPv6 je /64)
 		ConnsV4      int64      `json:"conns_v4,omitempty"`
+		V64Hits      int64      `json:"v64_hits,omitempty"` // Besucher auf der v64 Blocklist (0.23.0)
 		JA4Top       []ja4Entry `json:"ja4_top,omitempty"`
 	}
 	type sets struct {
@@ -348,7 +350,7 @@ func (s *Server) apiReport(ctx context.Context) {
 		if d != [repN]int64{} || len(ips) > 0 || len(ja4) > 0 {
 			list = append(list, traffic{HostID: id, BytesIn: d[0], BytesOut: d[1], Conns: d[2], Requests: d[3], Rejected: d[4],
 				BlockedList: d[5], BlockedACL: d[6], BlockedFlood: d[7], BlockedWAF: d[8], BlockedJA4: d[9], JA4Hits: d[10],
-				ConnsV4: d[11], BlockedIPs: int64(len(ips)), JA4Top: ja4Top(ja4)})
+				ConnsV4: d[11], V64Hits: d[12], BlockedIPs: int64(len(ips)), JA4Top: ja4Top(ja4)})
 		}
 		now[name] = cur
 	}
@@ -362,7 +364,7 @@ func (s *Server) apiReport(ctx context.Context) {
 		}
 	}
 	s.mu.Unlock()
-	b, _ := json.Marshal(map[string]any{"version": s.version, "tunnels": tl, "traffic": list})
+	b, _ := json.Marshal(map[string]any{"version": s.version, "tunnels": tl, "traffic": list, "v64_entries": s.v64.set.Load().Total()})
 	resp, err := s.apiRequest(ctx, http.MethodPost, "/cdn64o/edge/report", b)
 	if err != nil {
 		s.apiFail(err)

@@ -753,7 +753,12 @@ func TestClusterKeyTakeover(t *testing.T) {
 		t.Fatalf("C reaches its agent: %+v", v.View)
 	}
 	b.sync()
-	b.tick() // A (kleinste Kennung) bringt den Schluessel ein, C uebernimmt ihn
+	// Takt von C zuerst und zu Ende: Sein Lauf im Hintergrund (startKeySwitch) stellte den Agent sonst je nach Zeitpunkt
+	// schon um, sobald C den Schluessel uebernommen hat - der Zwischenstand unten waere dann vorbei.
+	c.m.ClusterTick(ctx)
+	c.m.cl.bg.Wait()
+	a.m.ClusterTick(ctx) // A (kleinste Kennung) bringt den Schluessel ein ...
+	b.sync()             // ... C uebernimmt ihn
 	if got := keyLine(t, c); keyOf(got) != keyOf(lineA) {
 		t.Fatalf("C must use the cluster key of A")
 	}

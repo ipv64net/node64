@@ -29,7 +29,7 @@ func TestPersonaDefaults(t *testing.T) {
 	}{
 		{SvcHTTPS, 8006, "", PersonaPVE}, {SvcHTTPS, 10000, "", PersonaWebmin}, {SvcHTTP, 8123, "", PersonaHA}, {SvcHTTP, 3000, "", PersonaGrafana},
 		{SvcHTTP, 5000, "", PersonaNAS}, {SvcHTTPS, 5001, "", PersonaNAS}, {SvcHTTP, 9200, "", PersonaElastic}, {SvcHTTP, 80, "", PersonaNginx},
-		{SvcHTTPS, 443, "", PersonaNginx}, {SvcHTTP, 8080, "", PersonaNginx}, {SvcHTTP, 18006, "pve", PersonaPVE}, {SvcHTTP, 2375, "docker", PersonaNginx},
+		{SvcHTTPS, 443, "", PersonaNginx}, {SvcHTTP, 8080, "", PersonaNginx}, {SvcHTTP, 18006, "pve", PersonaPVE}, {SvcHTTP, 2375, "docker", PersonaDocker}, {SvcHTTPS, 10250, "", PersonaKubelet}, {SvcHTTP, 8081, "unifi", PersonaNginx},
 		{SvcSSH, 22, "", PersonaOpenSSH}, {SvcTelnet, 23, "", PersonaBusyBox}, {SvcMySQL, 3306, "", PersonaMySQL}, {SvcRedis, 6379, "", ""},
 	} {
 		if got := DefaultPersona(c.svc, c.port, c.page); got != c.want {

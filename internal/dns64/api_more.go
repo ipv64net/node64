@@ -185,6 +185,8 @@ func (m *Module) apiMoreRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("DELETE /api/dns64/upstreams", plain(m.apiCustomRemove("upstream")))
 	mux.Handle("POST /api/dns64/lists", plain(m.apiListAdd))
 	mux.Handle("DELETE /api/dns64/lists", plain(m.apiCustomRemove("list")))
+	mux.Handle("PUT /api/dns64/lists", plain(m.apiListRename))
+	mux.Handle("POST /api/dns64/ca/renew", plain(m.apiNewCA))
 	m.apiListRoutes(mux, plain)
 }
 
@@ -249,6 +251,48 @@ func (m *Module) apiUpstreamAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	m.audit(r, "dns64.upstream.add", in.URL, "")
 	m.apiSave(w, r, c, http.StatusCreated)
+}
+
+// apiListRename benennt eine eigene Blockliste um ({url, name}; name leer = Name aus der URL), ohne den DNS-Dienst
+// neu zu starten.
+func (m *Module) apiListRename(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		URL  string `json:"url"`
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid JSON")
+		return
+	}
+	old, name, err := m.renameList(r.Context(), in.URL, in.Name)
+	switch {
+	case errors.Is(err, errListNotFound):
+		writeErr(w, http.StatusNotFound, "no custom list with this url")
+		return
+	case err != nil:
+		writeErr(w, http.StatusBadRequest, m.errText(r, err))
+		return
+	}
+	m.audit(r, "dns64.list.rename", strings.TrimSpace(in.URL), old+" -> "+name)
+	writeJSON(w, http.StatusOK, map[string]string{"url": strings.TrimSpace(in.URL), "name": name})
+}
+
+// apiNewCA legt eine neue Heimnetz-CA an (die alte bleibt als Datei mit Zeitstempel liegen) und startet den
+// DNS-Dienst mit einem neuen Zertifikat. Geraete, die der alten CA vertrauen, brauchen danach die neue (ca.crt).
+func (m *Module) apiNewCA(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	if err := m.renewCA(ctx); err != nil {
+		m.log.Error("dns64 new home CA failed", "err", err)
+		writeErr(w, http.StatusInternalServerError, "new home CA failed: "+err.Error())
+		return
+	}
+	m.log.Info("dns64 new home CA created", "by", m.g.Actor(r))
+	m.audit(r, "dns64.newca", "", "")
+	if err := m.restart(ctx); err != nil {
+		writeErr(w, http.StatusConflict, m.g.T(r, "dns64.err.restart", "err", err.Error()))
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"renewed": true, "ca": "/api/dns64/ca.crt"})
 }
 
 func (m *Module) apiListAdd(w http.ResponseWriter, r *http.Request) {

@@ -344,6 +344,9 @@ func (m *Module) reverseProxy(t target, st *hostStats, tr http.RoundTripper, adv
 	escForward := (&url.URL{Path: t.forward}).EscapedPath()
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
+			// Abfrage unveraendert: Go entfernt vor Rewrite Parameter mit ";" (Znuny/OTRS: Action=...;TicketID=...), wie nginx
+			// reichen wir sie durch (Forum 5298)
+			pr.Out.URL.RawQuery = pr.In.URL.RawQuery
 			pr.SetURL(t.url)
 			if t.forward != "" { // /api/x -> /v1/x (vom bereinigten Pfad: ohne Punkt-Segmente, kein Weg aus forward heraus)
 				in, _ := reqPath(pr.In.URL.Path)

@@ -107,6 +107,17 @@ func ReplaceHints(s string, f func(code string, args []string) (string, bool), t
 	return b.String()
 }
 
+// LocalFirstRun ist das Ende des Hinweises (Abschnitt local) zu einem eigenen Skript, dessen erster Lauf noch nicht
+// fertig ist: "<Skript>" + LocalFirstRun. Kein Mangel - die Node zeigt ihn nicht am Zugang (IsLocalFirstRun). Agents
+// bis 0.1.12 schicken genau diesen Text, deshalb nie aendern.
+const LocalFirstRun = ": running for the first time - result follows with the next query"
+
+// IsLocalFirstRun: der Hinweis meldet nur den noch laufenden ersten Lauf eines eigenen Skripts (einzige Stelle, die
+// den Text vergleicht).
+func IsLocalFirstRun(n SectionNote) bool {
+	return n.Section == SecLocal && strings.HasSuffix(n.Note, LocalFirstRun)
+}
+
 // Localize wendet f genau einmal auf die Texte der Abschnittsfehler und Hinweise an (die Node macht daraus Texte
 // fuer die Anzeige, siehe ReplaceHints); weitere Aufrufe aendern nichts.
 func (r *Report) Localize(f func(string) string) {

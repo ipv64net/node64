@@ -2,8 +2,14 @@ package monitor64
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/x509"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -12,8 +18,11 @@ import (
 	"testing"
 	"time"
 
+	"golang.org/x/crypto/ssh"
+
 	"github.com/ipv64net/node64/internal/module"
 	"github.com/ipv64net/node64/internal/monitor64/eval"
+	"github.com/ipv64net/node64/internal/monitor64/transport"
 )
 
 // Regressionstests zu den Funden im Cluster-Abgleich (C1-*, SW1, UI5, Hintergrund-Umstellung).
@@ -597,5 +606,60 @@ func TestClusterReachParallel(t *testing.T) {
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Nodes) != 2 || !out.Nodes[0].Self || !out.Nodes[0].OK || !out.Nodes[1].OK {
 		t.Fatalf("reach answer: %s", rec.Body.String())
+	}
+}
+
+// Forum 5321: eigener SSH-Schluessel statt des erzeugten - wird aktuell, der bisherige bleibt unter den alten;
+// verschluesselte, zu schwache und ungueltige Schluessel werden mit eigenem Fehler abgelehnt.
+func TestUseOwnKey(t *testing.T) {
+	ctx := context.Background()
+	b := newBus(t)
+	n := b.newNode("node-o", "O", 1, false)
+	b.isolate(n)
+	if _, err := n.m.PublicKeyLine(ctx); err != nil {
+		t.Fatal(err)
+	}
+	before := n.m.currentKeyFP(ctx)
+	code := func(err error) string {
+		var ae *apiError
+		if errors.As(err, &ae) {
+			return ae.code
+		}
+		return fmt.Sprint(err)
+	}
+	_, priv, _ := ed25519.GenerateKey(rand.Reader)
+	enc, err := ssh.MarshalPrivateKeyWithPassphrase(priv, "x", []byte("geheim"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	weak, _ := rsa.GenerateKey(rand.Reader, 1024)
+	weakPEM := pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(weak)})
+	for _, c := range []struct{ in, want string }{
+		{"kein schluessel", "key_invalid"},
+		{string(pem.EncodeToMemory(enc)), "key_encrypted"},
+		{string(weakPEM), "key_weak"},
+	} {
+		if got := code(n.m.UseOwnKey(ctx, c.in)); got != c.want {
+			t.Errorf("%s: got %q", c.want, got)
+		}
+	}
+	if n.m.currentKeyFP(ctx) != before {
+		t.Fatal("rejected key must not change the node key")
+	}
+	blk, err := ssh.MarshalPrivateKey(priv, "eigener")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := n.m.UseOwnKey(ctx, "  \n"+string(pem.EncodeToMemory(blk))+"\n\n"); err != nil {
+		t.Fatal(err)
+	}
+	n.m.cl.bg.Wait()
+	signer, _ := ssh.NewSignerFromKey(priv)
+	ki := keyState(t, n)
+	if ki.Fingerprint != transport.Fingerprint(signer.PublicKey()) || len(ki.OldKeys) != 1 || ki.OldKeys[0] != before {
+		t.Fatalf("own key must become current, the previous one stays: %+v", ki)
+	}
+	if line, _ := n.m.PublicKeyLine(ctx); !strings.HasPrefix(line, strings.TrimSpace(string(ssh.MarshalAuthorizedKey(signer.PublicKey())))) {
+		t.Fatalf("authorized_keys line not from the own key: %q", line)
 	}
 }

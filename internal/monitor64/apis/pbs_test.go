@@ -274,3 +274,60 @@ func TestPBSJobRunning(t *testing.T) {
 		t.Errorf("prune nach OK = %+v", pr)
 	}
 }
+
+// Sind die Gruppen eines Datastores laenger nicht lesbar (z. B. Zeitueberschreitung bei einem grossen Datastore), darf
+// der veraltete Stand kein "Backup zu alt" ergeben: das Alter wuchs sonst immer weiter und die Warnung blieb stehen,
+// obwohl das Backup laengst gelaufen war. Es gilt das Urteil vom letzten Lesen; sind die Gruppen wieder lesbar, zaehlt
+// das neue Backup sofort.
+func TestPBSGroupsStale(t *testing.T) {
+	now := time.Date(2026, 11, 9, 12, 0, 0, 0, time.UTC)
+	f, cfg := pbsFake(t, now)
+	p, err := NewPBS(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.now = func() time.Time { return now }
+	svcs, _ := p.Collect(context.Background())
+	if vm := svcByKey(t, svcs, "backup:backup/vm/101"); hasFact(vm, "backup_old") || !hasMetricName(vm, "age") {
+		t.Fatalf("Ausgang vm/101 = %+v", vm)
+	}
+	if ct := svcByKey(t, svcs, "backup:backup/ct/200"); !hasFact(ct, "backup_old") {
+		t.Fatalf("Ausgang ct/200 = %+v", ct)
+	}
+
+	// Gruppen nicht mehr lesbar, 30 Std. spaeter: vm/101 (beim letzten Lesen 3 Std. alt) meldet nicht, ct/200 (schon
+	// damals zu alt) bleibt gemeldet; beide mit Hinweis und ohne Alter fuer den Verlauf
+	f.set("/admin/datastore/backup/groups", http.StatusInternalServerError, "timeout")
+	now = now.Add(30 * time.Hour)
+	svcs, err = p.Collect(context.Background())
+	if !IsPartial(err) || !strings.Contains(deErr(err), "groups backup") {
+		t.Fatalf("erwartet Teilfehler: %v", err)
+	}
+	vm := svcByKey(t, svcs, "backup:backup/vm/101")
+	if hasFact(vm, "backup_old") || hasMetricName(vm, "age") || !strings.Contains(de(vm.Text), "Stand von vor 1800 Min.") || !strings.Contains(de(vm.Text), "vor 3 Std.") {
+		t.Errorf("veralteter Stand vm/101 = %+v (%s)", vm, de(vm.Text))
+	}
+	if ct := svcByKey(t, svcs, "backup:backup/ct/200"); !hasFact(ct, "backup_old") {
+		t.Errorf("veralteter Stand ct/200 = %+v", ct)
+	}
+	// nach einem Fehler nicht in jeder Runde neu lesen, aber frueher als alle 10 Minuten
+	hits := f.count("/admin/datastore/backup/groups")
+	now = now.Add(time.Minute)
+	_, _ = p.Collect(context.Background())
+	if f.count("/admin/datastore/backup/groups") != hits {
+		t.Error("Gruppen nach Fehler sofort neu gelesen")
+	}
+
+	// wieder lesbar, beide Backups sind inzwischen gelaufen: sofort ohne Meldung und ohne Hinweis
+	f.ok("/admin/datastore/backup/groups", fmt.Sprintf(`[
+  {"backup-type":"vm","backup-id":"101","last-backup":%d,"backup-count":15},
+  {"backup-type":"ct","backup-id":"200","last-backup":%d,"backup-count":8}
+]`, now.Add(-time.Hour).Unix(), now.Add(-2*time.Hour).Unix()))
+	now = now.Add(groupsRetry)
+	svcs, _ = p.Collect(context.Background())
+	for _, k := range []string{"backup:backup/vm/101", "backup:backup/ct/200"} {
+		if s := svcByKey(t, svcs, k); hasFact(s, "backup_old") || !hasMetricName(s, "age") || strings.Contains(de(s.Text), "Stand von") {
+			t.Errorf("nach dem Lesen %s = %+v (%s)", k, s, de(s.Text))
+		}
+	}
+}

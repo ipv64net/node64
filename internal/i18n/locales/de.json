@@ -517,6 +517,8 @@
     },
     "new": "Proxy-Host anlegen",
     "edit": "Proxy-Host bearbeiten",
+    "duplicate": "Duplizieren",
+    "duplicate_hint": "Neuer Host mit allen Einstellungen dieses Hosts – nur noch die Namen eintragen (ein festes Zertifikat wird nicht übernommen)",
     "tab_details": "Details",
     "check_now": "Ziele prüfen",
     "checking": "Die Ziele werden geprüft.",
@@ -848,6 +850,7 @@
         "tls_hint": "Mit Zertifikat nimmt der Stream TLS an und reicht unverschlüsselt an das Ziel weiter.",
         "proxy_protocol": "PROXY-Protokoll zum Ziel (nur TCP)",
         "bw_hint": "Bandbreite für alle Verbindungen dieses Streams zusammen, leer oder 0 = unbegrenzt. Darüber wird gebremst, nicht getrennt. Gilt auch über CDN64.",
+        "probe_hint": "Bei TCP baut die Node jede Minute eine kurze Verbindung zum Ziel auf und zeigt die Erreichbarkeit an (UDP lässt sich nicht prüfen). Aus für Ziele, die solche Verbindungen nicht mögen oder protokollieren: dann keine Anzeige „nicht erreichbar“ und keine Verbindung zum Ziel.",
 
         "bw_title": "Bandbreite des Streams (Download/Upload)"
       },
@@ -1001,6 +1004,8 @@
     "bl": {
       "title": "ipv64-Blocklisten",
       "active": "aktiv",
+      "pending": "noch nicht geladen",
+      "pending_hint": "Etwas Eingeschaltetes ist noch nicht geladen und weist bis dahin niemanden ab. Node64 versucht es in kurzen Abständen erneut; den Grund nennt die betroffene Liste.",
       "off": "aus",
       "hint": "Listen schadhafter IP-Adressen von ipv64.net für alle Proxy-Hosts und Streams. Abgewiesen wird schon beim Verbindungsaufbau (HTTP auf Port 80 je Anfrage), vor jeder Zugriffsliste. Let’s-Encrypt-Prüfungen (HTTP-01 auf /.well-known/acme-challenge/) sind ausgenommen. Private Netze stehen nie darin.",
       "blocked": "{n} abgewiesen",
@@ -1034,7 +1039,7 @@
         "aws": "alle Netze von Amazon AWS: sperrt Bots und Scanner aus Rechenzentren",
         "gcp": "Kundennetze von Google Cloud: sperrt Bots und Scanner aus Rechenzentren",
         "cloudflare": "Netze von Cloudflare: nicht einschalten, wenn ein Host hinter Cloudflare liegt",
-        "v64": "Angreifer, die die ipv64-Honeypots der Community gemeldet haben, über alle Dienste",
+        "v64": "Angreifer, die die ipv64-Honeypots der Community gemeldet haben, über alle Dienste; alle 30 Minuten neu. Nur für ipv64-Accounts ab Home / Supporter oder mit aktivem Honeypot64-Sensor",
         "ai_bots": "offizielle Netze der KI-Crawler (OpenAI, Perplexity, Common Crawl, Mistral, Google-Agent), auch Nutzer-Abrufe wie ChatGPT-User"
       },
       "cat": {
@@ -1043,17 +1048,16 @@
         "honeypot": "ipv64 Honeypot",
         "ai": "KI-Bots"
       },
-      "token": "Listen-Token für Live-Listen",
+      "token": "Listen-Token für die v64 Blocklist",
       "token_placeholder": "Listen-Token aus dem ipv64-Account (32 Zeichen)",
-      "token_hint": "Den Live-Stand der v64 Blocklist holt PROXY64 automatisch über den ipv64-API-Key, wenn dein Account berechtigt ist. Nur eintragen, wenn du ein anderes Listen-Token nutzen willst; leer = unverändert.",
+      "token_hint": "Die v64 Blocklist erscheint in der Auswahl, sobald dein ipv64-Account sie bekommt: Klasse ab Home / Supporter oder ein Honeypot64-Sensor, der in den letzten 7 Tagen gemeldet hat. PROXY64 fragt das über den zentralen ipv64-API-Key ab und holt das Token selbst. Hier nur eintragen, wenn du das Listen-Token eines anderen Accounts nutzen willst; leer = unverändert.",
       "token_set": "Token hinterlegt.",
-      "token_deleted": "Listen-Token gelöscht, die Honeypot-Listen kommen wieder im Tagesstand.",
-      "token_delete_confirm": "Listen-Token löschen? Die Honeypot-Listen werden dann im Tagesstand geladen.",
+      "token_deleted": "Listen-Token gelöscht. PROXY64 holt das Token wieder über den ipv64-API-Key.",
+      "token_delete_confirm": "Listen-Token löschen? PROXY64 holt das Token dann wieder über den ipv64-API-Key.",
       "err_token": "Listen-Token prüfen: 32 Zeichen, nur Buchstaben und Ziffern.",
       "edition_live": "live",
-      "edition_daily": "Tagesstand",
-      "live_denied": "Tagesstand – Token ohne Berechtigung",
-      "live_error": "Live-Abruf abgelehnt ({err}), Tagesstand geladen",
+      "live_failed": "ipv64 hat den Abruf abgelehnt, die Liste sperrt gerade nichts. PROXY64 versucht es beim nächsten Lauf erneut.",
+      "token_bad": "ipv64 nimmt dieses Listen-Token nicht an ({err}): Es ist unbekannt (z. B. im Account neu erzeugt) oder der Account dazu bekommt die v64 Blocklist nicht. Trage das aktuelle Token ein oder lösche es.",
       "token_auto": "Token automatisch über den zentralen ipv64-API-Key geholt."
     },
     "hp": {
@@ -1364,7 +1368,7 @@
     },
     "errpage": {
       "title": "Eigene Fehlerseite",
-      "hint": "Statt der neutralen Fehlerseite zeigt PROXY64 dein HTML, wenn das Ziel nicht erreichbar ist (502), überlastet ist (503) oder nicht antwortet (504). Leer = neutrale Seite.",
+      "hint": "Statt der Standardseite zeigt PROXY64 dein HTML, wenn das Ziel nicht erreichbar ist (502), überlastet ist (503) oder nicht antwortet (504). Leer = Standardseite: Sie zeigt den Weg der Anfrage als Schaubild (Du → CDN64 → Node64 → Dienst) und nennt dabei Node64.",
       "html": "HTML der Fehlerseite",
       "html_hint": "Die ganze Seite, höchstens 64 KB. {{STATUS}} wird durch den Statuscode ersetzt, {{HOST}} durch den Namen. Bilder und Schriften einbetten (data:) – das Ziel ist dann ja nicht erreichbar.",
       "override": "Auch Fehler des Ziels (5xx) ersetzen",
@@ -1529,7 +1533,7 @@
     "your_domains": "Deine ipv64-Domains:",
     "alias_zone": "Ziel-Domain bei ipv64",
     "alias_prefix": "Präfix (optional)",
-    "alias_hint": "Bei deinem Anbieter für jeden Namen diesen CNAME anlegen. Node64 prüft ihn vor dem Abruf.",
+    "alias_hint": "Bei deinem Anbieter für jeden Namen diesen CNAME anlegen. Node64 prüft ihn vor dem Abruf. Namen, die in deinem ipv64-Account liegen, brauchen keinen – dort setzt Node64 den Eintrag direkt.",
     "staging": "Testumgebung (Staging)",
     "staging_hint": "Zum Ausprobieren ohne Rate-Limits; solche Zertifikate vertraut kein Browser.",
     "request": "Zertifikat anfordern",
@@ -1680,6 +1684,7 @@
     "upload_password_hint": "Nur für verschlüsselte Schlüssel oder .pfx/.p12-Dateien (die gehen auch direkt ins Feld Zertifikat). Das Passwort wird nicht gespeichert.",
     "self": {
       "key_type": "Schlüssel",
+      "p384_hint": "wenn Vorgaben P-384 verlangen",
       "hint": "Namen und IP-Adressen je Zeile, auch Wildcards. Nach jeder automatischen Erneuerung muss man dem Zertifikat neu vertrauen – mit eigener CA nur einmal."
     },
     "dnscheck": {
@@ -2357,7 +2362,7 @@
       "notify_ip": "Öffentliche Adresse hat sich geändert",
       "notify_fail": "Update fehlgeschlagen oder Ziel pausiert",
       "notify_limit": "Update-Limit fast oder ganz erreicht (höchstens einmal am Tag)",
-      "notify_hint": "Geht an die Standardkanäle dieser Node. In der Ruhezeit wird nichts gesendet, der Verlauf zeigt trotzdem alles."
+      "notify_hint": "Geht an die Standardkanäle dieser Node. In der Ruhezeit wird nichts gesendet, der Verlauf zeigt trotzdem alles. Bei DS-Lite und CGNAT (siehe Anschluss) wird eine geänderte IPv4 nicht gemeldet, nur IPv6."
     },
     "checks": {
       "title": "Letzte Prüfungen",
@@ -3092,7 +3097,9 @@
         "nodata": "Keine Daten",
         "section_checks": "Dienste",
         "section_systems": "Systeme",
-        "group_other": "Weitere"
+        "group_other": "Weitere",
+        "spark": "{name}, letzte 24 Std.",
+        "spark_max": "max. {value}"
       },
       "hint": "Öffentliche Statusseiten aus deinen Healthchecks: nur Namen, Zustand, Verfügbarkeit, Störungen, Wartungen und Ankündigungen – nie Ziele, IPs oder Fehlermeldungen.",
       "empty": "Noch keine Statusseite. Statusseiten sind aus, bis du eine anlegst und einschaltest.",
@@ -3123,6 +3130,8 @@
       "layout_list": "Liste",
       "layout_tiles": "Kacheln (Monitor/TV)",
       "layout_compact": "Kompakt (zum Einbetten)",
+      "layout_details": "Kacheln mit Details (Monitor64-Werte)",
+      "layout_hint": "„Kacheln mit Details“ zeigt bei Monitor64-Systemen CPU, RAM, Datenträger und den CPU-Verlauf der letzten 24 Stunden, bei einzelnen Diensten ihre Messwerte – öffentlich auf der Seite und in status.json.",
       "lang": "Sprache",
       "lang_auto": "wie Browser",
       "accent": "Akzentfarbe",
@@ -4236,6 +4245,8 @@
       "rebind_hint": "Antworten aus dem Internet dürfen für öffentliche Namen keine Adressen aus deinem Heimnetz liefern (privat, ULA, Loopback, Link-Local) – sonst könnte eine Webseite den Browser an Router, NAS oder Kamera schicken. Ausgenommen: eigene Einträge, lokale Zonen und Namen, Weiterleitungen, Freigaben, ipv64-Domains und plex.direct. Im Abfrage-Log steht „Rebinding-Schutz“.",
       "rebind_allow": "Weitere Endungen ohne Rebinding-Schutz",
       "rebind_allow_hint": "Eine je Zeile, z. B. deine eigene Domain, wenn ihre öffentlichen Einträge auf Geräte im Heimnetz zeigen. Die Endungen der Docker-Labels gelten automatisch.",
+      "split": "CDN64-Namen im Heimnetz direkt zur Node",
+      "split_hint": "Namen, die über CDN64 online laufen (PROXY64-Hosts mit CDN64, auch Statusseiten), beantwortet DNS64 für Geräte im selben Netz mit der Adresse der Node – der Aufruf geht dann nicht über das Internet und zurück. Diese Antworten stehen nicht unter „Eigene DNS-Einträge“; im Abfrage-Log heißen sie „CDN64 im Heimnetz“. Aus: normale Antwort über die CDN64-Server.",
       "firefox_canary_hint": "DNS64 beantwortet use-application-dns.net nicht; Firefox schaltet sein eingebautes DoH dann ab und fragt DNS64 – sonst umgeht Firefox Blocklisten und Gruppen. Wie bei Pi-hole standardmäßig an.",
       "title": "Einstellungen",
       "port": "DNS-Port",
@@ -4329,6 +4340,8 @@
       "reason_safesearch": "SafeSearch → {target} (Gruppe {group})",
       "reason_canary": "Firefox-DoH abgeschaltet",
       "reason_rebind": "Rebinding-Schutz: Adressen aus dem Heimnetz entfernt (Ausnahme unter Einstellungen oder Freigeben)",
+      "reason_split": "CDN64 im Heimnetz: Adresse der Node (abschaltbar unter Einstellungen)",
+      "reason_ddr": "Suche nach verschlüsseltem Resolver (resolver.arpa): selbst beantwortet, nicht weitergereicht",
       "reason_bypass_icloud": "iCloud Private Relay aus (Gruppe {group})",
       "reason_group": "Sperre der Gruppe {group} ({domain})",
       "reason_cat": "Kategorie {cat} (Gruppe {group})",
@@ -4717,7 +4730,8 @@
       "valid_until": "gültig bis {date}",
       "cert_central": "Aus der Zertifikatsverwaltung",
       "cert_id": "Zertifikat",
-      "cert_central_hint": "Zertifikate (Let's Encrypt, eigene CA) verwaltet die Zertifikatsverwaltung; erneuert wird dort, DNS64 übernimmt es ohne Neustart.",
+      "cert_central_hint": "Zertifikate (Let's Encrypt, eigene CA) verwaltet die Zertifikatsverwaltung; erneuert wird dort, DNS64 übernimmt es ohne Neustart – auch ein neu hochgeladenes Zertifikat derselben CA mit denselben Namen.",
+      "apple_825": "Dieses Zertifikat läuft länger als 825 Tage. iPhone, iPad und Mac lehnen es für verschlüsseltes DNS (DoH/DoT) ab, auch von einer eigenen CA – im Browser fällt das nicht auf. Für Apple-Geräte ein Zertifikat mit höchstens 825 Tagen Laufzeit verwenden.",
       "cert_manage": "Zertifikate verwalten",
       "central_have": "Zertifikat aus der Zertifikatsverwaltung: {name} ({issuer}), gültig bis {date}.",
       "cert_acme": "Let's Encrypt (ipv64-Domain)"
@@ -4894,6 +4908,11 @@
       "prometheus": "Kennzahlen stehen unter /api/metrics (node64_honeypot_*).",
       "report": "An ipv64 melden",
       "report_hint": "Alle 10 Minuten gehen Angreifer-IPs, Arten, Ports und Proben (z. B. Zugangsdaten, Pfade) an ipv64 – nie die eigene IP oder private Netze. Sie fließen in die v64 Blocklist ein.",
+      "bait": "Köder-Dateien ausliefern",
+      "bait_hint": "Auf Pfaden wie /.env, /.git/config oder /backup.sql liefern die Web-Fallen eine kleine erfundene Datei mit Köder-Zugangsdaten, die es nur an diesem Sensor gibt. Taucht so ein Wert später an einer Falle auf, erscheint das Ereignis token:used. Aus = wie früher 403 bzw. 404.",
+      "commands": "SSH und Telnet: Befehle annehmen",
+      "commands_hint": "Ein fester Teil der Zugangsdaten gelingt an den SSH- und Telnet-Fallen scheinbar. Die Falle notiert, was der Bot danach schickt (Befehle und Adressen, von denen er Schadsoftware laden will), und trennt. Ausgeführt und geladen wird nichts, Weiterleitungen werden abgelehnt.",
+      "commands_warn": "Der Server wirkt danach wie ein übernommenes Gerät und zieht mehr Verkehr an.",
       "local_block": "Erkannte Angreifer in PROXY64 sperren (lokale Sperrliste)",
       "local_block_hint": "Erkannte Angreifer sperrt PROXY64 sofort für alle Hosts und Streams, auch ohne Meldung an ipv64. Dauer und Liste:",
       "local_block_link": "PROXY64 → Sicherheit",
@@ -5089,13 +5108,21 @@
       "saved_as": "gespeichert: {profile}",
       "intro": "Schalte ein, was online sein soll. Port und Köder sind änderbar; der Zustand zeigt, ob der Port frei ist, offen oder von einem anderen Teil von Node64 belegt.",
       "presets": "Vorlage:",
+      "roles": "Geräte-Rolle:",
+      "roles_hint": "Füllt die Tabelle mit einer stimmigen Auswahl für ein Gerät – eine Adresse mit sehr vielen verschiedenen Diensten fällt als Falle auf. Gespeichert wird erst mit „Speichern“.",
       "preset": {
         "minimal": "Minimal",
         "standard": "Standard",
         "full": "Voll",
         "free": "Alle freien einschalten",
         "none": "Alle aus",
-        "proxy": "Nur über PROXY64"
+        "proxy": "Nur über PROXY64",
+        "role_nas": "NAS",
+        "role_virt": "Virtualisierungs-Host",
+        "role_web": "Web- und Entwickler-Server",
+        "role_router": "Router",
+        "role_smarthome": "Smart Home",
+        "role_office": "Büro (Windows-Netz)"
       },
       "unsaved": "Vorlage übernommen – noch nicht gespeichert. Prüfen und mit „Speichern“ übernehmen.",
       "on": "An",
@@ -5151,7 +5178,11 @@
         "winbox": "MikroTik Winbox",
         "smtps": "SMTP mit TLS (SMTPS): Anmeldung wird erfasst und abgelehnt, kein Relay",
         "imaps": "IMAP mit TLS (IMAPS): Anmeldung wird erfasst und abgelehnt",
-        "pop3s": "POP3 mit TLS (POP3S): Anmeldung wird erfasst und abgelehnt"
+        "pop3s": "POP3 mit TLS (POP3S): Anmeldung wird erfasst und abgelehnt",
+        "socks": "SOCKS-Proxy (Bots, die offene Proxys suchen)",
+        "smb": "SMB / Windows-Freigaben (Anmeldung mit Benutzer, Domain und Rechnername)",
+        "ldap": "LDAP-Verzeichnis (Anmeldung, Suchanfragen)",
+        "mongodb": "MongoDB ohne Zugriffsschutz (Lösch-Befehle und Lösegeld-Notizen werden nur notiert)"
       },
       "tcp": {
         "445": "SMB / Windows-Freigaben (Verbindung, erste Bytes)",
@@ -5173,9 +5204,11 @@
         "portainer": "Portainer",
         "homeassistant": "Home Assistant",
         "webmin": "Webmin",
-        "docker": "Docker-API ohne TLS",
-        "elastic": "Elasticsearch-API",
-        "kubelet": "Kubernetes-Kubelet-API"
+        "docker": "Offene Docker-API (welches Image und welchen Befehl ein Bot starten will)",
+        "elastic": "Offenes Elasticsearch (Indizes; Löschen und Lösegeld-Notizen werden nur notiert)",
+        "kubelet": "Kubernetes-Kubelet mit anonymem Zugriff (Befehle in Pods werden nur notiert)",
+        "proxy": "Offener HTTP-Proxy (CONNECT wird abgelehnt)",
+        "ollama": "Offener KI-Server (Ollama-API)"
       },
       "persona": "Profil",
       "persona_default": "(Standard)",
@@ -5200,7 +5233,9 @@
       "title": "Was wurde angegriffen",
       "decoys": "Köder und erkannte Geräte",
       "decoy_page": "Köder (Login-Seite)",
-      "decoy_device": "Erkanntes Gerät (Login-Aufruf)"
+      "decoy_device": "Erkanntes Gerät (Login-Aufruf)",
+      "cves": "Angegriffene Lücken",
+      "cve_hint": "Die Anfrage sah nach einem Versuch auf diese Lücke aus. Ausgeführt wurde nichts."
     },
     "group": {
       "login": "Login/Bruteforce",
@@ -6807,6 +6842,7 @@
     "unit": {
       "days": "Tage",
       "min": "Min.",
+      "pages_s": "Seiten/s",
       "gb_free": "GB frei",
       "decimal": ","
     },
@@ -7084,7 +7120,7 @@
       "unifi": "UniFi"
     },
     "sd": {
-      "vanished": "Dieser Dienst wird nicht mehr geliefert. Er bleibt als Warnung, bis du ihn entfernst.",
+      "vanished": "Dieser Dienst wird nicht mehr geliefert. Er bleibt gemeldet (eine Platte als kritisch), bis du ihn entfernst.",
       "pending_hint": "Kurze Spitzen lösen nichts aus: alle Messungen im Zeitraum müssen über der Schwelle liegen.",
       "trend": "Trend: voll in ca. {n} Tagen (lineare Ausgleichsgerade über 7 Tage).",
       "threshold": "Schwelle",
@@ -7117,6 +7153,8 @@
       "state_info": "Zustandsdienst: meldet nach festen Regeln (z. B. SMART-Status, RAID degraded, Bond-Mitglied down).",
       "on_fault": "Bei Störung",
       "display_name": "Anzeigename",
+      "tile": "Auf der Kachel der Übersicht zeigen",
+      "tile_hint": "Statt CPU, RAM und Datenträger zeigt die Kachel dieses Hosts die so markierten Dienste (höchstens 4), z. B. den Toner beim Drucker – mit Balken bei Prozentwerten. Gilt auch für die Statusseiten-Ansicht „Kacheln mit Details“.",
       "hyst": "Hysterese",
       "hyst_hint": "Warnung ab {v} wird erst {h} darunter wieder OK.",
       "access_info": "Zugang: {a} · abgefragt alle {i} · ohne Daten nach 3 Intervallen Unbekannt (wird gemeldet)",
@@ -7359,6 +7397,9 @@
       "load_core": "Load je Kern",
       "mem_used": "RAM belegt",
       "swap_used": "Swap belegt",
+      "swap_in": "Swap einlagern",
+      "swap_out": "Swap auslagern",
+      "mem_pressure": "Speicherdruck",
       "temp_system": "Temperatur (System/CPU)",
       "fs_used": "Dateisystem / Laufwerk belegt",
       "store_used": "Volume / Pool / Datastore belegt",
@@ -7379,11 +7420,13 @@
       "bond_lacp_mismatch": "LACP-Partner/Aggregator passt nicht",
       "ups_on_battery": "USV auf Batterie",
       "updates_security": "Sicherheitsupdates ausstehend (länger als 1 Tag)",
+      "updates_pending": "Updates ausstehend, auch ohne Sicherheitsupdate (länger als 1 Tag; Standard aus)",
       "reboot_required": "Neustart nötig",
       "guest_down": "Gast oder Container läuft nicht, obwohl er soll",
       "systemd_failed": "fehlgeschlagene systemd-Dienste",
       "winsvc_stopped": "Windows-Dienst gestoppt (Starttyp Automatisch, Updater ausgenommen)",
       "svc_vanished": "Dienst verschwunden",
+      "disk_vanished": "Platte nicht mehr vorhanden (entfernt oder ausgefallen)",
       "access_failed": "ein Zugang antwortet nicht",
       "ctr_unhealthy": "Container meldet „unhealthy“",
       "backup_old": "Letztes Backup zu alt (PBS)",
@@ -7414,6 +7457,12 @@
       "mail_queue": "Mail-Warteschlange: zurückgestellte Mails",
       "fs_inodes": "Dateisystem: Inodes belegt",
       "firmware_update": "Firmware-Update verfügbar"
+    },
+    "kindhint": {
+      "swap_used": "Standard für Hosts, die nur den Füllstand kennen (Windows, FreeBSD, SNMP, ältere Agenten). Liefert ein Host auch Swap-Aktivität oder Speicherdruck (Linux mit Agent ab 0.1.13 oder SSH), gilt für ihn Warnung ab 80 % ohne kritische Stufe – solange hier der Standard 50 / 80 steht. Eigene Werte gelten für alle.",
+      "swap_in": "Seiten, die je Sekunde aus dem Swap zurückgeholt werden: Laufende Prozesse warten dabei auf die Platte. Nur Linux.",
+      "swap_out": "Seiten, die je Sekunde in den Swap ausgelagert werden. Für sich allein unkritisch, daher ohne Schwelle. Nur Linux.",
+      "mem_pressure": "Anteil der Zeit, in der Prozesse auf Speicher warten (PSI „some“, Mittel über 60 Sekunden). Nur Linux ab Kernel 4.20."
     },
     "cat": {
       "system": "System",
@@ -7673,6 +7722,12 @@
       "prometheus_text": "Werte und Zustände stehen unter /api/metrics bereit (gleicher Zugriff wie die übrigen Node64-Kennzahlen): node64_monitor_host_up, node64_monitor_state und node64_monitor_value.",
       "backup": "Export und Backup",
       "backup_text": "Monitor64 ist komplett im Konfig-Export und im Backup der Node: Hosts, Zugänge (verschlüsselt), Gruppen, Tags, Schwellen, Benachrichtigung, Wartungen, Quittierungen, Problem-Historie. Der Verlauf (monitor64.db) ist im Backup „mit Statistik“ enthalten.",
+      "key_text": "Mit diesem Schlüssel meldet sich Monitor64 bei SSH-Hosts und Agents an. Node64 erzeugt ihn beim ersten Start auf diesem Rechner (ed25519, Zufall aus dem Betriebssystem) und speichert ihn verschlüsselt in der eigenen Datenbank. Du kannst stattdessen einen selbst erzeugten Schlüssel verwenden.",
+      "key_own": "Eigenen Schlüssel verwenden",
+      "key_own_text": "Er ersetzt den bisherigen Schlüssel: Agents werden automatisch umgestellt, bei SSH-Hosts trägst du danach die neue Zeile in authorized_keys ein (bis dahin gilt dort der alte weiter). Im Cluster gilt er für alle Nodes. Erzeugen z. B. mit: ssh-keygen -t ed25519 -N \"\" -f monitor64",
+      "key_own_label": "Privater Schlüssel (OpenSSH- oder PEM-Format, ohne Passphrase; ed25519, ECDSA oder RSA ab 2048 Bit)",
+      "key_own_use": "Schlüssel verwenden",
+      "key_own_toast": "Eigener Schlüssel gesetzt – die Agents werden umgestellt.",
       "saved_toast": "Einstellungen gespeichert",
       "trap_port": "Trap-Port (UDP)",
       "trap_port_hint": "Standard 162. Ports unter 1024 brauchen im Container CAP_NET_BIND_SERVICE – oder z. B. 1162 mit Port-Mapping 162→1162.",
@@ -7693,6 +7748,9 @@
     },
     "err": {
       "no_smart": "„SMART-Werte abfragen“ gibt es nur bei Proxmox VE, PBS, TrueNAS und dem Agent.",
+      "key_invalid": "Kein gültiger privater Schlüssel (OpenSSH- oder PEM-Format; ed25519, ECDSA oder RSA).",
+      "key_encrypted": "Der Schlüssel ist mit einer Passphrase geschützt. Bitte einen Schlüssel ohne Passphrase verwenden – Node64 speichert ihn verschlüsselt.",
+      "key_weak": "RSA-Schlüssel brauchen mindestens 2048 Bit.",
       "smart": "„SMART lesen“ gibt es nur beim SSH-Zugang.",
       "json": "Ungültige Anfrage: {error}",
       "internal": "Interner Fehler – Details im Log der Node.",
@@ -8195,6 +8253,7 @@
       "lacp_other_partner": "{list} mit anderem LACP-Partner",
       "last_backup": "letztes Backup {ago}",
       "last_backup_limit": "letztes Backup {ago} (Grenze {limit})",
+      "pbs_groups_held": "Stand von vor {n} Min. (Backups gerade nicht lesbar)",
       "last_parity": "letzte Paritätsprüfung",
       "last_run": "letzter Lauf",
       "last_scrub": "letzter Scrub {ago}",
@@ -8202,6 +8261,7 @@
       "level_unknown": "Füllstand unbekannt",
       "line_too_long": "Zeile zu lang",
       "load_pct": "Last {v} %",
+      "local_notes": "Hinweise des Agents zu eigenen Skripten (local.d)",
       "lock": "Sperre {v}",
       "lock_longer": "Sperre {v} länger als {d}",
       "lock_since": "Sperre {v} seit {d}",
@@ -8360,6 +8420,7 @@
       "sectors": "{n} Sektoren",
       "sectors_bad": "{n} umgelegte/ausstehende Sektoren",
       "security_updates": "{n} Sicherheitsupdates",
+      "updates_pending": "{n} Updates ausstehend",
       "session_ended": "Sitzung beendet",
       "shared": "gemeinsam",
       "should_run_autostart": "soll laufen (Autostart)",
@@ -8693,6 +8754,7 @@
         "crc_errors": "CRC-Fehler der Verbindung"
       }
     },
+    "metric": {"pending": "Ausstehende Updates", "security": "Sicherheitsupdates"},
     "sel": {
       "toggle": "Auswählen",
       "filter": "Dienste filtern …",

@@ -9,6 +9,9 @@ const (
 	RuleMem       = "mem.used"
 	RuleGuestMem  = "guest.mem" // RAM einer VM aus Sicht des Hypervisors (mit Cache des Gastes)
 	RuleSwap      = "swap.used"
+	RuleSwapIn    = "swap.in"      // Swap einlagern in Seiten/s (Linux)
+	RuleSwapOut   = "swap.out"     // Swap auslagern in Seiten/s (Linux, nur Anzeige)
+	RuleMemPSI    = "mem.pressure" // Speicherdruck in % (Linux PSI: some avg60)
 	RuleFS        = "fs.used"
 	RuleFSInodes  = "fs.inodes" // Inodes eines Dateisystems belegt in %
 	RuleStore     = "store.used"
@@ -32,6 +35,12 @@ type Metric struct {
 	Unit  string  `json:"unit,omitempty"` // %, Mbit/s, °C, B, B/s
 	Rule  string  `json:"rule,omitempty"` // Art fuer Schwellen (leer = nur Anzeige/Verlauf)
 	Max   float64 `json:"max,omitempty"`  // z. B. Groesse in Bytes (fuer "GB frei")
+	// Held: letzter Wert vom Geraet, in dieser Runde nicht geliefert (SNMP-Aussetzer, #306) - die Schwellen bewerten
+	// ihn weiter (kein "Unbekannt" nach 3 Intervallen), in den Verlauf kommt er nicht
+	Held bool `json:"held,omitempty"`
+	// Soft: der Host liefert zu diesem Fuellstand auch Aktivitaetswerte (Swap: Einlagern bzw. Speicherdruck, #327) -
+	// fuer die Schwelle gilt dann der weiche Standard (eval.StdFor)
+	Soft bool `json:"soft,omitempty"`
 }
 
 // FactNoData: der Dienst kommt, sein Zustand ist in dieser Runde aber unbekannt (z. B. UniFi-Switch laut Controller
@@ -41,7 +50,7 @@ const FactNoData = "no_data"
 // Fact ist ein Zustand ohne Zahl, den die festen Regeln bewerten (SMART FAILED, RAID degraded ...).
 type Fact struct {
 	Code string `json:"code"` // smart_failed, smart_sectors, smart_sectors_rising, raid_degraded, zfs_degraded,
-	// bond_member_down, lacp_mismatch, updates_security, reboot_required, systemd_failed, local_warn, local_crit
+	// bond_member_down, lacp_mismatch, updates_security, updates_pending, reboot_required, systemd_failed, local_warn, local_crit
 	Text string `json:"text,omitempty"`
 	// Items: vollstaendige Liste der betroffenen Elemente (fehlgeschlagene Units, gestoppte Dienste), stabil benannt;
 	// "in Ordnung, bis sich der Zustand aendert" merkt sich diese Menge (eval.Rule.AcceptedItems)

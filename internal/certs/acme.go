@@ -309,7 +309,7 @@ func (m *Manager) obtain(ctx context.Context, c *Cert) error {
 	if err != nil {
 		return fmt.Errorf("order: %w", err)
 	}
-	key, err := selfKey(c.KeyType) // ECDSA P-256, auf Wunsch RSA 2048 oder 4096 (#62)
+	key, err := selfKey(c.KeyType) // ECDSA P-256, auf Wunsch P-384 (#326) oder RSA 2048 bzw. 4096 (#62)
 	if err != nil {
 		return err
 	}
@@ -408,7 +408,15 @@ func (m *Manager) present(ctx context.Context, cl *acme.Client, c *Cert, z *acme
 			return "", nil, nil, err
 		}
 		zone, prefix, fqdn := "", "", ""
-		if c.Source == SourceAlias {
+		direct := c.Source != SourceAlias
+		if !direct { // Namen im ipv64-Account auch bei Alias direkt (#307)
+			domains, err := m.d.DNS.Domains(ctx)
+			if err != nil {
+				return "", nil, nil, fmt.Errorf("ipv64 domains: %w", err)
+			}
+			direct = inAccount(domains, name)
+		}
+		if !direct {
 			zone = c.AliasZone
 			prefix, fqdn = aliasTarget(c.AliasZone, c.AliasPrefix)
 		} else {

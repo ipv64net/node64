@@ -41,4 +41,17 @@ func TestMonitor(t *testing.T) {
 	if len(sent) != 3 {
 		t.Fatalf("unexpected: %v", sent)
 	}
+	// #289: alle gleichzeitig weg (Internet) - eine Meldung, ebenso die Entwarnung
+	sent = nil
+	y := newMonitor(func(kind notify.Kind, name, reason, msg string) { sent = append(sent, string(kind)+":"+name) })
+	two := func(ok bool) []upstream.Stats {
+		return []upstream.Stats{{Name: "Cloudflare", URL: "https://cloudflare-dns.com/dns-query", Proto: "doh", Requests: 5, Healthy: ok},
+			{Name: "AdGuard", URL: "https://dns.adguard-dns.com/dns-query", Proto: "doh", Requests: 5, Healthy: ok}}
+	}
+	y.check(t0, two(false), nil, true, true)
+	y.check(t0.Add(3*time.Minute), two(false), nil, true, true)
+	y.check(t0.Add(4*time.Minute), two(true), nil, true, true)
+	if len(sent) != 2 || sent[0] != "dns64_upstream:Cloudflare (DoH), AdGuard (DoH)" || sent[1] != "dns64_upstream_ok:Cloudflare (DoH), AdGuard (DoH)" {
+		t.Fatalf("combined: %v", sent)
+	}
 }

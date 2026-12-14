@@ -86,7 +86,7 @@ type Cert struct {
 	DNSAccount  int64     `json:"dns_account,omitempty"` // source dns
 	CAID        int64     `json:"ca_id,omitempty"`       // source ca
 	Days        int       `json:"days,omitempty"`        // source ca/self: Laufzeit
-	KeyType     string    `json:"key_type,omitempty"`    // self und Lets Encrypt: ecdsa, rsa (2048) oder rsa4096 ("" = ecdsa)
+	KeyType     string    `json:"key_type,omitempty"`    // self und Lets Encrypt: ecdsa, ecdsa384, rsa (2048) oder rsa4096 ("" = ecdsa)
 	ACMECA      int64     `json:"acme_ca,omitempty"`     // 0 = Let's Encrypt, sonst weitere ACME-Stelle
 	Staging     bool      `json:"staging"`
 	AutoRenew   bool      `json:"auto_renew"`
@@ -179,6 +179,7 @@ type Manager struct {
 	issueTimeout time.Duration
 
 	clSelf  func() string // Cluster (cluster.go)
+	clPeers func(ctx context.Context) []ClusterPeer
 	clHook  ClusterHook
 	accMu   sync.Mutex // ACME-Konto im Cluster: Uebernahme und Wahl nacheinander (clusteraccount.go)
 	aliasMu sync.Mutex // zusammengefuehrte uids (cluster.go)
@@ -528,7 +529,7 @@ type Request struct {
 	DNSAccount  int64    `json:"dns_account"`  // dns: Zugang
 	CAID        int64    `json:"ca_id"`        // ca: eigene CA
 	Days        int      `json:"days"`         // ca/self: Laufzeit (Standard 397, hoechstens 825)
-	KeyType     string   `json:"key_type"`     // self und Lets Encrypt (ipv64, alias, http, dns): ecdsa (Standard), rsa (2048) oder rsa4096
+	KeyType     string   `json:"key_type"`     // self und Lets Encrypt (ipv64, alias, http, dns): ecdsa (Standard, P-256), ecdsa384 (P-384), rsa (2048) oder rsa4096
 	ACMECA      int64    `json:"acme_ca"`      // weitere ACME-Stelle statt Let's Encrypt (0)
 	Staging     bool     `json:"staging"`
 	AutoRenew   *bool    `json:"auto_renew"` // Standard an
@@ -637,10 +638,13 @@ func (m *Manager) Create(ctx context.Context, req Request) (*Cert, error) {
 			return nil, invalid("days", "1 to %d days", maxCADays)
 		}
 		if !validKeyType(req.KeyType) {
-			return nil, invalid("key_type", "ecdsa, rsa or rsa4096")
+			return nil, invalid("key_type", "ecdsa, ecdsa384, rsa or rsa4096")
 		}
 		if req.KeyType == "" {
 			req.KeyType = KeyECDSA
+		}
+		if err := m.keyTypeInCluster(ctx, req.KeyType); err != nil {
+			return nil, err
 		}
 		req.ACMECA, req.Staging = 0, false
 	default:
@@ -650,10 +654,13 @@ func (m *Manager) Create(ctx context.Context, req Request) (*Cert, error) {
 	case SourceSelf:
 	case SourceIPv64, SourceAlias, SourceHTTP, SourceDNS: // Let's Encrypt: wahlweise RSA (aeltere Geraete, z. B. DSM 6; #62)
 		if !validKeyType(req.KeyType) {
-			return nil, invalid("key_type", "ecdsa, rsa or rsa4096")
+			return nil, invalid("key_type", "ecdsa, ecdsa384, rsa or rsa4096")
 		}
 		if req.KeyType == KeyECDSA {
 			req.KeyType = ""
+		}
+		if err := m.keyTypeInCluster(ctx, req.KeyType); err != nil {
+			return nil, err
 		}
 	default:
 		req.KeyType = ""
@@ -750,6 +757,7 @@ func (m *Manager) Upload(ctx context.Context, certPEM, keyPEM string) (*Cert, er
 	}
 	m.refreshHold(ctx)
 	m.changed(ctx, ItemCertificates, id)
+	m.issued(id) // Abnehmer (DNS64): ggf. neueres Zertifikat mit denselben Namen (#287)
 	return m.Get(ctx, id)
 }
 
@@ -779,7 +787,7 @@ func (c *Cert) KeyTypeChangeable() bool {
 	return false
 }
 
-// SetKeyType aendert die Schluesselart (ecdsa, rsa, rsa4096). Das vorhandene Zertifikat bleibt, wie es ist; die
+// SetKeyType aendert die Schluesselart (ecdsa, ecdsa384, rsa, rsa4096). Das vorhandene Zertifikat bleibt, wie es ist; die
 // naechste Erneuerung holt es mit der neuen Schluesselart (#62).
 func (m *Manager) SetKeyType(ctx context.Context, id int64, kind string) error {
 	c, err := m.Get(ctx, id)
@@ -790,7 +798,10 @@ func (m *Manager) SetKeyType(ctx context.Context, id int64, kind string) error {
 		return invalid("key_type", "key type cannot be chosen for source %s", c.Source)
 	}
 	if !validKeyType(kind) {
-		return invalid("key_type", "ecdsa, rsa or rsa4096")
+		return invalid("key_type", "ecdsa, ecdsa384, rsa or rsa4096")
+	}
+	if err := m.keyTypeInCluster(ctx, kind); err != nil {
+		return err
 	}
 	switch {
 	case c.Source == SourceSelf && kind == "":
@@ -815,6 +826,8 @@ func (c *Cert) KeyTypeName() string {
 		return "RSA 2048"
 	case KeyRSA4096:
 		return "RSA 4096"
+	case KeyECDSA384:
+		return "ECDSA P-384"
 	}
 	return "ECDSA P-256"
 }
@@ -841,6 +854,7 @@ func (m *Manager) Delete(ctx context.Context, id int64, force bool) error {
 	m.unload(id)
 	m.refreshHold(ctx)
 	m.changedUID(ctx, ItemCertificates, uid, true)
+	m.issued(id) // Abnehmer (DNS64) suchen einen Nachfolger
 	return nil
 }
 

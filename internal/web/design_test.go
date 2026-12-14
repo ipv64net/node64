@@ -104,3 +104,27 @@ func TestDesignFor(t *testing.T) {
 		seen["k:"+d.Key], seen["n:"+d.Name] = true, true
 	}
 }
+
+// #297: /favicon.ico ohne Anmeldung (PNG, keine Weiterleitung), Anmeldeseite mit Icon-Verweis.
+func TestFavicon(t *testing.T) {
+	a := newTestApp(t)
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := c.Get(a.srv.URL + "/favicon.ico")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/png" || len(b) < 100 || string(b[1:4]) != "PNG" {
+		t.Fatalf("favicon: %d %q %d bytes", resp.StatusCode, resp.Header.Get("Content-Type"), len(b))
+	}
+	resp, err = http.Get(a.srv.URL + "/login") // frische Node: weiter zur Einrichtung, gleiches Geruest
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if !strings.Contains(string(b), `<link rel="icon" type="image/png" href="/static/img/favicon.png">`) {
+		t.Fatalf("page without icon link (%d)", resp.StatusCode)
+	}
+}

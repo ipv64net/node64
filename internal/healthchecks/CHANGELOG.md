@@ -1,5 +1,20 @@
 # Änderungen – Healthchecks
 
+## 3.4.1 – 2026-12-10
+
+### Behoben
+- Übersicht: Die Leiste „Ausgewählte“ (Pausieren, Tag, Anwenden) hatte keinen Abstand zur Tabelle darüber und zur Karte „Online-Messungen heute“ darunter (#323).
+
+## 3.4.0 – 2026-11-30
+
+### Neu
+- Statusseiten: neue Ansicht „Kacheln mit Details“. Monitor64-Systeme erscheinen als Kachel wie in der Monitor64-Übersicht: Balken für CPU, RAM und den vollsten Datenträger, dazu der CPU-Verlauf der letzten 24 Stunden. Einzeln aufgenommene Dienste zeigen ihre Messwerte mit Schwelle (z. B. ausstehende Updates) und deren Verlauf. Die Werte stehen auch in `status.json`; ohne aktuellen Stand fehlen sie (kein Wert statt 0). Nur diese Ansicht gibt die Werte frei, Liste, Kacheln und Kompakt zeigen weiter nur den Zustand (#218).
+
+## 3.3.4 – 2026-11-28
+
+### Behoben
+- Die stündliche Verdichtung rechnet die Tageswerte nur noch für die letzten zwei Tage neu statt für die ganze Aufbewahrung der Einzelmessungen. Bei vielen Checks las sie bisher jede Stunde Millionen Zeilen; die Platte war minutenlang ausgelastet, Cluster-Abgleich und Monitor64 liefen in Zeitüberschreitungen (#294). Beim Start der Node wird wie bisher alles neu gerechnet.
+
 ## 3.3.3 – 2026-11-25
 
 ### Behoben

@@ -526,6 +526,31 @@ im Tunnel-Client (`SetEdges` passt die Verbindungen bleibender Server an). Tests
   verschlüsselt abgelegt.
 - Schutz der Server: nicht angemeldete Tunnel-Verbindungen nach 5 s zu, Limits je IP, ipv64-Blocklisten, Sperre
   je Account/Host von ipv64 aus (Missbrauch).
+- v64 Blocklist auf den Servern (cdn64-edge ab 0.23.0, `internal/cdnedge/v64.go`): Besucher, die die
+  Honeypot64-Sensoren der Community gemeldet haben, werden schon am Server abgewiesen. Geschaltet wird bei ipv64 für
+  alle Server (aus / nur zählen / sperren, Feld `v64` je Name in `edge/config`, wirkt binnen Sekunden); die Server
+  holen die Liste mit ihrer eigenen Anmeldung (`GET /cdn64o/edge/v64`), nicht mit einem Listen-Token. Die
+  Freigabeliste der Node (PROXY64, Zugriffslisten) und eine Zugriffsliste „nur diese erlauben“ gehen vor. Treffer
+  melden die Server je Name als `v64_hits`.
+- Betrieb der Server: Firewall mit Flutschutz, SSH nur mit Schlüssel, Kernel-Härtung (`deploy/server/edge-harden.sh`
+  im Portal-Git, seit 2026-12-08 auf srv07–srv10).
+- Beenden eines Servers (cdn64-edge ab 0.23.1): nach GOAWAY an die Nodes eine gemeinsame Frist von 20 s (`stopWithin`
+  in `internal/cdnedge/server.go`), davon höchstens 8 s für laufende Tunnel-Streams, der Rest für die Verbindungen
+  der Modi 2/3. Bleibt unter `TimeoutStopSec=30` des Dienstes; vorher 10 s + 20 s, volle Server wurden von systemd
+  hart beendet.
+- Fehlerseiten mit Ursache (cdn64-edge ab 0.24.0, `internal/cdnedge/errorcause.go`): Schaubild mit dem Weg der Anfrage
+  (Du → CDN64-Server → Node64 → Dienst, Modus 3 ohne Node64) und dem Zustand je Station, darunter „Was ist passiert?“
+  und „Was kannst du tun?“ für Besucher und Betreiber. Ursachen: Node nicht verbunden bzw. ohne Antwort (502), Ziel
+  nicht erreichbar / Zertifikat ungültig / keine öffentliche Adresse (Modus 3, 502), 5xx des Dienstes, Zugriffs- bzw.
+  Sperrliste und WAF (403), nur HTTPS (403), Name pausiert / Traffic aufgebraucht / gesperrt (503). Listen antworten
+  in Modus 1 auf Port 80 seitdem mit 403 statt 503. Antwort-Header `CDN64-Error-Page`: `off` = 5xx nicht ersetzen
+  (Ziel, Node, Nachbar), `node` = Seite des Nachbarn, dessen Node auch nicht verbunden ist. Modus 1 auf 443 bleibt
+  ohne Seite (TLS endet beim Kunden); 404, 421 und 429 bleiben schlicht.
+- cdn64-edge 0.24.1 (2026-12-14): derselbe Stand wie 0.24.0, gebaut mit Go 1.27.5 und `golang.org/x/net` 0.64.0,
+  `x/crypto` 0.61.0, `x/sys` 0.51.0 (vorher Go 1.27.4) – schließt sechs Schwachstellen der Go-Standardbibliothek
+  (GO-2026-7037, -7038, -7039, -7049, -7051, -7052). `/health` nennt den Go-Stand im Feld `go`.
+- cdn64-edge 0.24.2 (nicht ausgerollt): Scheitert bei bestehendem Tunnel nur der Stream zur Node (`openPeer`), zeigt
+  die Fehlerseite „Node64 antwortet nicht“ statt „nicht verbunden“ (Modus 1 auf Port 80 und Modus 2).
 - Logs auf den Servern ohne Inhalte, IPs nur für Limits/Statistik, kurze Aufbewahrung.
 - Modus 3: Ziele nur öffentlich erreichbare Adressen (Prüfung nach jeder Namensauflösung), keine Server-eigenen
   Adressen und Ports; Portmapper nur auf freigegebenen Port-Bereichen.

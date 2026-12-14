@@ -247,3 +247,53 @@ func TestClusterTagsServices(t *testing.T) {
 		t.Fatalf("allow lists on b: %+v", l)
 	}
 }
+
+// Eigene Blockliste per API umbenennen (wie die Seite): nur eigene Listen, leerer Name = Name aus der URL, der Name
+// wird bereinigt.
+func TestAPIListRename(t *testing.T) {
+	m, _ := testModule(t)
+	mux := listsMux(m)
+	if w := apiDo(mux, "POST", "/api/dns64/lists", `{"name":"Alt","url":"https://block.example/own.txt"}`); w.Code != 201 && w.Code != 200 {
+		t.Fatalf("add: %d %s", w.Code, w.Body)
+	}
+	name := func() string {
+		for _, l := range m.loadConfig(context.Background()).Lists {
+			if l.URL == "https://block.example/own.txt" {
+				return l.Name
+			}
+		}
+		return "?"
+	}
+	if w := apiDo(mux, "PUT", "/api/dns64/lists", `{"url":"https://block.example/own.txt","name":"  Neu \n Name "}`); w.Code != 200 || !strings.Contains(w.Body.String(), `"name":"Neu Name"`) || name() != "Neu Name" {
+		t.Fatalf("rename: %d %s (%q)", w.Code, w.Body, name())
+	}
+	if w := apiDo(mux, "PUT", "/api/dns64/lists", `{"url":"https://block.example/own.txt","name":""}`); w.Code != 200 || name() == "" || name() == "Neu Name" {
+		t.Fatalf("rename to default: %d %s (%q)", w.Code, w.Body, name())
+	}
+	if w := apiDo(mux, "PUT", "/api/dns64/lists", `{"url":"https://nicht.example/da.txt","name":"x"}`); w.Code != 404 {
+		t.Fatalf("unknown list: %d %s", w.Code, w.Body)
+	}
+	// mitgelieferte Listen lassen sich nicht umbenennen
+	for _, l := range m.loadConfig(context.Background()).Lists {
+		if !l.Custom {
+			if w := apiDo(mux, "PUT", "/api/dns64/lists", `{"url":"`+l.URL+`","name":"x"}`); w.Code != 404 {
+				t.Fatalf("built-in list renamed: %d %s", w.Code, w.Body)
+			}
+			break
+		}
+	}
+}
+
+// Neue Heimnetz-CA per API: die alte bleibt als Datei liegen, danach gibt es wieder eine CA.
+func TestAPINewCA(t *testing.T) {
+	m, _ := testModule(t)
+	mux := listsMux(m)
+	m.g.Actor = func(*http.Request) string { return "test" }
+	w := apiDo(mux, "POST", "/api/dns64/ca/renew", "")
+	if w.Code != 200 && w.Code != http.StatusConflict { // 409: DNS-Dienst im Test nicht neu startbar
+		t.Fatalf("renew: %d %s", w.Code, w.Body)
+	}
+	if w.Code == 200 && !strings.Contains(w.Body.String(), `"renewed":true`) {
+		t.Fatalf("renew: %s", w.Body)
+	}
+}

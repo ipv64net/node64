@@ -1,6 +1,9 @@
 package eval
 
-import "time"
+import (
+	"reflect"
+	"time"
+)
 
 // Arten von Zahlenwerten (Standard-Schwellen, Plan "Standard-Schwellen"). Einheiten: %, °C, Sekunden, Tage.
 const (
@@ -9,6 +12,9 @@ const (
 	KindMemUsed       = "mem.used"       // RAM belegt in %
 	KindGuestMem      = "guest.mem"      // RAM einer VM aus Sicht des Hypervisors in % (zaehlt den Cache des Gastes mit)
 	KindSwapUsed      = "swap.used"      // Swap belegt in %
+	KindSwapIn        = "swap.in"        // Swap einlagern in Seiten/s (Linux, #327)
+	KindSwapOut       = "swap.out"       // Swap auslagern in Seiten/s (Linux, nur Anzeige)
+	KindMemPressure   = "mem.pressure"   // Speicherdruck in % (Linux PSI: some avg60)
 	KindFSUsed        = "fs.used"        // Dateisystem belegt in % (oder GB frei)
 	KindFSInodes      = "fs.inodes"      // Inodes eines Dateisystems belegt in %
 	KindStoreUsed     = "store.used"     // Datastore/Pool belegt in % (oder GB frei)
@@ -35,6 +41,7 @@ const (
 	KindBondLACP        = "bond.lacp_mismatch"   // LACP-Partner/Aggregator passt nicht
 	KindUPSOnBattery    = "ups.on_battery"       // USV auf Batterie
 	KindUpdatesSecurity = "updates.security"     // Sicherheitsupdates ausstehend
+	KindUpdatesPending  = "updates.pending"      // Updates ausstehend, auch ohne Sicherheitsupdate (Standard aus, #302)
 	KindRebootRequired  = "reboot.required"      // Neustart noetig
 	KindFirmwareUpdate  = "firmware.update"      // Geraet: Firmware-Update verfuegbar (FRITZ!Box, MikroTik, UniFi)
 	KindGuestDown       = "guest.down"           // Gast/Container laeuft nicht, obwohl er soll
@@ -57,6 +64,7 @@ const (
 	KindPoEFault        = "poe.fault"            // PoE-Port ueberlastet bzw. fehlerhaft
 	KindTrapReceived    = "trap.received"        // SNMP-Trap empfangen (bis quittiert)
 	KindServiceGone     = "svc.vanished"         // Dienst verschwunden (bleibt bis "Entfernen")
+	KindDiskGone        = "disk.vanished"        // Platte nicht mehr vorhanden (statt svc.vanished, Standard kritisch)
 	KindAccessFailed    = "access.failed"        // einzelner Zugang antwortet nicht
 	KindCtrUnhealthy    = "ctr.unhealthy"        // Container meldet unhealthy
 	KindBackupOld       = "backup.old"           // letztes Backup einer Gruppe zu alt (PBS)
@@ -74,6 +82,30 @@ const UnknownAfter = 3
 
 // DefaultHyst ist die Standard-Hysterese (2 Einheiten: 2 Prozentpunkte, 2 °C).
 const DefaultHyst = 2.0
+
+// swapUsedStd ist der Standard fuer "Swap belegt": Warnung ab 50 %, kritisch ab 80 %. Er gilt fuer alle Quellen, die
+// nur den Fuellstand kennen (Windows, FreeBSD, SNMP, aeltere Agents) - dort ist ein voller Swap das einzige Zeichen.
+func swapUsedStd() Rule { return num(L(50), L(80), Up, 5*time.Minute, DefaultHyst) }
+
+// swapUsedSoft gilt statt swapUsedStd, wenn der Host Swap-Aktivitaet oder Speicherdruck mitliefert (Linux mit Agent
+// ab 0.1.13 oder SSH, #327): ein voller Swap allein ist dann nur eine Warnung ab 80 % - Linux lagert auch bei viel
+// freiem RAM aus; den Alarm geben swap.in und mem.pressure.
+func swapUsedSoft() Rule { return num(L(80), LOff(), Up, 5*time.Minute, DefaultHyst) }
+
+// StdFor liefert die Standard-Tabelle fuer die Schwelle einer Messgroesse. soft: der Host liefert zu "Swap belegt"
+// auch Aktivitaetswerte (model.Metric.Soft) - dann gilt swapUsedSoft, solange in std der eingebaute Standard steht.
+// Hat der Nutzer den Standard geaendert, gelten seine Werte fuer alle Hosts.
+func StdFor(std Table, kind string, soft bool) Table {
+	if !soft || kind != KindSwapUsed {
+		return std
+	}
+	if cur, ok := std[kind]; !ok || !reflect.DeepEqual(cur, Defaults()[kind]) {
+		return std
+	}
+	r := swapUsedSoft()
+	r.WarnFree, r.CritFree = LOff(), LOff() // wie Defaults() fuer Zahlenregeln
+	return Table{kind: r}
+}
 
 func num(warn, crit *Limit, dir Direction, dur time.Duration, hyst float64) Rule {
 	return Rule{Warn: warn, Crit: crit, Dir: &dir, For: D(dur), Hyst: F(hyst)}
@@ -117,7 +149,10 @@ func Defaults() Table {
 		KindFSTrendDays:   num(L(7), L(2), Down, 0, 1),
 		KindMemUsed:       num(L(80), L(90), Up, 5*m, DefaultHyst),
 		KindGuestMem:      num(LOff(), LOff(), Up, 5*m, DefaultHyst), // nur Anzeige: der Wert enthaelt den Cache des Gastes
-		KindSwapUsed:      num(L(50), L(80), Up, 5*m, DefaultHyst),
+		KindSwapUsed:      swapUsedStd(),                             // ohne Aktivitaetswerte; mit ihnen gilt swapUsedSoft (StdFor, #327)
+		KindSwapIn:        num(L(50), L(500), Up, 10*m, 5),           // laufende Prozesse warten auf eingelagerte Seiten
+		KindSwapOut:       num(LOff(), LOff(), Up, 10*m, 5),          // nur Anzeige: Auslagern allein bremst nicht
+		KindMemPressure:   num(L(10), L(30), Up, 5*m, DefaultHyst),
 		KindCPUUtil:       num(L(90), L(95), Up, 15*m, DefaultHyst),
 		KindLoadCore:      num(L(2), L(4), Up, 15*m, 0.2),
 		KindDiskTemp:      num(L(50), L(60), Up, 5*m, DefaultHyst),
@@ -139,6 +174,7 @@ func Defaults() Table {
 		KindBondLACP:        stateRule(SevWarn, 0),
 		KindUPSOnBattery:    stateRule(SevWarn, 0),
 		KindUpdatesSecurity: stateRule(SevWarn, 24*time.Hour),
+		KindUpdatesPending:  stateRule(SevOff, 24*time.Hour), // wer jedes Update sehen will, stellt sie auf Warnung (#302)
 		KindRebootRequired:  stateRule(SevWarn, 24*time.Hour),
 		// Firmware von Geraeten spielt sich nicht wie apt-Sicherheitsupdates von selbst ein: sofort melden
 		KindFirmwareUpdate:  stateRule(SevWarn, 0),
@@ -162,6 +198,7 @@ func Defaults() Table {
 		KindPoEFault:        stateRule(SevWarn, 0),
 		KindTrapReceived:    stateRule(SevWarn, 0),
 		KindServiceGone:     stateRule(SevWarn, 0),
+		KindDiskGone:        stateRule(SevCrit, 0),
 		KindAccessFailed:    stateRule(SevWarn, 0),
 		KindCtrUnhealthy:    stateRule(SevWarn, 0),
 		KindBackupOld:       stateRule(SevWarn, 0),

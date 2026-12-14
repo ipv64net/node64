@@ -133,6 +133,7 @@ func newFwdAuth(kind string, cfg ForwardAuth) *fwdAuth {
 		base := &url.URL{Scheme: u.Scheme, Host: u.Host}
 		f.callback = &httputil.ReverseProxy{
 			Rewrite: func(pr *httputil.ProxyRequest) {
+				pr.Out.URL.RawQuery = pr.In.URL.RawQuery // Parameter mit ";" nicht verlieren (wie proxy.go)
 				pr.SetURL(base)
 				pr.Out.Host = pr.In.Host // der Dienst baut seine Weiterleitungen mit dem Namen des Hosts
 				pr.SetXForwarded()

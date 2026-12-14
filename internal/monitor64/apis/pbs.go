@@ -21,7 +21,9 @@ import (
 //	/admin/sync, /admin/gc        (GC aelterer Versionen je Datastore: /admin/datastore/{store}/gc-job-status)
 //
 // Alle 10 min je Datastore /admin/datastore/{store}/namespace und /groups?ns= (Alter des letzten Backups je Gruppe,
-// backup:<store>/[<ns>/]<typ>/<id>); SMART 30 min, Updates 60 min wie bei Proxmox VE.
+// backup:<store>/[<ns>/]<typ>/<id>); SMART 30 min, Updates 60 min wie bei Proxmox VE. Die Gruppen kommen am Ende der
+// Runde mit der restlichen Zeit (grosse Datastores antworten langsam); sind sie nicht lesbar, gilt das Urteil vom
+// letzten Lesen weiter (kein "Backup zu alt" aus einem veralteten Stand).
 
 const pbsNode = "localhost"
 
@@ -48,14 +50,15 @@ type PBS struct {
 	client *proxmox.Client
 	now    func() time.Time
 
-	mu       sync.Mutex
-	groupsAt time.Time
-	groups   map[string][]pbsGroup // Datastore -> Gruppen (alle Namespaces)
-	disks    slowDisks
-	updates  slowUpdates
-	gcPerDS  bool              // /admin/gc fehlt: GC-Status je Datastore
-	gcUntil  time.Time         // GC-Status gar nicht vorhanden: bis dahin nicht fragen
-	jobLast  map[string]pbsJob // Job-Schluessel -> letzter beendeter Lauf (waehrend ein Job laeuft)
+	mu         sync.Mutex
+	groups     map[string][]pbsGroup // Datastore -> Gruppen (alle Namespaces)
+	groupsRead map[string]time.Time  // Datastore -> wann die Gruppen zuletzt gelesen wurden
+	groupsTry  map[string]time.Time  // Datastore -> nach einem Fehler nicht vor diesem Zeitpunkt neu lesen
+	disks      slowDisks
+	updates    slowUpdates
+	gcPerDS    bool              // /admin/gc fehlt: GC-Status je Datastore
+	gcUntil    time.Time         // GC-Status gar nicht vorhanden: bis dahin nicht fragen
+	jobLast    map[string]pbsJob // Job-Schluessel -> letzter beendeter Lauf (waehrend ein Job laeuft)
 }
 
 // NewPBS baut den Sammler (prueft Adressen, Token-Format und Pin; fragt noch nichts ab).
@@ -64,7 +67,8 @@ func NewPBS(cfg PBSConfig) (*PBS, error) {
 	if err != nil {
 		return nil, foreignErr(err, cfg.Secret)
 	}
-	return &PBS{cfg: cfg, client: c, now: time.Now, groups: map[string][]pbsGroup{}, jobLast: map[string]pbsJob{}}, nil
+	return &PBS{cfg: cfg, client: c, now: time.Now, groups: map[string][]pbsGroup{}, groupsRead: map[string]time.Time{},
+		groupsTry: map[string]time.Time{}, jobLast: map[string]pbsJob{}}, nil
 }
 
 func (p *PBS) timeout() time.Duration {
@@ -157,16 +161,15 @@ func (p *PBS) Collect(ctx context.Context) ([]model.Service, error) {
 		use = nil
 	}
 	sort.Slice(use, func(i, j int) bool { return use[i].Store < use[j].Store })
-	if useErr == nil && (p.groupsAt.IsZero() || now.Sub(p.groupsAt) >= slowEvery) {
-		p.fetchGroups(ctx, use, part)
-		p.groupsAt = now
+	out = append(out, p.jobs(ctx, now, use, useErr == nil, part)...)
+	out = append(out, p.disks.collect(ctx, p.client, pbsNode, now, p.cfg.SmartEvery, p.cfg.NoSmart, func(d diskEntry) string { return d.dev() }, part)...)
+	if useErr == nil { // zuletzt: die Gruppen duerfen den Rest der Runde brauchen, ohne Jobs und Platten zu verdraengen
+		p.fetchGroups(ctx, use, now, part)
 	}
 	for _, u := range use {
 		out = append(out, p.datastoreService(u))
 	}
 	out = append(out, p.backupServices(now)...)
-	out = append(out, p.jobs(ctx, now, use, useErr == nil, part)...)
-	out = append(out, p.disks.collect(ctx, p.client, pbsNode, now, p.cfg.SmartEvery, p.cfg.NoSmart, func(d diskEntry) string { return d.dev() }, part)...)
 	sortServices(out)
 	return out, part.result()
 }
@@ -201,27 +204,49 @@ func (p *PBS) datastoreService(u pbsUsage) model.Service {
 	return s
 }
 
-// fetchGroups liest die Gruppen aller Namespaces je Datastore; Fehler lassen den vorigen Stand des Datastores stehen.
-func (p *PBS) fetchGroups(ctx context.Context, use []pbsUsage, part *partial) {
-	next := map[string][]pbsGroup{}
+// fetchGroups liest die Gruppen aller Namespaces der Datastores, deren Stand aelter als slowEvery ist - den aeltesten
+// zuerst, solange die Runde noch Zeit hat (der Rest folgt in der naechsten Runde). Fehler lassen den vorigen Stand des
+// Datastores stehen (backupServices urteilt dann zum Zeitpunkt des letzten Lesens) und werden nach groupsRetry neu
+// versucht. Nicht mehr vorhandene Datastores fallen weg.
+func (p *PBS) fetchGroups(ctx context.Context, use []pbsUsage, now time.Time, part *partial) {
+	have := map[string]bool{}
+	var due []string
 	for _, u := range use {
+		have[u.Store] = true
 		if strings.TrimSpace(u.Error) != "" || u.Mount == "notmounted" {
-			if old, ok := p.groups[u.Store]; ok {
-				next[u.Store] = old
-			}
+			continue // nicht lesbar bzw. Wechselmedium ausgehaengt: voriger Stand bleibt
+		}
+		read, ok := p.groupsRead[u.Store]
+		if ok && now.Sub(read) < slowEvery || now.Before(p.groupsTry[u.Store]) {
 			continue
 		}
-		g, err := p.storeGroups(ctx, u.Store)
-		if err != nil {
-			part.add("groups "+model.Raw(u.Store), err, "backup:"+u.Store+"/")
-			if old, ok := p.groups[u.Store]; ok {
-				next[u.Store] = old
-			}
-			continue
-		}
-		next[u.Store] = g
+		due = append(due, u.Store)
 	}
-	p.groups = next
+	for st := range p.groups {
+		if !have[st] {
+			delete(p.groups, st)
+			delete(p.groupsRead, st)
+			delete(p.groupsTry, st)
+		}
+	}
+	sort.SliceStable(due, func(i, j int) bool { return p.groupsRead[due[i]].Before(p.groupsRead[due[j]]) })
+	for _, st := range due {
+		left := groupsTimeout
+		if dl, ok := ctx.Deadline(); ok {
+			left = min(left, time.Until(dl)-time.Second)
+		}
+		if left < groupsMinBudget {
+			return // keine Zeit mehr in dieser Runde: naechste Runde (dann als erste)
+		}
+		g, err := p.storeGroups(proxmox.WithRequestTimeout(ctx, left), st)
+		if err != nil {
+			part.add("groups "+model.Raw(st), err, "backup:"+st+"/")
+			p.groupsTry[st] = now.Add(groupsRetry)
+			continue
+		}
+		p.groups[st], p.groupsRead[st] = g, now
+		delete(p.groupsTry, st)
+	}
 }
 
 const pbsMaxNS = 50 // Namespaces je Datastore hoechstens
@@ -263,7 +288,10 @@ func (p *PBS) storeGroups(ctx context.Context, store string) ([]pbsGroup, error)
 	return out, nil
 }
 
-// backupServices: je Gruppe das Alter des letzten Backups (backup_old ueber der Grenze).
+// backupServices: je Gruppe das Alter des letzten Backups (backup_old ueber der Grenze). Sind die Gruppen eines
+// Datastores seit laengerem nicht lesbar (Zeitueberschreitung, Datastore ausgehaengt), ist ihr Stand veraltet: ein
+// inzwischen gelaufenes Backup steht nicht darin. Dann gilt das Urteil zum Zeitpunkt des letzten Lesens weiter - sonst
+// wuerde das Alter immer weiter wachsen und "Backup zu alt" melden bzw. stehen bleiben, obwohl das Backup lief.
 func (p *PBS) backupServices(now time.Time) []model.Service {
 	maxAge := p.maxAge()
 	stores := make([]string, 0, len(p.groups))
@@ -273,6 +301,10 @@ func (p *PBS) backupServices(now time.Time) []model.Service {
 	sort.Strings(stores)
 	var out []model.Service
 	for _, st := range stores {
+		asOf, held := now, ""
+		if read, ok := p.groupsRead[st]; ok && now.Sub(read) > slowEvery+groupsGrace {
+			asOf, held = read, " · "+model.T("monitor64.txt.pbs_groups_held", "n", int(now.Sub(read)/time.Minute))
+		}
 		for _, g := range p.groups[st] {
 			if g.Type == "" || g.ID == "" {
 				continue
@@ -294,12 +326,14 @@ func (p *PBS) backupServices(now time.Time) []model.Service {
 				out = append(out, s)
 				continue
 			}
-			age := now.Sub(time.Unix(int64(g.Last), 0))
+			age := asOf.Sub(time.Unix(int64(g.Last), 0))
 			if age < 0 {
 				age = 0
 			}
-			s.Metrics = append(s.Metrics, model.Metric{Name: "age", Value: round2(age.Hours()), Unit: "h"})
-			s.Text = model.T("monitor64.txt.last_backup", "ago", model.Sub(agoText(age))) + " · " + model.T("monitor64.txt.snapshots", "n", fmt.Sprintf("%.0f", float64(g.Count)))
+			if held == "" { // veralteter Stand: kein Alter in den Verlauf
+				s.Metrics = append(s.Metrics, model.Metric{Name: "age", Value: round2(age.Hours()), Unit: "h"})
+			}
+			s.Text = model.T("monitor64.txt.last_backup", "ago", model.Sub(agoText(age))) + " · " + model.T("monitor64.txt.snapshots", "n", fmt.Sprintf("%.0f", float64(g.Count))) + held
 			if age > maxAge {
 				s.Facts = append(s.Facts, model.Fact{Code: "backup_old",
 					Text: model.T("monitor64.txt.last_backup_limit", "ago", model.Sub(agoText(age)), "limit", model.Sub(hoursText(maxAge)))})

@@ -96,6 +96,8 @@
 					<div class="d-flex flex-wrap align-items-center gap-1 mb-2">
 						<span class="small text-body-secondary me-1">{{.T "honeypot.cat.presets"}}</span>
 						{{range $d.CatPresets}}<button class="btn btn-sm btn-outline-secondary" type="submit" name="preset" value="{{.}}" formnovalidate>{{$.T (printf "honeypot.cat.preset.%s" .)}}</button>{{end}}
+						<span class="small text-body-secondary ms-2 me-1" title="{{$.T "honeypot.cat.roles_hint"}}">{{.T "honeypot.cat.roles"}}</span>
+						{{range $d.CatRoles}}<button class="btn btn-sm btn-outline-secondary" type="submit" name="preset" value="{{.}}" formnovalidate title="{{$.T "honeypot.cat.roles_hint"}}">{{$.T (printf "honeypot.cat.preset.%s" .)}}</button>{{end}}
 					</div>
 					{{if eq $d.Cfg.Profile "proxy"}}<input type="hidden" name="proxy_only" value="1">
 					<div class="alert alert-info small py-2"><i class="bi bi-diagram-3"></i> {{.T "honeypot.cat.proxy_hint"}} <a href="/cdn64/security#honeypot">{{.T "honeypot.cat.proxy_link"}}</a></div>{{end}}
@@ -182,6 +184,18 @@
 					</select>
 					{{with index $d.Errors "start_page"}}<div class="invalid-feedback">{{.}}</div>{{end}}
 					<div class="form-text">{{.T "honeypot.start.hint"}}</div>
+				</div>
+				<input type="hidden" name="bait_form" value="1">
+				<div class="form-check mb-3">
+					<input class="form-check-input" type="checkbox" id="bait" name="bait" value="1"{{if not $d.Cfg.NoBait}} checked{{end}}>
+					<label class="form-check-label" for="bait">{{.T "honeypot.settings.bait"}}</label>
+					<div class="form-text mt-0">{{.T "honeypot.settings.bait_hint"}}</div>
+				</div>
+				<div class="form-check mb-3">
+					<input class="form-check-input" type="checkbox" id="commands" name="commands" value="1"{{if $d.Cfg.Commands}} checked{{end}}>
+					<label class="form-check-label" for="commands">{{.T "honeypot.settings.commands"}}</label>
+					<div class="form-text mt-0">{{.T "honeypot.settings.commands_hint"}}</div>
+					<div class="form-text mt-0 text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{.T "honeypot.settings.commands_warn"}}</div>
 				</div>
 				<div class="mb-3">
 					<label class="form-label" for="country">{{.T "honeypot.country.title"}}</label>

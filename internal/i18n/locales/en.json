@@ -517,6 +517,8 @@
     },
     "new": "Add proxy host",
     "edit": "Edit proxy host",
+    "duplicate": "Duplicate",
+    "duplicate_hint": "New host with all settings of this host – just enter the names (a fixed certificate is not copied)",
     "tab_details": "Details",
     "check_now": "Check targets",
     "checking": "Targets are being checked.",
@@ -848,6 +850,7 @@
         "tls_hint": "With a certificate the stream accepts TLS and forwards unencrypted to the target.",
         "proxy_protocol": "PROXY protocol to the target (TCP only)",
         "bw_hint": "Bandwidth for all connections of this stream together, empty or 0 = unlimited. Above it traffic is throttled, not cut. Also applies via CDN64.",
+        "probe_hint": "For TCP the node opens a short connection to the target every minute and shows whether it is reachable (UDP cannot be checked). Turn it off for targets that dislike or log such connections: then no “unreachable” badge and no connection to the target.",
 
         "bw_title": "Bandwidth of the stream (download/upload)"
       },
@@ -1001,6 +1004,8 @@
     "bl": {
       "title": "ipv64 blocklists",
       "active": "active",
+      "pending": "not loaded yet",
+      "pending_hint": "Something enabled is not loaded yet and rejects nobody until then. Node64 retries at short intervals; the affected list shows the reason.",
       "off": "off",
       "hint": "Lists of malicious IP addresses from ipv64.net for all proxy hosts and streams. Rejected right at connection setup (HTTP on port 80 per request), before any access list. Let’s Encrypt validations (HTTP-01 on /.well-known/acme-challenge/) are exempt. Private networks are never listed.",
       "blocked": "{n} rejected",
@@ -1034,7 +1039,7 @@
         "aws": "all Amazon AWS networks: blocks bots and scanners from data centers",
         "gcp": "Google Cloud customer networks: blocks bots and scanners from data centers",
         "cloudflare": "Cloudflare networks: do not enable if a host is behind Cloudflare",
-        "v64": "Attackers reported by the community's ipv64 honeypots, across all services",
+        "v64": "Attackers reported by the community's ipv64 honeypots, across all services; updated every 30 minutes. Only for ipv64 accounts with a plan from Home / Supporter or with an active Honeypot64 sensor",
         "ai_bots": "official networks of AI crawlers (OpenAI, Perplexity, Common Crawl, Mistral, Google-Agent), including user fetchers such as ChatGPT-User"
       },
       "cat": {
@@ -1043,17 +1048,16 @@
         "honeypot": "ipv64 Honeypot",
         "ai": "AI bots"
       },
-      "token": "List token for live lists",
+      "token": "List token for the v64 Blocklist",
       "token_placeholder": "List token from your ipv64 account (32 characters)",
-      "token_hint": "PROXY64 fetches the live v64 Blocklist automatically via the ipv64 API key if your account is entitled. Only enter a list token to use a different one; empty = unchanged.",
+      "token_hint": "The v64 Blocklist appears in the selection as soon as your ipv64 account gets it: a plan from Home / Supporter or a Honeypot64 sensor that reported within the last 7 days. PROXY64 asks for that with the central ipv64 API key and fetches the token itself. Only enter one here if you want to use the list token of another account; empty = unchanged.",
       "token_set": "Token stored.",
-      "token_deleted": "List token deleted, the honeypot lists are back to the daily version.",
-      "token_delete_confirm": "Delete the list token? The honeypot lists will then be loaded in the daily version.",
+      "token_deleted": "List token deleted. PROXY64 fetches the token via the ipv64 API key again.",
+      "token_delete_confirm": "Delete the list token? PROXY64 then fetches the token via the ipv64 API key again.",
       "err_token": "Check the list token: 32 characters, letters and digits only.",
       "edition_live": "live",
-      "edition_daily": "daily version",
-      "live_denied": "daily version – token without entitlement",
-      "live_error": "live download rejected ({err}), daily version loaded",
+      "live_failed": "ipv64 refused the fetch, the list blocks nothing at the moment. PROXY64 tries again on the next run.",
+      "token_bad": "ipv64 does not accept this list token ({err}): it is unknown (e.g. regenerated in the account) or its account does not get the v64 Blocklist. Enter the current token or delete it.",
       "token_auto": "Token fetched automatically with the central ipv64 API key."
     },
     "hp": {
@@ -1364,7 +1368,7 @@
     },
     "errpage": {
       "title": "Custom error page",
-      "hint": "Instead of the neutral error page, PROXY64 shows your HTML when the target is not reachable (502), overloaded (503) or not answering (504). Empty = neutral page.",
+      "hint": "Instead of the default page, PROXY64 shows your HTML when the target is not reachable (502), overloaded (503) or not answering (504). Empty = default page: it shows the path of the request as a diagram (you → CDN64 → Node64 → service) and mentions Node64.",
       "html": "Error page HTML",
       "html_hint": "The whole page, at most 64 KB. {{STATUS}} is replaced by the status code, {{HOST}} by the name. Embed images and fonts (data:) – the target is not reachable then.",
       "override": "Also replace errors of the target (5xx)",
@@ -1529,7 +1533,7 @@
     "your_domains": "Your ipv64 domains:",
     "alias_zone": "Target domain at ipv64",
     "alias_prefix": "Prefix (optional)",
-    "alias_hint": "Create this CNAME for each name at your provider. Node64 checks it before the request.",
+    "alias_hint": "Create this CNAME for each name at your provider. Node64 checks it before the request. Names in your ipv64 account need none – Node64 sets the record there directly.",
     "staging": "Test environment (staging)",
     "staging_hint": "For trying things out without rate limits; no browser trusts such certificates.",
     "request": "Request certificate",
@@ -1680,6 +1684,7 @@
     "upload_password_hint": "Only for encrypted keys or .pfx/.p12 files (those can also go straight into the certificate field). The password is not stored.",
     "self": {
       "key_type": "Key",
+      "p384_hint": "if policies require P-384",
       "hint": "Names and IP addresses, one per line, wildcards allowed. After each automatic renewal the certificate has to be trusted again – with an own CA only once."
     },
     "dnscheck": {
@@ -2357,7 +2362,7 @@
       "notify_ip": "Public address has changed",
       "notify_fail": "Update failed or target paused",
       "notify_limit": "Update limit almost or fully reached (at most once a day)",
-      "notify_hint": "Goes to this node’s default channels. Nothing is sent during quiet hours, the history still shows everything."
+      "notify_hint": "Goes to this node’s default channels. Nothing is sent during quiet hours, the history still shows everything. With DS-Lite and CGNAT (see connection) a changed IPv4 is not reported, only IPv6."
     },
     "checks": {
       "title": "Recent checks",
@@ -3092,7 +3097,9 @@
         "nodata": "No data",
         "section_checks": "Services",
         "section_systems": "Systems",
-        "group_other": "Other"
+        "group_other": "Other",
+        "spark": "{name}, last 24 h",
+        "spark_max": "max {value}"
       },
       "hint": "Public status pages from your health checks: only names, state, uptime, incidents, maintenance and announcements – never targets, IPs or error messages.",
       "empty": "No status page yet. Status pages are off until you create one and switch it on.",
@@ -3123,6 +3130,8 @@
       "layout_list": "List",
       "layout_tiles": "Tiles (monitor/TV)",
       "layout_compact": "Compact (for embedding)",
+      "layout_details": "Tiles with details (Monitor64 values)",
+      "layout_hint": "“Tiles with details” shows CPU, RAM, disk and the CPU history of the last 24 hours for Monitor64 systems and the measured values of single services – publicly on the page and in status.json.",
       "lang": "Language",
       "lang_auto": "like browser",
       "accent": "Accent colour",
@@ -4236,6 +4245,8 @@
       "rebind_hint": "Answers from the internet must not return addresses of your home network (private, ULA, loopback, link-local) for public names – otherwise a website could send the browser to your router, NAS or camera. Exempt: own records, local zones and names, forwards, releases, ipv64 domains and plex.direct. The query log shows “rebinding protection”.",
       "rebind_allow": "More suffixes without rebinding protection",
       "rebind_allow_hint": "One per line, e.g. your own domain if its public records point to devices in your home network. The suffixes of the Docker labels apply automatically.",
+      "split": "CDN64 names in the home network straight to the node",
+      "split_hint": "Names served via CDN64 online (PROXY64 hosts with CDN64, also status pages) are answered by DNS64 with the node's address for devices in the same network – the request then does not go out to the internet and back. These answers are not listed under “Own DNS records”; the query log calls them “CDN64 in the home network”. Off: normal answer via the CDN64 servers.",
       "firefox_canary_hint": "DNS64 does not resolve use-application-dns.net; Firefox then switches off its built-in DoH and asks DNS64 – otherwise Firefox bypasses blocklists and groups. On by default, like Pi-hole.",
       "title": "Settings",
       "port": "DNS port",
@@ -4329,6 +4340,8 @@
       "reason_safesearch": "SafeSearch → {target} (group {group})",
       "reason_canary": "Firefox DoH switched off",
       "reason_rebind": "Rebinding protection: home network addresses removed (exception in the settings or release)",
+      "reason_split": "CDN64 in the home network: address of the node (can be turned off in the settings)",
+      "reason_ddr": "Search for an encrypted resolver (resolver.arpa): answered here, not forwarded",
       "reason_bypass_icloud": "iCloud Private Relay off (group {group})",
       "reason_group": "blocked for group {group} ({domain})",
       "reason_cat": "category {cat} (group {group})",
@@ -4717,7 +4730,8 @@
       "valid_until": "valid until {date}",
       "cert_central": "From the certificate management",
       "cert_id": "Certificate",
-      "cert_central_hint": "Certificates (Let's Encrypt, own CA) are managed in the certificate management; it renews them and DNS64 picks them up without a restart.",
+      "cert_central_hint": "Certificates (Let's Encrypt, own CA) are managed in the certificate management; it renews them and DNS64 picks them up without a restart – also a newly uploaded certificate from the same CA with the same names.",
+      "apple_825": "This certificate is valid for more than 825 days. iPhone, iPad and Mac reject it for encrypted DNS (DoH/DoT), even from your own CA – browsers do not show this. For Apple devices use a certificate valid for at most 825 days.",
       "cert_manage": "Manage certificates",
       "central_have": "Certificate from the certificate management: {name} ({issuer}), valid until {date}.",
       "cert_acme": "Let's Encrypt (ipv64 domain)"
@@ -4894,6 +4908,11 @@
       "prometheus": "Metrics are available at /api/metrics (node64_honeypot_*).",
       "report": "Report to ipv64",
       "report_hint": "Every 10 minutes attacker IPs, kinds, ports and samples (e.g. credentials, paths) go to ipv64 – never your own IP or private networks. They feed the v64 Blocklist.",
+      "bait": "Serve bait files",
+      "bait_hint": "On paths such as /.env, /.git/config or /backup.sql the web traps serve a small made-up file with bait credentials that exist only on this sensor. If such a value later shows up at a trap, the event token:used appears. Off = 403 or 404 as before.",
+      "commands": "SSH and Telnet: accept commands",
+      "commands_hint": "A fixed share of credentials appears to work at the SSH and Telnet traps. The trap records what the bot sends next (commands and addresses it wants to load malware from) and disconnects. Nothing is executed or downloaded, forwarding is refused.",
+      "commands_warn": "The server then looks like a compromised device and attracts more traffic.",
       "local_block": "Block detected attackers in PROXY64 (local block list)",
       "local_block_hint": "Detected attackers are blocked by PROXY64 at once for all hosts and streams, even without reporting to ipv64. Duration and list:",
       "local_block_link": "PROXY64 → Security",
@@ -5089,13 +5108,21 @@
       "saved_as": "saved: {profile}",
       "intro": "Switch on what should be online. Port and bait can be changed; the state shows whether the port is free, open or used by another part of Node64.",
       "presets": "Template:",
+      "roles": "Device role:",
+      "roles_hint": "Fills the table with a coherent selection for one device – an address with a great many different services stands out as a trap. Nothing is saved until you click “Save”.",
       "preset": {
         "minimal": "Minimal",
         "standard": "Standard",
         "full": "Full",
         "free": "Switch on all free",
         "none": "All off",
-        "proxy": "Only via PROXY64"
+        "proxy": "Only via PROXY64",
+        "role_nas": "NAS",
+        "role_virt": "Virtualisation host",
+        "role_web": "Web and developer server",
+        "role_router": "Router",
+        "role_smarthome": "Smart home",
+        "role_office": "Office (Windows network)"
       },
       "unsaved": "Template applied – not saved yet. Check it and confirm with “Save”.",
       "on": "On",
@@ -5151,7 +5178,11 @@
         "winbox": "MikroTik Winbox",
         "smtps": "SMTP over TLS (SMTPS): logins recorded and rejected, no relay",
         "imaps": "IMAP over TLS (IMAPS): logins recorded and rejected",
-        "pop3s": "POP3 over TLS (POP3S): logins recorded and rejected"
+        "pop3s": "POP3 over TLS (POP3S): logins recorded and rejected",
+        "socks": "SOCKS proxy (bots looking for open proxies)",
+        "smb": "SMB / Windows shares (sign-in with user, domain and computer name)",
+        "ldap": "LDAP directory (sign-in, search requests)",
+        "mongodb": "MongoDB without access control (delete commands and ransom notes are only recorded)"
       },
       "tcp": {
         "445": "SMB / Windows shares (connection, first bytes)",
@@ -5173,9 +5204,11 @@
         "portainer": "Portainer",
         "homeassistant": "Home Assistant",
         "webmin": "Webmin",
-        "docker": "Docker API without TLS",
-        "elastic": "Elasticsearch API",
-        "kubelet": "Kubernetes kubelet API"
+        "docker": "Open Docker API (which image and command a bot wants to start)",
+        "elastic": "Open Elasticsearch (indices; deletions and ransom notes are only recorded)",
+        "kubelet": "Kubernetes kubelet with anonymous access (commands in pods are only recorded)",
+        "proxy": "Open HTTP proxy (CONNECT is refused)",
+        "ollama": "Open AI server (Ollama API)"
       },
       "persona": "Profile",
       "persona_default": "(default)",
@@ -5200,7 +5233,9 @@
       "title": "What was attacked",
       "decoys": "Decoys and detected devices",
       "decoy_page": "Decoy (login page)",
-      "decoy_device": "Detected device (login call)"
+      "decoy_device": "Detected device (login call)",
+      "cves": "Targeted vulnerabilities",
+      "cve_hint": "The request looked like an attempt on this vulnerability. Nothing was executed."
     },
     "group": {
       "login": "Login/brute force",
@@ -6807,6 +6842,7 @@
     "unit": {
       "days": "days",
       "min": "min",
+      "pages_s": "pages/s",
       "gb_free": "GB free",
       "decimal": "."
     },
@@ -7084,7 +7120,7 @@
       "unifi": "UniFi"
     },
     "sd": {
-      "vanished": "This service is no longer delivered. It stays a warning until you remove it.",
+      "vanished": "This service is no longer delivered. It stays reported (a disk as critical) until you remove it.",
       "pending_hint": "Short spikes trigger nothing: all measurements in the period must be above the threshold.",
       "trend": "Trend: full in about {n} days (linear fit over 7 days).",
       "threshold": "Threshold",
@@ -7117,6 +7153,8 @@
       "state_info": "State service: reports by fixed rules (e.g. SMART status, RAID degraded, bond member down).",
       "on_fault": "On fault",
       "display_name": "Display name",
+      "tile": "Show on the overview tile",
+      "tile_hint": "Instead of CPU, RAM and disk, this host's tile shows the services marked like this (at most 4), e.g. the toner of a printer – with a bar for percentages. Also applies to the status page view “Tiles with details”.",
       "hyst": "Hysteresis",
       "hyst_hint": "A warning from {v} only clears {h} below.",
       "access_info": "Access: {a} · polled every {i} · unknown after 3 intervals without data (notified)",
@@ -7359,6 +7397,9 @@
       "load_core": "Load per core",
       "mem_used": "RAM used",
       "swap_used": "Swap used",
+      "swap_in": "Swap in",
+      "swap_out": "Swap out",
+      "mem_pressure": "Memory pressure",
       "temp_system": "Temperature (system/CPU)",
       "fs_used": "File system / drive used",
       "store_used": "Volume / pool / datastore used",
@@ -7379,11 +7420,13 @@
       "bond_lacp_mismatch": "LACP partner/aggregator mismatch",
       "ups_on_battery": "UPS on battery",
       "updates_security": "Security updates pending (longer than 1 day)",
+      "updates_pending": "Updates pending, also without a security update (longer than 1 day; off by default)",
       "reboot_required": "Reboot required",
       "guest_down": "Guest or container not running although it should",
       "systemd_failed": "Failed systemd units",
       "winsvc_stopped": "Windows service stopped (automatic start, updaters ignored)",
       "svc_vanished": "Service vanished",
+      "disk_vanished": "Disk no longer present (removed or failed)",
       "access_failed": "An access method does not answer",
       "ctr_unhealthy": "Container reports “unhealthy”",
       "backup_old": "Last backup too old (PBS)",
@@ -7414,6 +7457,12 @@
       "mail_queue": "Mail queue: deferred mails",
       "fs_inodes": "File system: inodes used",
       "firmware_update": "Firmware update available"
+    },
+    "kindhint": {
+      "swap_used": "Default for hosts that only know the fill level (Windows, FreeBSD, SNMP, older agents). If a host also reports swap activity or memory pressure (Linux with agent 0.1.13 or newer, or SSH), it gets a warning from 80 % without a critical level – as long as the default 50 / 80 is set here. Your own values apply to all hosts.",
+      "swap_in": "Pages read back from swap per second: running processes are waiting for the disk. Linux only.",
+      "swap_out": "Pages written to swap per second. Harmless on its own, hence no threshold. Linux only.",
+      "mem_pressure": "Share of time in which processes wait for memory (PSI “some”, 60-second average). Linux only, kernel 4.20 or later."
     },
     "cat": {
       "system": "System",
@@ -7673,6 +7722,12 @@
       "prometheus_text": "Values and states are available under /api/metrics (same access as the other Node64 metrics): node64_monitor_host_up, node64_monitor_state and node64_monitor_value.",
       "backup": "Export and backup",
       "backup_text": "Monitor64 is fully contained in the node's config export and backup: hosts, access methods (encrypted), groups, tags, thresholds, notifications, maintenance, acknowledgements, problem history. The history (monitor64.db) is part of the backup “with statistics”.",
+      "key_text": "Monitor64 uses this key to sign in to SSH hosts and agents. Node64 generates it on first start on this machine (ed25519, randomness from the operating system) and stores it encrypted in its own database. You can use a key you generated yourself instead.",
+      "key_own": "Use own key",
+      "key_own_text": "It replaces the current key: agents are switched over automatically; for SSH hosts add the new line to authorized_keys afterwards (the old key keeps working there until then). In a cluster it applies to all nodes. Generate e.g. with: ssh-keygen -t ed25519 -N \"\" -f monitor64",
+      "key_own_label": "Private key (OpenSSH or PEM format, without passphrase; ed25519, ECDSA or RSA with at least 2048 bits)",
+      "key_own_use": "Use key",
+      "key_own_toast": "Own key set – the agents are being switched over.",
       "saved_toast": "Settings saved",
       "trap_port": "Trap port (UDP)",
       "trap_port_hint": "Default 162. Ports below 1024 need CAP_NET_BIND_SERVICE in the container – or e.g. 1162 with a port mapping 162→1162.",
@@ -7693,6 +7748,9 @@
     },
     "err": {
       "no_smart": "\"Query SMART values\" is only available for Proxmox VE, PBS, TrueNAS and the agent.",
+      "key_invalid": "Not a valid private key (OpenSSH or PEM format; ed25519, ECDSA or RSA).",
+      "key_encrypted": "The key is protected by a passphrase. Please use a key without passphrase – Node64 stores it encrypted.",
+      "key_weak": "RSA keys need at least 2048 bits.",
       "smart": "\"Read SMART\" is only available for the SSH access.",
       "json": "Invalid request: {error}",
       "internal": "Internal error – details in the node log.",
@@ -8195,6 +8253,7 @@
       "lacp_other_partner": "{list} with a different LACP partner",
       "last_backup": "last backup {ago}",
       "last_backup_limit": "last backup {ago} (limit {limit})",
+      "pbs_groups_held": "state from {n} min ago (backups currently not readable)",
       "last_parity": "last parity check",
       "last_run": "last run",
       "last_scrub": "last scrub {ago}",
@@ -8202,6 +8261,7 @@
       "level_unknown": "level unknown",
       "line_too_long": "line too long",
       "load_pct": "load {v} %",
+      "local_notes": "Agent notes on own scripts (local.d)",
       "lock": "lock {v}",
       "lock_longer": "lock {v} for more than {d}",
       "lock_since": "lock {v} for {d}",
@@ -8360,6 +8420,7 @@
       "sectors": "{n} sectors",
       "sectors_bad": "{n} reallocated/pending sectors",
       "security_updates": "{n} security updates",
+      "updates_pending": "{n} updates pending",
       "session_ended": "session ended",
       "shared": "shared",
       "should_run_autostart": "should be running (autostart)",
@@ -8693,6 +8754,7 @@
         "crc_errors": "Interface CRC errors"
       }
     },
+    "metric": {"pending": "Pending updates", "security": "Security updates"},
     "sel": {
       "toggle": "Select",
       "filter": "Filter services …",

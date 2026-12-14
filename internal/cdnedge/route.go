@@ -41,6 +41,8 @@ type route struct {
 	Edges   map[string]bool // Server der Tunnels (Name, Hostname, Adressen): dort ist der Tunnel, dialPeer fragt sie zuerst
 	WAF     bool            // Muster-WAF (Modus 2/3, waf.go)
 	JA4     string          // ja4Off | ja4Count | ja4Block (ja4.go)
+	V64     string          // v64 Blocklist: "" (aus) | v64Count | v64Block (v64.go)
+	Free    []*shield.Set   // Freigabelisten der Nodes hinter den Tunnels (gehen der v64 Blocklist vor)
 }
 
 // routes: Name -> route (exakt oder *.domain).
@@ -64,6 +66,7 @@ func newRoutes(static []HostEntry, api *apiConfig) *routes {
 	}
 	if api != nil {
 		deny := map[string]*shield.Set{} // je Tunnel
+		free := map[string]*shield.Set{} // je Tunnel: Freigabeliste allein (fuer die v64 Blocklist)
 		edges := map[string][]string{}   // je Tunnel: Server des Accounts mit Hostname und Adressen
 		keys := map[string][]string{}
 		for _, e := range api.Edges {
@@ -72,6 +75,9 @@ func newRoutes(static []HostEntry, api *apiConfig) *routes {
 		for _, t := range api.Tunnels {
 			if set := shield.BuildSet([][]netip.Prefix{prefixes(t.Deny)}, prefixes(t.Allow)); set.Total() > 0 {
 				deny[t.ID] = set
+			}
+			if set := shield.BuildSet([][]netip.Prefix{prefixes(t.Allow)}, nil); set.Total() > 0 {
+				free[t.ID] = set
 			}
 			for _, n := range t.Edges {
 				edges[t.ID] = append(append(edges[t.ID], n), keys[n]...)
@@ -83,10 +89,13 @@ func newRoutes(static []HostEntry, api *apiConfig) *routes {
 				continue
 			}
 			e := &route{Name: n, Tunnels: h.Tunnels, HostID: h.ID, UserID: h.UserID, Blocked: h.Blocked, Mode: h.Mode,
-				Target: newTarget(h.Target), ACL: newACL(h.ACL), WAF: h.WAF == nil || *h.WAF, JA4: ja4Mode(h.JA4)}
+				Target: newTarget(h.Target), ACL: newACL(h.ACL), WAF: h.WAF == nil || *h.WAF, JA4: ja4Mode(h.JA4), V64: v64Mode(h.V64)}
 			for _, t := range h.Tunnels {
 				if set := deny[t]; set != nil {
 					e.Deny = append(e.Deny, set)
+				}
+				if set := free[t]; set != nil {
+					e.Free = append(e.Free, set)
 				}
 				for _, k := range edges[t] {
 					if k == "" {
@@ -175,6 +184,7 @@ type hostStat struct {
 	BlockedJA4   atomic.Int64            // JA4 auf der Liste, gesperrt
 	JA4Hits      atomic.Int64            // JA4 auf der Liste (gesperrt oder nur gezaehlt)
 	ConnsV4      atomic.Int64            // davon Verbindungen von IPv4-Besuchern
+	V64Hits      atomic.Int64            // Besucher auf der v64 Blocklist (gesperrt oder nur gezaehlt, 0.23.0)
 	mu           sync.Mutex              // ips, ja4: nur bei Abweisungen und JA4-Treffern
 	ips          map[netip.Addr]struct{} // gesperrte IPs (IPv6 je /64) seit der letzten Meldung, hoechstens hsMaxIPs
 	ja4          map[string]int64        // JA4-Treffer seit der letzten Meldung, hoechstens hsMaxJA4 verschiedene
@@ -281,14 +291,14 @@ func (st *hostStat) putSets(ips map[netip.Addr]struct{}, ja4 map[string]int64) {
 }
 
 // repN: Zahl der Zaehler in der Meldung (counters, apiState.sent).
-const repN = 12
+const repN = 13
 
 // counters: Stand fuer die Meldung - in, out, conns, requests, rejected, blocked_list, blocked_acl, blocked_flood,
-// blocked_waf, blocked_ja4, ja4_hits, conns_v4.
+// blocked_waf, blocked_ja4, ja4_hits, conns_v4, v64_hits.
 func (st *hostStat) counters() [repN]int64 {
 	return [repN]int64{st.BytesIn.Load(), st.BytesOut.Load(), st.Conns.Load(), st.Requests.Load(), st.Rejected.Load(),
 		st.BlockedList.Load(), st.BlockedACL.Load(), st.BlockedFlood.Load(), st.BlockedWAF.Load(), st.BlockedJA4.Load(),
-		st.JA4Hits.Load(), st.ConnsV4.Load()}
+		st.JA4Hits.Load(), st.ConnsV4.Load(), st.V64Hits.Load()}
 }
 
 type stats struct {
@@ -416,6 +426,9 @@ func (s *Server) handle443(c net.Conn, gs *gstate) {
 			st.block(bACL, ip)
 			_ = c.Close()
 			return
+		} else if s.v64Hit(re, st, ip) {
+			_ = c.Close()
+			return
 		}
 		s.term.tls.push(&prefixConn{Conn: c, r: io.MultiReader(bytes.NewReader(data), c)})
 		return
@@ -496,7 +509,7 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 		return
 	}
 	if re.Blocked != "" {
-		blockedReply(c, kind, host, data)
+		s.blockedReply(c, kind, host, data, http.StatusServiceUnavailable, pageCtx{cause: pcBlocked, reason: re.Blocked})
 		return
 	}
 	var ip netip.Addr
@@ -506,7 +519,11 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 	st := s.stats.of(re.Name)
 	if ip.IsValid() && !re.allows(ip) { // Listen (Modus 1: nur nach IP)
 		st.block(bACL, ip)
-		blockedReply(c, kind, host, data)
+		s.blockedReply(c, kind, host, data, http.StatusForbidden, pageCtx{cause: pcACL})
+		return
+	}
+	if !fromPeer && s.v64Hit(re, st, ip) { // v64 Blocklist; vom Nachbarn kommt nur, was der schon geprueft und gezaehlt hat
+		s.blockedReply(c, kind, host, data, http.StatusForbidden, pageCtx{cause: pcACL})
 		return
 	}
 	p := s.peerFor(re.Tunnels)
@@ -515,7 +532,7 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 			return
 		}
 		st.NoTunnel.Add(1)
-		unreachableReply(c, kind, host, data) // auch fuer den Nachbarn: der Besucher haengt an dieser Verbindung
+		s.unreachableReply(c, kind, host, data, pcNode) // auch fuer den Nachbarn: der Besucher haengt an dieser Verbindung
 		_ = c.Close()
 		return
 	}
@@ -524,7 +541,7 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 	cancel()
 	if err != nil {
 		st.NoTunnel.Add(1)
-		unreachableReply(c, kind, host, data)
+		s.unreachableReply(c, kind, host, data, pcNodeFail) // Tunnel besteht, der Stream scheitert
 		_ = c.Close()
 		return
 	}
@@ -570,22 +587,22 @@ func (m *meter) CloseWrite() error {
 	return m.Conn.Close()
 }
 
-// blockedReply: gesperrter Name (z. B. Traffic aufgebraucht) bzw. nicht auf der Liste - Port 80 bekommt die
-// Fehlerseite (503), 443 wird getrennt.
-func blockedReply(c net.Conn, kind, host string, data []byte) {
+// blockedReply: gesperrter Name (503, z. B. Traffic aufgebraucht) bzw. nicht auf der Liste (403) - Port 80 bekommt die
+// Fehlerseite, 443 wird getrennt.
+func (s *Server) blockedReply(c net.Conn, kind, host string, data []byte, code int, pc pageCtx) {
 	if kind == tunnel.KindHTTP80 || kind == tunnel.KindHTTP {
 		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		rawPage(c, data, http.StatusServiceUnavailable, host, "Dieser Dienst ist vorübergehend nicht verfügbar.", "This service is temporarily unavailable.")
+		s.rawCause(c, data, code, host, pc)
 	}
 	_ = c.Close()
 }
 
-// unreachableReply: Node nicht verbunden - Port 80 bekommt die Fehlerseite (502), 443 (TLS beim Kunden) nichts.
-func unreachableReply(c net.Conn, kind, host string, data []byte) {
+// unreachableReply: Node nicht verbunden (pcNode) bzw. verbunden, aber ohne Antwort (pcNodeFail) - Port 80 bekommt die
+// Fehlerseite (502), 443 (TLS beim Kunden) nichts.
+func (s *Server) unreachableReply(c net.Conn, kind, host string, data []byte, cause pageCause) {
 	if kind == tunnel.KindHTTP80 || kind == tunnel.KindHTTP {
 		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		rawPage(c, data, http.StatusBadGateway, host, "Der Server hinter dieser Adresse ist gerade nicht erreichbar. Bitte später noch einmal versuchen.",
-			"The server behind this address is not reachable right now. Please try again later.")
+		s.rawCause(c, data, http.StatusBadGateway, host, pageCtx{cause: cause})
 	}
 }
 

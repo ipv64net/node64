@@ -201,7 +201,12 @@ Host ausschalten.
     Verbindungsaufbau.
   - Achtung: ai.robots.txt enthält auch `Applebot` (Siri/Spotlight) und `facebookexternalhit` (Link-Vorschau);
     wer das braucht, lässt die Sperre am betroffenen Host aus.
-- **Fehlerseiten:** Neutrale Seiten (404, 403, 502, 508) verraten nichts über Node64 oder das Ziel. Unbekannte
+- **Fehlerseiten:** Neutrale Seiten (404, 403, 508) verraten nichts über Node64 oder das Ziel. Ist das Ziel eines
+  Proxy-Hosts nicht erreichbar (502) oder ausgelastet (503), zeigt PROXY64 ab 1.59.0 eine Seite mit Schaubild – Du →
+  CDN64 → Node64 → Dienst, ohne CDN64, wenn die Anfrage nicht durch den Tunnel kam (`edge.ViaTunnel`) – und
+  Hinweisen für Besucher und Betreiber (`errcause.go`, Optik wie die Anmeldeseite der Zugriffslisten; nennt Node64,
+  nie das Ziel). Eine eigene Fehlerseite des Hosts geht vor; in Modus 2 ersetzt der CDN64-Server die Seite für
+  Browser durch seine eigene. Unbekannte
   Namen bekommen die Standardseite: 404, Verbindung schließen, Weiterleitung oder eigenes HTML.
 - **DNS bleibt im LAN:** DoH über 443 beantwortet DNS64 nur für Clients aus seiner Freigabeliste. Dabei zählt
   immer die echte Gegenstelle, nie ein Kopf. Andere bekommen eine neutrale 404. Port 53 und 853 nie im Router

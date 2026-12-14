@@ -1,5 +1,49 @@
 # Changes – DNS64
 
+## 1.46.3 – 2026-12-10
+
+### Fixed
+- IPv6: DNS via router advertisement – if an interface has several global IPv6 addresses (e.g. a leftover from another VLAN), the first one was announced even if it does not belong to the network of that interface. The address from the prefix the router distributes in this network is now announced. The selection shows exactly the address that is announced (a configured bind address is taken into account) (#321).
+
+## 1.46.2 – 2026-12-08
+
+### New
+- API: `PUT /api/dns64/lists` renames a custom blocklist (without restarting the DNS service), `POST /api/dns64/ca/renew` creates a new home network CA – both were only possible in the web interface so far.
+
+### Fixed
+- Device groups: a block rule of the group now applies to every answer – also to own records, local zones, local names, reverse lookups (PTR and SOA below `in-addr.arpa` and `ip6.arpa`) and your own PROXY64 names inside the home network. So far these names were answered before the group was checked; an isolated network could look up the device names of another one. The group's allow rules still win; categories and blocklists still do not apply to local names; the bypass protection (Firefox DoH, iCloud Private Relay) and “Internet off” still come first (forum 4974).
+
+## 1.46.1 – 2026-12-07
+
+### Fixed
+- DoH upstreams stayed “failed” for about 15 minutes after a short forced reconnect: the router no longer knows the old connection and silently drops its packets, but DNS64 kept asking over it – also for the recheck every 30 seconds. The DoH client now checks its connections with HTTP/2 pings, drops a dead one after about 15 seconds at most and reconnects. DoT and DoQ were not affected (#310, thanks for the precise analysis).
+- Devices (mostly Apple) tried to bypass DNS64 and go to the upstream's encrypted resolver: DNS64 forwarded their query `_dns.resolver.arpa`, and the answer named the upstream's resolver. DNS64 now answers `resolver.arpa` itself with an empty answer and never forwards it. The query log shows the reason (forum 5314).
+- DHCP in a cluster: after removing a node from the cluster, the status showed its ID next to the name of the main node (“node64-1, r3gY… is reachable”), e.g. after a node was set up again and rejoined under the same name. If there is a main node among the members, only that one counts (forum 5391).
+
+## 1.46.0 – 2026-12-03
+
+### New
+- Settings: switch “CDN64 names in the home network straight to the node” (on by default). Names served via CDN64 online (PROXY64 hosts with CDN64, also status pages) are answered by DNS64 in the home network with the node's address. So far this could not be turned off and the query log only showed “own record”, without an entry under “Own DNS records” – now it says “CDN64 in the home network” (forum 5361).
+
+### Fixed
+- Upstream alerts after a short forced reconnect: failed upstreams are now rechecked every 30 seconds in every mode. So far DNS64 hardly asked them after a short outage, they stayed “failed” for minutes, were reported and only much later came back as “answering again”. If several upstreams fail at once (usually the internet connection), one alert with all names comes instead of one per server (#289).
+
+## 1.45.3 – 2026-11-30
+
+### Fixed
+- Query log: searching for a complete IP address shows only that client; previously 10.0.2.17 also listed 10.0.2.178, 10.0.2.179 and so on. Parts of an address and domains are still searched as substrings (forum).
+
+## 1.45.2 – 2026-11-28
+
+### Fixed
+- Encryption with a wildcard certificate from the certificate management (e.g. `*.srv.lan`): “For devices”, the DoH URL and the iOS/macOS profile use the configured name (e.g. `node64.srv.lan`) instead of `*.srv.lan`, which left devices without DNS after installing the profile (#287).
+- A certificate newly uploaded to the certificate management from the same CA with the same names (e.g. renewed by your own CA) is served by DoT, DoQ and DoH right away, without saving the encryption page again; a certificate from another CA does not replace the selection. If the selected certificate is deleted without such a successor, DNS64 uses the home network CA until another one is selected instead of serving the deleted one (#287).
+- Groups: a group’s rules are collapsed after loading; the browser remembers expanded or collapsed per group (#291).
+
+### New
+- The iOS/macOS profile contains the node’s addresses (`ServerAddresses`: configured IPs and the address the device uses to open the page; not in the Docker bridge network), so the device does not have to resolve the DNS server’s name through the server itself (#287).
+- Note under “For devices” when the certificate is valid for more than 825 days: Apple devices reject it for DoH/DoT (#287).
+
 ## 1.45.1 – 2026-11-22
 
 ### Fixed

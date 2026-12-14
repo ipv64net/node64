@@ -89,13 +89,18 @@ func errPageFor(a *Advanced, status int, host string) string {
 	return strings.ReplaceAll(s, "{{HOST}}", html.EscapeString(host))
 }
 
-// hostPage: Fehlerseite eines Proxy-Hosts - eigene Seite bei 502/503/504 von PROXY64, sonst die neutrale.
+// hostPage: Fehlerseite eines Proxy-Hosts - eigene Seite bei 502/503/504 von PROXY64; ohne eigene Seite bei 502/503
+// die Seite mit Schaubild (errcause.go), sonst die neutrale.
 func hostPage(w http.ResponseWriter, r *http.Request, a *Advanced, status int) {
 	body := ""
 	if status == http.StatusBadGateway || status == http.StatusServiceUnavailable || status == http.StatusGatewayTimeout {
 		body = errPageFor(a, status, hostOnly(r.Host))
 	}
 	if body == "" {
+		if status == http.StatusBadGateway || status == http.StatusServiceUnavailable {
+			causePage(w, r, status)
+			return
+		}
 		page(w, status)
 		return
 	}

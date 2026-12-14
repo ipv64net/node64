@@ -836,7 +836,22 @@ func (s *Store) rawRetention() time.Duration {
 // als die Aufbewahrung (Standard 30 Tage) zu Stundenwerten (dann loeschen),
 // Stundenwerte aelter als ihre Aufbewahrung (Standard ein Jahr) loeschen.
 // Idempotent, laeuft stuendlich.
-func (s *Store) Aggregate(ctx context.Context, now time.Time) error {
+// dailySelect: Tageswerte der eigenen Messungen (flags 0) eines Zeitbereichs [von, bis); der Bereich auf time nutzt den
+// Index (TestAggregateRecent prueft den Plan).
+const dailySelect = `SELECT token, substr(time, 1, 10), count(*), sum(status), min(latency_ms), avg(latency_ms), max(latency_ms)
+		FROM hc_measurements WHERE time >= ? AND time < ? AND flags = 0 GROUP BY token, substr(time, 1, 10)`
+
+// Aggregate verdichtet und raeumt auf; die Tageswerte rechnet es fuer alle Tage mit Rohpunkten neu (beim Start).
+func (s *Store) Aggregate(ctx context.Context, now time.Time) error { return s.aggregate(ctx, now, 0) }
+
+// AggregateRecent wie Aggregate, rechnet die Tageswerte aber nur fuer die letzten days abgeschlossenen Tage neu und fuer
+// Tage, deren Rohpunkte gleich geloescht werden (stuendlich): die aelteren stehen schon in hc_daily. Vorher las jeder
+// Lauf die ganze Aufbewahrung (bei 30 Tagen Millionen Zeilen, Minuten Plattenlast, #294).
+func (s *Store) AggregateRecent(ctx context.Context, now time.Time, days int) error {
+	return s.aggregate(ctx, now, days)
+}
+
+func (s *Store) aggregate(ctx context.Context, now time.Time, recentDays int) error {
 	// Rohpunkte nur tageweise (UTC) loeschen: Tages- und Stundenwerte entstehen so immer aus vollstaendigen
 	// Tagen/Stunden und werden nicht von einem schrumpfenden Rest ueberschrieben
 	rawCut := ft(now.Add(-s.rawRetention()).UTC().Truncate(24 * time.Hour))
@@ -846,12 +861,22 @@ func (s *Store) Aggregate(ctx context.Context, now time.Time) error {
 	if hourlyRet == 0 {
 		hourlyRet = HourlyRetention
 	}
-	// Tageswerte fuer alle abgeschlossenen Tage, die noch Rohpunkte haben
-	dayCut := now.UTC().Truncate(24 * time.Hour).Format(TimeFormat)
-	if _, err := s.w.ExecContext(ctx, `INSERT OR REPLACE INTO hc_daily (token, day, count, up_count, min_ms, avg_ms, max_ms)
-		SELECT token, substr(time, 1, 10), count(*), sum(status), min(latency_ms), avg(latency_ms), max(latency_ms)
-		FROM hc_measurements WHERE time < ? AND flags = 0 GROUP BY token, substr(time, 1, 10)`, dayCut); err != nil {
-		return err
+	// Tageswerte fuer abgeschlossene Tage, die noch Rohpunkte haben (alle bzw. die letzten recentDays und die, deren
+	// Rohpunkte gleich geloescht werden; beides nutzt den Index auf time)
+	day := now.UTC().Truncate(24 * time.Hour)
+	dayCut, dayFrom := day.Format(TimeFormat), ""
+	if recentDays > 0 {
+		dayFrom = day.AddDate(0, 0, -recentDays).Format(TimeFormat)
+	}
+	// je ein einfacher Bereich: ein OR (time >= ? OR time < ?) nimmt SQLite nicht als Bereich, es liest dann alles
+	ranges := [][2]string{{dayFrom, dayCut}}
+	if recentDays > 0 { // dazu die Tage vor dem Fenster, deren Rohpunkte gleich geloescht werden
+		ranges = append(ranges, [2]string{"", min(rawCut, dayFrom)})
+	}
+	for _, r := range ranges {
+		if _, err := s.w.ExecContext(ctx, `INSERT OR REPLACE INTO hc_daily (token, day, count, up_count, min_ms, avg_ms, max_ms) `+dailySelect, r[0], r[1]); err != nil {
+			return err
+		}
 	}
 	// Stundenwerte fuer Rohpunkte, die gleich geloescht werden
 	if _, err := s.w.ExecContext(ctx, `INSERT OR REPLACE INTO hc_hourly (token, hour, count, up_count, min_ms, avg_ms, max_ms)

@@ -360,3 +360,29 @@ func TestKeepUploadFreesTargetSlot(t *testing.T) {
 		t.Fatalf("upload from outside the access list: %d", code)
 	}
 }
+
+// Forum 5298: Abfragen mit ";" (Znuny/OTRS: index.pl?Action=AgentTicketZoom;TicketID=1) kommen unveraendert beim Ziel an,
+// auch mit Pfad beim Ziel; Go wuerde solche Parameter sonst stillschweigend entfernen.
+func TestQuerySemicolonKept(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t)
+	e.enable(t)
+	port := fixBackend(t, nil)
+	h := newHost()
+	h.Names, h.TargetHost, h.TargetPort, h.CertID = []string{"ticket.test"}, "127.0.0.1", port, CertNone
+	if err := e.m.saveHost(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	c := e.client(false)
+	const q = "/znuny/index.pl?Action=AgentTicketZoom;TicketID=283850&x=1"
+	if code, body, _ := do(t, c, "GET", "http://ticket.test"+q); code != 200 || body != q+" ticket.test" {
+		t.Fatalf("query: %d %q", code, body)
+	}
+	h.Advanced.TargetPath = "/otrs"
+	if err := e.m.saveHost(ctx, h); err != nil {
+		t.Fatal(err)
+	}
+	if code, body, _ := do(t, c, "GET", "http://ticket.test/index.pl?Action=A;B=1"); code != 200 || body != "/otrs/index.pl?Action=A;B=1 ticket.test" {
+		t.Fatalf("query with target path: %d %q", code, body)
+	}
+}

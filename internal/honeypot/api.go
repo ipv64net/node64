@@ -287,7 +287,8 @@ func configDetails(c ModuleConfig) string {
 		ps = append(ps, s.Service+"/"+strconv.Itoa(s.Port))
 	}
 	return strings.Join(ps, " ") + " scan=" + strconv.FormatBool(c.Scan) + " days=" + strconv.Itoa(c.RetentionDays) + " notify=" + strconv.FormatBool(c.NotifyNew) + " report=" + strconv.FormatBool(c.Report) +
-		" logs=" + strconv.Itoa(len(c.Log.Files)) + " syslog=" + strconv.Itoa(c.Log.SyslogPort)
+		" logs=" + strconv.Itoa(len(c.Log.Files)) + " syslog=" + strconv.Itoa(c.Log.SyslogPort) +
+		" bait=" + strconv.FormatBool(!c.NoBait) + " commands=" + strconv.FormatBool(c.Commands)
 }
 
 // errText uebersetzt einen Fehlerschluessel aus validate ("schluessel|wert1|wert2", mehrere je Zeile).

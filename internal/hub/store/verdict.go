@@ -726,6 +726,43 @@ func (s *Store) UncheckedSweep(ctx context.Context) (int, error) {
 	return n, rows.Err()
 }
 
+// MismatchSweep bewertet Checks neu, deren Gesamtzustand nicht zu den aktuellen Messstellen passt: gestoert (auch
+// teilweise bzw. instabil), obwohl keine aktuelle Messstelle gestoert meldet, oder OK, obwohl eine gestoert meldet. Die
+// Bewertung laeuft sonst nur beim Zustandswechsel einer Messstelle; scheiterte sie dort (z. B. Sperre in der
+// Datenbank) oder misst die einzige gestoerte Messstelle nicht mehr (Standort abgewaehlt, Node weg), blieb der Check
+// gestoert, obwohl alle aktuellen Messungen OK sind (Meldung per E-Mail 2026-12-03). Checks ganz ohne aktuelle
+// Messstelle uebernimmt UncheckedSweep. Nur der Housekeeper, einmal je Minute.
+func (s *Store) MismatchSweep(ctx context.Context) (int, error) {
+	fresh := `st.updated_at > UTC_TIMESTAMP(3) - INTERVAL ` + freshSQL + ` SECOND`
+	rows, err := s.db.QueryContext(ctx, `SELECT c.token FROM hc2_checks c WHERE c.deleted_at IS NULL AND c.paused = 0
+		AND EXISTS (SELECT 1 FROM hc2_check_states st WHERE st.token = c.token AND `+fresh+`)
+		AND ((c.state IN ('down','degraded','flapping')
+				AND NOT EXISTS (SELECT 1 FROM hc2_check_states st WHERE st.token = c.token AND `+fresh+` AND st.state IN ('down','flapping')))
+			OR (c.state = 'up' AND EXISTS (SELECT 1 FROM hc2_check_states st WHERE st.token = c.token AND `+fresh+` AND st.state = 'down')))
+		LIMIT 500`)
+	if err != nil {
+		s.Metrics.add(&s.Metrics.DBErrors, 1)
+		return 0, err
+	}
+	var tokens []string
+	for rows.Next() {
+		var t string
+		if rows.Scan(&t) == nil {
+			tokens = append(tokens, t)
+		}
+	}
+	rows.Close()
+	n := 0
+	for _, t := range tokens {
+		if err := s.Reverdict(ctx, t); err != nil {
+			s.log.Warn("verdict of mismatched check failed", "token", t[:min(6, len(t))]+"…", "err", err)
+			continue
+		}
+		n++
+	}
+	return n, rows.Err()
+}
+
 // nodeNames liefert die Namen der Nodes (fuer Meldungstexte).
 func nodeNames(ctx context.Context, q rowQuerier, ids []string) []string {
 	if len(ids) == 0 {

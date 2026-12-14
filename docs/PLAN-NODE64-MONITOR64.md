@@ -112,8 +112,14 @@ Leitlinie: **einfach und übersichtlich** – lieber wenige klare Regeln als vie
 - **Windows:** Dienst über `x/sys/windows/svc` (schon im Modul). Schnelle Werte über die Windows-API, langsame
   (SMART/Zuverlässigkeit über `Get-PhysicalDisk`/`Get-StorageReliabilityCounter`, Windows Update) über PowerShell –
   keine zusätzlichen Bibliotheken. Legt die Firewall-Regel für 6465 an.
-- **Eigene Skripte:** Dateien in `/etc/monitor64-agent/local.d/` bzw. `C:\ProgramData\monitor64-agent\local.d\`, Format
-  der CheckMK-„local checks“ (vorhandene Skripte laufen weiter). Nur lokal ablegbar, nie von der Node aus.
+- **Eigene Skripte:** Dateien in `/etc/monitor64-agent/local.d/` (FreeBSD `/usr/local/etc/monitor64-agent/local.d/`)
+  bzw. `C:\ProgramData\monitor64-agent\local.d\`, Format der CheckMK-„local checks“ (vorhandene Skripte laufen
+  weiter). Nur lokal ablegbar, nie von der Node aus. Linux/FreeBSD: ausführbare Dateien, der Interpreter steht in der
+  `#!`-Zeile. Windows: nur die Endungen `.ps1` (läuft mit `powershell.exe -File`), `.bat`/`.cmd` (`cmd.exe /c`) und
+  `.exe` (direkt); alles andere lehnt der Agent ab. Die Dienste eines neuen Skripts übernimmt die Node nicht von
+  selbst: sie stehen am Host unter den neuen Diensten und werden dort übernommen (wie alle erkannten Dienste). Läuft
+  ein Skript bei der ersten Abfrage noch, kommt sein Ergebnis mit der nächsten. Rechte und Ablehnungen: Abschnitt
+  „Sicherheit“.
 - **Installation:** Der Assistent zeigt einen Befehl mit dem öffentlichen Schlüssel der Node, z. B.
   `curl -fsSL https://node64.de/agent/install.sh | sh -s -- --key "ssh-ed25519 AAAA… node64@nas"`; Windows als
   PowerShell-Einzeiler. Das Skript legt Datei, Schlüssel und Dienst an und zeigt den Fingerabdruck zum Vergleich.
@@ -197,7 +203,10 @@ Leitlinie: **einfach und übersichtlich** – lieber wenige klare Regeln als vie
 |---|---|---|---|
 | Dateisystem belegt | 80 % | 90 % | sofort; Trend „voll in < 7 Tagen“ = Warnung, < 2 Tagen = Kritisch |
 | RAM belegt | 80 % | 90 % | 5 min |
-| Swap belegt | 50 % | 80 % | 5 min |
+| Speicherdruck (Linux, PSI) | 10 % | 30 % | 5 min |
+| Swap belegt | 50 % (mit Aktivitätswerten: 80 %) | 80 % (mit Aktivitätswerten: –) | 5 min |
+| Swap einlagern (Linux) | 50 Seiten/s | 500 Seiten/s | 10 min |
+| Swap auslagern (Linux) | – | – | nur Anzeige |
 | CPU-Auslastung | 90 % | 95 % | 15 min |
 | Load je Kern | 2,0 | 4,0 | 15 min |
 | SMART | neu umgelegte/ausstehende Sektoren > 0 | Gesamtstatus FAILED, ausstehende Sektoren steigen | sofort |
@@ -209,6 +218,42 @@ Leitlinie: **einfach und übersichtlich** – lieber wenige klare Regeln als vie
 | RAID/ZFS degraded | – | Kritisch | sofort |
 | USV auf Batterie / Restlaufzeit | auf Batterie | < 10 min | sofort |
 | Updates ausstehend / Neustart nötig | Warnung (Sicherheitsupdates) | – | 1 Tag |
+
+### Swap-Aktivität und Speicherdruck (Linux, #327, seit Monitor64 0.1.34 / Agent 0.1.13)
+
+Ein voller Swap ist für sich kein Problem: Der Kernel lagert lange nicht benutzte Seiten aus und holt sie nie wieder.
+Kritisch wird es erst, wenn laufende Prozesse auf eingelagerte Seiten oder auf freien Speicher warten. Deshalb ist
+„Swap belegt“ seit 0.1.34 für Hosts, die Swap-Aktivität oder Speicherdruck mitliefern, nur noch eine Warnung (ab 80 %,
+ohne kritische Stufe; `eval.StdFor`, `Metric.Soft`). Für alle anderen Quellen – Windows, FreeBSD, SNMP, Prometheus,
+APIs, ältere Agents – bleibt es bei 50 % / 80 %: dort ist der Füllstand das einzige Zeichen. Hat der Nutzer den Standard
+unter Schwellen geändert, gelten seine Werte für alle Hosts. Dazu gibt es zwei neue Messungen:
+
+| Messwert | Dienst | Regel-Art | Quelle | Einheit | Standard |
+|---|---|---|---|---|---|
+| Swap einlagern (`swapin`) | Swap | `swap.in` | Zähler `pswpin` in `/proc/vmstat` | Seiten/s | Warnung 50, Kritisch 500, nach 10 min |
+| Swap auslagern (`swapout`) | Swap | `swap.out` | Zähler `pswpout` in `/proc/vmstat` | Seiten/s | nur Anzeige (Schwelle einstellbar) |
+| Speicherdruck (`pressure`) | RAM | `mem.pressure` | `some avg60` in `/proc/pressure/memory` | % | Warnung 10, Kritisch 30, nach 5 min |
+| Speicherdruck, alle Prozesse (`pressure_full`) | RAM | – | `full avg60` derselben Datei | % | nur Anzeige, keine Regel |
+
+- Einlagern heißt: laufende Prozesse warten auf die Platte, bis ihr Speicher zurück ist. Speicherdruck (PSI) ist der
+  Anteil der Zeit, in der mindestens ein Prozess (`some`) bzw. alle Prozesse (`full`) auf Speicher warten, gemittelt
+  über 60 Sekunden.
+- Der Host liefert die Zähler roh (`mem.swap_in`, `mem.swap_out` im Bericht), die Node rechnet die Rate aus zwei
+  Berichten (Differenz / Zeit). Erster Bericht und Zähler-Rücksprung (Neustart) ergeben keinen Wert statt eines
+  Ausreißers. Der Speicherdruck kommt fertig (`mem.psi_some`, `mem.psi_full`).
+- Die Felder sind optional: Fehlt eine Datei (Kernel vor 4.20, PSI abgeschaltet, FreeBSD, Windows, älterer Agent),
+  fehlen die Werte – ohne Fehler, ohne Hinweis, keine Regel schlägt an. Ältere Agents arbeiten mit der neuen Node
+  weiter und umgekehrt.
+- Agent und SSH-Abfrage lesen dieselben Dateien; das SSH-Skript gibt aus `/proc/vmstat` und `memory.stat` der cgroup
+  nur die beiden Zähler aus.
+- Container: Gibt es `/sys/fs/cgroup/memory.pressure` (cgroup v2), gilt diese Datei – in einem Container ist das der
+  Druck des Containers, auf dem Host die Wurzel-cgroup (gleich `/proc/pressure/memory`).
+- Einschränkungen: nur Linux; PSI ab Kernel 4.20 (und nur, wenn es nicht per `psi=0` abgeschaltet ist); in
+  Containern (LXC, Docker, Podman) zeigt `/proc/vmstat` die Zähler des ganzen Hosts (nachgemessen) – dort zählen
+  deshalb nur die Zähler der cgroup (`pswpin`/`pswpout` in `/sys/fs/cgroup/memory.stat`, soweit der Kernel sie führt),
+  sonst gibt es im Container keine Swap-Aktivität. Erkannt wird ein Container an `/sys/fs/cgroup/cgroup.events` (gibt
+  es nur unterhalb der Wurzel der cgroups) bzw. am cgroup-Pfad von PID 1. Die
+  Werte gibt es nur mit Swap (ohne Swap kein Dienst „Swap“). Über SNMP, Prometheus und die APIs kommen sie nicht.
 
 ## Schwellen und Regeln im Detail (entschieden 2026-11-09)
 
@@ -443,10 +488,26 @@ Monitor64 liest nur, führt nichts aus und gibt keine Geheimnisse heraus.
   haben einen eigenen Topf (8 je IP, 32 gesamt). Abweisen wegen voller Plätze zählt nicht als Fehlversuch.
 - `from=` in `authorized_keys`: IPv4/IPv6/CIDR, `::ffff:a.b.c.d/n` ab /96, Joker `*` nur für IPv4; Zone nur bei
   Link-Local (`fe80::1%eth0`), sonst wird die Zeile abgelehnt.
-- **Eigene Skripte** (`local.d`): nur root-eigene Dateien, nicht für andere schreibbar (sonst ignoriert und als
-  Warnung gemeldet), Zeitlimit und Größengrenze je Skript. Der Interpreter aus der `#!`-Zeile wird genauso geprüft
-  (absoluter Pfad, root-eigen samt Ordnern, bis 4 Ebenen); `#!/usr/bin/env name` nur mit einem Namen ohne Optionen
-  im festen PATH der Skripte.
+- **Eigene Skripte** (`local.d`): nur root-eigene Dateien, nicht für andere schreibbar – das gilt auch für `local.d`
+  und alle Ordner darüber –, Zeitlimit (30 s) und Größengrenze (64 KB) je Skript. Der Interpreter aus der `#!`-Zeile
+  wird genauso geprüft (absoluter Pfad, root-eigen samt Ordnern, bis 4 Ebenen); `#!/usr/bin/env name` nur mit einem
+  Namen ohne Optionen im festen PATH der Skripte.
+  **Windows:** Eigentümer von Skript, `local.d` und allen Ordnern darüber muss SYSTEM oder die Gruppe
+  Administratoren sein (auch TrustedInstaller), kein einzelnes Benutzerkonto – auch kein Administrator-Konto: eine
+  im eigenen Profil angelegte und nach `local.d` verschobene Datei behält ihr Benutzerkonto als Eigentümer und wird
+  abgelehnt („owned by …“). Außer SYSTEM und Administratoren darf niemand Skript, `local.d` und den Ordner des
+  Skripts ändern („writable by …“); in den Ordnern darüber dürfen andere Neues anlegen, aber nichts ersetzen.
+  Verweise (Symlink, Junction) werden aufgelöst, geprüft wird das Ziel samt seinem Ordner; Pfade von `.bat`/`.cmd`
+  dürfen keine Zeichen enthalten, die cmd.exe auswertet (`&|<>^%!"()`).
+  **Ablehnungen sind sichtbar (#328):** Ein abgelehntes Skript bzw. `local.d` läuft nicht und liefert keinen Dienst.
+  Der Grund steht als Hinweis im Bericht (Abschnitt `local`, wie Zeitlimit, zu große Ausgabe und unlesbare Zeilen);
+  die Node zeigt ihn beim Zugang auf der Host-Seite und bei „Verbindung testen“ (Abfrage- und Push-Betrieb) – als
+  Hinweis, nicht als Fehler: der Zugang gilt nicht als gestört, es gibt keine Meldung, die Dienste bleiben unberührt
+  (ein schon übernommener Dienst eines jetzt abgelehnten Skripts gilt wie jeder nicht mehr gelieferte Dienst nach drei
+  Runden als verschwunden). Der Hinweis „running for the first time“ (erster Lauf noch nicht fertig) wird nicht
+  gezeigt. Der Agent schreibt Ablehnungen ab 0.1.13 zusätzlich als Warnung in sein Protokoll (Windows
+  `C:\ProgramData\monitor64-agent\agent.log`, Linux `journalctl -u monitor64-agent`) – je Meldung einmal, solange
+  sie unverändert ansteht, beim ersten Abfragen durch die Node.
 - Update-Rückfall: Die neue Version zählt ihren Start, bevor sie irgendetwas prüft (scheitert sie an Flags oder
   Schlüsseln, startet beim nächsten Mal die alte); Versionen mit/ohne „v“ gelten als gleich.
 - **Updates:** ed25519-Signatur über Datei, Version und Plattform; Release-Schlüssel im Agent eingebaut, privater

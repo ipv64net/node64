@@ -399,6 +399,10 @@ func TestClientErrors(t *testing.T) {
 	if time.Since(start) > 400*time.Millisecond {
 		t.Fatalf("timeout too late: %v", time.Since(start))
 	}
+	// laengeres Zeitlimit fuer einzelne langsame Abfragen (PBS: Gruppen eines grossen Datastores)
+	if err := c.Get(WithRequestTimeout(ctx, 5*time.Second), "/version", &pveVersion{}); err != nil {
+		t.Fatalf("WithRequestTimeout: %v", err)
+	}
 	f.set(func(f *fakePVE) { f.delay = 0 })
 
 	// kein JSON

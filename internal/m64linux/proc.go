@@ -73,6 +73,108 @@ func ParseMeminfo(b []byte) (*m64proto.Mem, error) {
 	return &m64proto.Mem{Total: total, Available: avail, SwapTotal: vals["SwapTotal"], SwapFree: vals["SwapFree"]}, nil
 }
 
+// ParseVmstat liest die Zaehler pswpin und pswpout aus /proc/vmstat bzw. memory.stat einer cgroup (ein- bzw.
+// ausgelagerte Seiten seit dem Start, #327); nil = Zeile fehlt oder ist keine Zahl.
+func ParseVmstat(b []byte) (in, out *uint64) {
+	for _, ln := range lines(b) {
+		f := strings.Fields(ln)
+		if len(f) != 2 || (f[0] != "pswpin" && f[0] != "pswpout") {
+			continue
+		}
+		v, err := strconv.ParseUint(f[1], 10, 64)
+		if err != nil {
+			continue
+		}
+		if f[0] == "pswpin" {
+			in = ptrU64(v)
+		} else {
+			out = ptrU64(v)
+		}
+	}
+	return in, out
+}
+
+// ParsePressure liest avg60 der Zeilen "some" und "full" aus /proc/pressure/memory bzw. memory.pressure einer cgroup
+// (PSI, Prozent von 0 bis 100); nil = Zeile fehlt oder ist nicht lesbar.
+func ParsePressure(b []byte) (some, full *float64) {
+	for _, ln := range lines(b) {
+		f := strings.Fields(ln)
+		if len(f) < 2 || (f[0] != "some" && f[0] != "full") {
+			continue
+		}
+		for _, kv := range f[1:] {
+			s, ok := strings.CutPrefix(kv, "avg60=")
+			if !ok {
+				continue
+			}
+			if v, err := strconv.ParseFloat(s, 64); err == nil && v >= 0 && v <= 100 {
+				if f[0] == "some" {
+					some = ptrF64(v)
+				} else {
+					full = ptrF64(v)
+				}
+			}
+			break
+		}
+	}
+	return some, full
+}
+
+// containerMarks: Teile des cgroup-Pfads von PID 1, an denen ein Container zu erkennen ist ("/lxc/101",
+// "/system.slice/docker-<id>.scope", "/kubepods/...", "/machine.slice/libpod-<id>.scope").
+var containerMarks = []string{"docker", "lxc", "kubepods", "libpod", "containerd", "crio"}
+
+// inContainer: laeuft dieses System in einem Container (LXC, Docker, Podman, Kubernetes)? cgroup.events gibt es nur
+// unterhalb der Wurzel der cgroups (v2) - ist die Datei in /sys/fs/cgroup sichtbar, ist das die cgroup eines
+// Containers. Sonst (cgroup v1, Container mit den cgroups des Hosts) verraet es der cgroup-Pfad von PID 1; auf einem
+// Host steht dort "/" oder "/init.scope".
+func inContainer(src source) bool {
+	if _, err := src.ReadFile("/sys/fs/cgroup/cgroup.events"); err == nil {
+		return true
+	}
+	b, err := src.ReadFile("/proc/1/cgroup")
+	if err != nil {
+		return false
+	}
+	for _, ln := range lines(b) {
+		f := strings.SplitN(ln, ":", 3) // Hierarchie:Controller:Pfad
+		if len(f) != 3 {
+			continue
+		}
+		for _, mk := range containerMarks {
+			if strings.Contains(f[2], mk) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// readMemActivity ergaenzt Swap-Aktivitaet und Speicherdruck (#327). Fehlt eine Datei (alter Kernel, PSI
+// abgeschaltet), fehlen die Werte - ohne Fehler und ohne Hinweis. memory.pressure der cgroup (v2) gilt in einem
+// Container fuer den Container; auf dem Host ist es die Wurzel und zeigt dasselbe wie /proc/pressure/memory.
+// /proc/vmstat zeigt in einem Container die Zaehler des ganzen Hosts (lxcfs bildet die Datei nicht ab) - jeder
+// Container meldete sonst das Einlagern des Hosts als sein eigenes. Dort zaehlen deshalb nur die Zaehler der cgroup
+// (memory.stat, soweit der Kernel sie fuehrt); sonst gibt es im Container keine Swap-Aktivitaet.
+func readMemActivity(src source, m *m64proto.Mem) {
+	counters := "/proc/vmstat"
+	if inContainer(src) {
+		counters = "/sys/fs/cgroup/memory.stat"
+	}
+	if b, err := src.ReadFile(counters); err == nil {
+		m.SwapIn, m.SwapOut = ParseVmstat(b)
+	}
+	for _, p := range []string{"/sys/fs/cgroup/memory.pressure", "/proc/pressure/memory"} {
+		b, err := src.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		if m.PressureSome, m.PressureFull = ParsePressure(b); m.PressureSome != nil {
+			break
+		}
+	}
+}
+
 // ParseLoadavg liest /proc/loadavg.
 func ParseLoadavg(b []byte) (*m64proto.Load, error) {
 	f := strings.Fields(string(b))
@@ -131,5 +233,8 @@ func readProcBasics(src source, r *m64proto.Report, want func(string) bool) {
 			}
 		}
 		addErr(r, it.sec, err)
+	}
+	if r.Mem != nil && want(m64proto.SecMem) {
+		readMemActivity(src, r.Mem)
 	}
 }

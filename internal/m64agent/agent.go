@@ -163,6 +163,7 @@ func New(cfg Config) (*Server, error) {
 	s.status.started = time.Now()
 	if cfg.LocalDir != "" {
 		s.local = newLocalRunner(cfg.LocalDir)
+		s.local.log = log.Warn
 	}
 	return s, nil
 }

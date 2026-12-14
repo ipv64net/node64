@@ -361,6 +361,26 @@ func TestUpdaterNotifications(t *testing.T) {
 	if count(notify.KindDynIP) != 1 {
 		t.Fatalf("ip alerts: %d", count(notify.KindDynIP))
 	}
+	// DS-Lite bzw. CGNAT: die IPv4 gehoert dem Anbieter - Wechsel nicht melden, der Stand wird trotzdem gefuehrt; IPv6 meldet
+	_ = m.core.SetSetting(ctx, SetNetInfo, `{"kind":"dslite","hop":"192.0.0.1"}`)
+	m.fetch = func(_ context.Context, fam int, _ string) (netip.Addr, error) {
+		if fam == 6 {
+			return netip.MustParseAddr("2001:db8::7"), nil
+		}
+		return netip.MustParseAddr("93.184.216.101"), nil
+	}
+	m.checkFamily(ctx, 4)
+	if count(notify.KindDynIP) != 1 || m.state(4).IP.String() != "93.184.216.101" {
+		t.Fatalf("shared ipv4: alerts %d, state %s", count(notify.KindDynIP), m.state(4).IP)
+	}
+	m.probe = func(int) bool { return true }
+	m.checkFamily(ctx, 6) // Ausgangsstand IPv6
+	before := count(notify.KindDynIP)
+	m.fetch = func(context.Context, int, string) (netip.Addr, error) { return netip.MustParseAddr("2001:db8::8"), nil }
+	m.checkFamily(ctx, 6)
+	if count(notify.KindDynIP) != before+1 {
+		t.Fatalf("ipv6 change with shared ipv4 must notify: %d -> %d", before, count(notify.KindDynIP))
+	}
 }
 
 // Letzte IPv6-Pruefung fehlgeschlagen (z. B. IPv6 ausgefallen): die alte Adresse nicht melden.

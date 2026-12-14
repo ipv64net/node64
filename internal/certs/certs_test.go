@@ -284,6 +284,39 @@ func TestAliasNeedsCNAME(t *testing.T) {
 	}
 }
 
+// #307: gemischtes Zertifikat bei "Alias ueber ipv64" - Namen im ipv64-Account (auch Wildcard) ohne CNAME direkt,
+// nur die fremde Domain ueber den CNAME; je Name ein CNAME (Name und *.Name teilen ihn).
+func TestAliasMixedNames(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, nil)
+	_ = e.m.SetAccount(ctx, "", true)
+	c, err := e.m.Create(ctx, Request{Names: []string{"test.other.ipv64.net", "*.test.other.ipv64.net", "example.com", "*.example.com"},
+		Source: SourceAlias, AliasZone: "home.ipv64.de", AliasPrefix: "le"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := e.m.AliasCNAMEs(ctx, c); len(got) != 1 || got[0][0] != "_acme-challenge.example.com" || got[0][1] != "_acme-challenge.le.home.ipv64.de" {
+		t.Fatalf("CNAMEs to create: %v", got)
+	}
+	c = wait(t, e.m, c.ID)
+	if c.Status != StatusError || !strings.Contains(c.LastError, "_acme-challenge.example.com") || strings.Contains(c.LastError, "other.ipv64.net") {
+		t.Fatalf("only the foreign name needs a CNAME: %+v", c)
+	}
+	from, to := AliasCNAME("example.com", "home.ipv64.de", "le")
+	e.dns.mu.Lock()
+	e.dns.cname[from] = to
+	e.dns.mu.Unlock()
+	if err := e.m.Renew(ctx, c.ID); err != nil {
+		t.Fatal(err)
+	}
+	if c = wait(t, e.m, c.ID); c.Status != StatusValid || e.m.ForName("x.test.other.ipv64.net") == nil || e.m.ForName("www.example.com") == nil {
+		t.Fatalf("mixed alias issue: %+v", c)
+	}
+	if e.dns.records() != 0 {
+		t.Fatal("TXT records must be removed")
+	}
+}
+
 func TestHTTP01ThroughEdge(t *testing.T) {
 	ctx := context.Background()
 	port := 0

@@ -67,6 +67,9 @@ type ReportSource struct {
 	Source  string    `json:"source"`           // honeypot (spaeter log, syslog)
 	Rule    string    `json:"rule,omitempty"`   // z. B. honeypot/ssh@1
 	Detail  string    `json:"detail,omitempty"` // erkannte Muster (gekuerzt)
+	// H10: ein Fingerabdruck des Werkzeugs dieser Quelle (ja4:, hassh:, h1:), damit ipv64 dasselbe Werkzeug hinter
+	// vielen Adressen erkennt. Nur aus den Fallen; aeltere Portal-Staende lesen das Feld nicht.
+	Fingerprint string `json:"fp,omitempty"`
 }
 
 // ReportSamples sind Proben fuer die zentrale Statistik.

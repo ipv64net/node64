@@ -205,7 +205,12 @@ func TestDefaultsTable(t *testing.T) {
 		{KindStoreUsed, 80, 90, Up, 0},
 		{KindMemUsed, 80, 90, Up, 5 * time.Minute},
 		{KindGuestMem, -1, -1, Up, 5 * time.Minute}, // nur Anzeige: Proxmox zaehlt den Cache des Gastes mit
+		// #327: Einlagern in Seiten/s, Auslagern nur Anzeige, Speicherdruck in %; Swap belegt bleibt 50/80 fuer Quellen
+		// ohne Aktivitaetswerte (mit ihnen gilt der weiche Standard: TestSwapUsedSoft)
 		{KindSwapUsed, 50, 80, Up, 5 * time.Minute},
+		{KindSwapIn, 50, 500, Up, 10 * time.Minute},
+		{KindSwapOut, -1, -1, Up, 10 * time.Minute},
+		{KindMemPressure, 10, 30, Up, 5 * time.Minute},
 		{KindCPUUtil, 90, 95, Up, 15 * time.Minute},
 		{KindLoadCore, 2, 4, Up, 15 * time.Minute},
 		{KindDiskTemp, 50, 60, Up, 5 * time.Minute},
@@ -253,14 +258,14 @@ func TestDefaultsTable(t *testing.T) {
 	}{
 		KindSmartFailed: {SevCrit, 0}, KindSmartSectors: {SevWarn, 0}, KindSmartSectorsUp: {SevCrit, 0},
 		KindRAIDDegraded: {SevCrit, 0}, KindBondMemberDown: {SevWarn, 0}, KindBondLACP: {SevWarn, 0},
-		KindUPSOnBattery: {SevWarn, 0}, KindUpdatesSecurity: {SevWarn, 24 * time.Hour},
+		KindUPSOnBattery: {SevWarn, 0}, KindUpdatesSecurity: {SevWarn, 24 * time.Hour}, KindUpdatesPending: {SevOff, 24 * time.Hour},
 		KindRebootRequired: {SevWarn, 24 * time.Hour}, KindFirmwareUpdate: {SevWarn, 0}, KindGuestDown: {SevCrit, 0}, KindSystemdFailed: {SevWarn, 0}, KindWinSvcStopped: {SevWarn, 5 * time.Minute},
 		KindUPSLowBattery: {SevCrit, 0}, KindUPSReplace: {SevWarn, 0}, KindUPSOverload: {SevWarn, 0},
 		KindDeviceWarn: {SevWarn, 0}, KindDeviceCrit: {SevCrit, 0}, KindParityErrors: {SevWarn, 0},
 		KindHostRestarted: {SevWarn, 0}, KindIfDown: {SevWarn, 0}, KindIfSpeedLow: {SevWarn, 0}, KindIfHalfDuplex: {SevWarn, 0},
 		KindUPSAlarm: {SevWarn, 0}, KindPrinterError: {SevWarn, 0}, KindPaperEmpty: {SevWarn, 0}, KindHWFailed: {SevCrit, 0},
 		KindPoEFault: {SevWarn, 0}, KindTrapReceived: {SevWarn, 0},
-		KindServiceGone: {SevWarn, 0}, KindAccessFailed: {SevWarn, 0},
+		KindServiceGone: {SevWarn, 0}, KindDiskGone: {SevCrit, 0}, KindAccessFailed: {SevWarn, 0},
 		KindCtrUnhealthy: {SevWarn, 0}, KindBackupOld: {SevWarn, 0}, KindJobFailed: {SevWarn, 0},
 		KindStoreInactive: {SevCrit, 0}, KindClusterQuorum: {SevCrit, 0}, KindClusterNodeDown: {SevWarn, 0},
 		KindHAError: {SevWarn, 0}, KindCephWarn: {SevWarn, 0}, KindCephErr: {SevCrit, 0},

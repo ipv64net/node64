@@ -43,6 +43,7 @@ const (
 	DefaultRestartHold  = 15 * time.Minute // so lange steht nach einem Neustart der Fact "restarted"
 	staticEvery         = 10 * time.Minute // Portnamen, Sensornamen neu lesen
 	absentRetry         = 60 * time.Minute // fehlende MIB so lange nicht neu fragen
+	absentDeaf          = 15 * time.Minute // ... und so lange eine, die gar nicht antwortet (noAnswer)
 	profileEvery        = 60 * time.Minute // Profile neu waehlen
 	profileHold         = 10 * time.Minute // Teil eines Profils ohne Antwort: so lange den letzten Stand weitergeben
 	profileMisses       = 3                // Neuwahlen in Folge ohne Wert der Probe, bis ein Profil wegfaellt
@@ -120,6 +121,7 @@ type Collector struct {
 	seenUp   map[string]bool
 	maxSpeed map[string]float64
 	absent   map[string]time.Time // MIB-Gruppe -> nicht fragen bis
+	seen     map[string]bool      // MIB-Gruppe (printer, ups) hat auf diesem Geraet schon Werte geliefert
 	noHC     bool                 // keine 64-Bit-Zaehler (ifHC*): 32-Bit-Spalten nehmen
 	bulkMax  atomic.Int32         // gelernte Grenze Varbinds je GETBULK (gsConn.getBulk)
 	bulkAt   atomic.Int64         // ... wann gelernt
@@ -148,7 +150,7 @@ func New(cfg Config) (*Collector, error) {
 		return nil, err
 	}
 	c := &Collector{cfg: cfg, now: time.Now, counters: map[string]ctr{}, seenUp: map[string]bool{}, maxSpeed: map[string]float64{},
-		absent: map[string]time.Time{}, portKeys: map[int]string{}}
+		absent: map[string]time.Time{}, seen: map[string]bool{}, portKeys: map[int]string{}}
 	c.addSeenUp(cfg.SeenUp)
 	c.dial = c.dialGoSNMP
 	return c, nil
@@ -479,6 +481,24 @@ func (c *Collector) markAbsent(group string, now time.Time, absent bool) {
 	}
 }
 
+// noAnswer merkt eine optionale MIB-Gruppe (Printer-MIB, UPS-MIB), deren Abfrage ganz ohne Antwort blieb (empty: kein
+// Wert kam), fuer absentDeaf als nicht vorhanden - aber nur, solange sie auf diesem Geraet noch nie Werte geliefert
+// hat. Sonst kostet sie in jeder Runde das Zeitlimit mehrerer Anfragen und der Rest der Runde kommt nicht mehr dran
+// (QNAP, #320). Ist die Runde inzwischen abgelaufen, zaehlt das nur, wenn die Gruppe selbst (seit since, echte Uhr)
+// mindestens eine volle Anfrage lang nicht geantwortet hat. true: die Gruppe galt schon vorher als fehlend - dann ohne
+// Teilfehler, sonst meldete ihn jede Nachpruefung neu.
+func (c *Collector) noAnswer(r *round, group string, err error, empty bool, since time.Time) bool {
+	if c.seen[group] || !empty || !isTimeout(err) {
+		return false
+	}
+	if r.ctx.Err() != nil && time.Since(since) < time.Duration(c.cfg.Retries+1)*c.cfg.Timeout {
+		return false
+	}
+	_, known := c.absent[group]
+	c.absent[group] = r.now.Add(absentDeaf)
+	return known
+}
+
 // round ist der Zustand einer Abfragerunde.
 type round struct {
 	ctx  context.Context
@@ -521,10 +541,18 @@ func (c *Collector) collect(ctx context.Context) ([]model.Service, error) {
 	c.collectLAG(r)
 	c.collectHost(r)
 	c.collectSensors(r)
-	c.collectPrinter(r)
-	c.collectUPS(r)
+	// Geraeteprofile und eigene OIDs vor Printer- und UPS-MIB abfragen: antwortet ein Geraet auf diese beiden nicht,
+	// war das Zeitlimit der Runde verbraucht, bevor das Profil drankam (QNAP, #320). Im Ergebnis bleiben ihre Dienste
+	// dahinter (finish: bei gleichem Schluessel gewinnt der zuerst gelieferte, z. B. "ups" bei APC).
+	head := r.out
+	r.out = nil
 	c.collectProfiles(r)
 	c.collectCustom(r)
+	tail := r.out
+	r.out = head
+	c.collectPrinter(r)
+	c.collectUPS(r)
+	r.out = append(r.out, tail...)
 	c.cleanCounters(r.now)
 	return finish(r.out), r.part.result()
 }

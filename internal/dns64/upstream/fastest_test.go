@@ -21,11 +21,14 @@ type fakeDoH struct {
 	delay time.Duration
 	fail  atomic.Bool
 	hits  atomic.Int64
+	proto atomic.Int32 // HTTP-Hauptversion der letzten Anfrage
+	h2    bool         // HTTP/2 wie echte DoH-Server (sonst HTTP/1.1)
 }
 
 func (f *fakeDoH) start(t *testing.T, cert tls.Certificate) Server {
 	t.Helper()
 	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.proto.Store(int32(r.ProtoMajor))
 		body, _ := io.ReadAll(r.Body)
 		q := new(dns.Msg)
 		if q.Unpack(body) != nil {
@@ -50,6 +53,7 @@ func (f *fakeDoH) start(t *testing.T, cert tls.Certificate) Server {
 		_, _ = w.Write(out)
 	}))
 	srv.TLS = &tls.Config{Certificates: []tls.Certificate{cert}}
+	srv.EnableHTTP2 = f.h2
 	srv.StartTLS()
 	t.Cleanup(srv.Close)
 	port := strconv.Itoa(srv.Listener.Addr().(*net.TCPAddr).Port)
@@ -116,7 +120,7 @@ func TestFastestHedge(t *testing.T) {
 	r := New([]Server{slow.start(t, cert), fast.start(t, cert)}, ModeFastest)
 	defer r.Close()
 	r.SetTop(1)
-	r.probe(context.Background(), time.Time{}, true)
+	r.probe(context.Background(), time.Time{}, false, true)
 	slow.delay = 800 * time.Millisecond // der bisher schnellste haengt jetzt
 	start := time.Now()
 	if ip, up := ask(t, r); ip != "192.0.2.2" || up != "s2" {
@@ -133,5 +137,33 @@ func TestSetTopBounds(t *testing.T) {
 		if r.SetTop(in); r.Top() != want {
 			t.Errorf("SetTop(%d) = %d, want %d", in, r.Top(), want)
 		}
+	}
+}
+
+// #289: Ein gestoerter Upstream wird nachgeprueft, auch wenn ihn keine Anfrage mehr erreicht (hier: alle gleich
+// schnell, der gestoerte steht in der Rangfolge hinten) - sonst blieb er nach einem kurzen Ausfall minutenlang gestoert.
+func TestProbeRecoversBad(t *testing.T) {
+	cert := testCert(t, "doh.test")
+	a, b := &fakeDoH{n: 1, delay: 5 * time.Millisecond}, &fakeDoH{n: 2, delay: 5 * time.Millisecond}
+	r := New([]Server{a.start(t, cert), b.start(t, cert)}, ModeFastest)
+	defer r.Close()
+	b.fail.Store(true)
+	r.probe(context.Background(), time.Time{}, false, true)
+	if st := r.Stats(); !st[0].Healthy || st[1].Healthy {
+		t.Fatalf("before: %+v", st)
+	}
+	b.fail.Store(false)
+	r.probe(context.Background(), time.Now().Add(-probeEvery), true, true)
+	if st := r.Stats(); !st[1].Healthy {
+		t.Fatalf("bad upstream not rechecked: %+v", st[1])
+	}
+}
+
+// #310: Der DoH-Client prueft HTTP/2-Verbindungen per Ping - sonst blieb eine tote Verbindung (NAT nach Zwangstrennung)
+// rund 15 Minuten im Pool.
+func TestDoHClientPing(t *testing.T) {
+	tr, ok := newClient(nil).Transport.(*http.Transport)
+	if !ok || tr.HTTP2 == nil || tr.HTTP2.SendPingTimeout <= 0 || tr.HTTP2.SendPingTimeout > 15*time.Second || tr.HTTP2.PingTimeout <= 0 {
+		t.Fatalf("http2 ping not configured: %+v", tr.HTTP2)
 	}
 }

@@ -13,12 +13,13 @@ import (
 type ruleKind struct {
 	Kind   string  `json:"kind"`
 	Group  string  `json:"group"`            // system, storage, disks, network, devices, fixed
-	Unit   string  `json:"unit"`             // Anzeige-Einheit (%, °C, Tage, Min.)
+	Unit   string  `json:"unit"`             // Anzeige-Einheit (%, °C, Tage, Min., Seiten/s)
 	Factor float64 `json:"factor,omitempty"` // Anzeige = Wert / Factor (USV-Restlaufzeit: Sekunden -> Minuten)
 	Store  bool    `json:"store,omitempty"`  // Fuellstand: auch "GB frei"
 	State  bool    `json:"state,omitempty"`  // Zustandsregel (Kritisch/Warnung/nicht melden)
 	Down   bool    `json:"down,omitempty"`   // Schwelle nach unten
 	NoFor  bool    `json:"nofor,omitempty"`  // ohne Dauer (Trend)
+	Hint   bool    `json:"-"`                // kurze Erklaerung unter der Bezeichnung (Text monitor64.kindhint.*, im Skript kind_hints)
 }
 
 // ruleKinds in der Reihenfolge der Seite Schwellen (wie im Entwurf).
@@ -27,7 +28,10 @@ var ruleKinds = []ruleKind{
 	{Kind: eval.KindLoadCore, Group: "system"},
 	{Kind: eval.KindMemUsed, Group: "system", Unit: "%"},
 	{Kind: eval.KindGuestMem, Group: "system", Unit: "%"},
-	{Kind: eval.KindSwapUsed, Group: "system", Unit: "%"},
+	{Kind: eval.KindMemPressure, Group: "system", Unit: "%", Hint: true},
+	{Kind: eval.KindSwapUsed, Group: "system", Unit: "%", Hint: true},
+	{Kind: eval.KindSwapIn, Group: "system", Unit: unitPages, Hint: true},
+	{Kind: eval.KindSwapOut, Group: "system", Unit: unitPages, Hint: true},
 	{Kind: eval.KindTempSystem, Group: "system", Unit: "°C"},
 	{Kind: eval.KindFSUsed, Group: "storage", Unit: "%", Store: true},
 	{Kind: eval.KindFSInodes, Group: "storage", Unit: "%"},
@@ -51,6 +55,7 @@ var ruleKinds = []ruleKind{
 	{Kind: eval.KindBondLACP, Group: "fixed", State: true},
 	{Kind: eval.KindUPSOnBattery, Group: "fixed", State: true},
 	{Kind: eval.KindUpdatesSecurity, Group: "fixed", State: true},
+	{Kind: eval.KindUpdatesPending, Group: "fixed", State: true},
 	{Kind: eval.KindRebootRequired, Group: "fixed", State: true},
 	{Kind: eval.KindFirmwareUpdate, Group: "fixed", State: true},
 	{Kind: eval.KindGuestDown, Group: "fixed", State: true},
@@ -73,6 +78,7 @@ var ruleKinds = []ruleKind{
 	{Kind: eval.KindPoEFault, Group: "fixed", State: true},
 	{Kind: eval.KindTrapReceived, Group: "fixed", State: true},
 	{Kind: eval.KindServiceGone, Group: "fixed", State: true},
+	{Kind: eval.KindDiskGone, Group: "fixed", State: true},
 	{Kind: eval.KindAccessFailed, Group: "fixed", State: true},
 	{Kind: eval.KindCtrUnhealthy, Group: "fixed", State: true},
 	{Kind: eval.KindBackupOld, Group: "fixed", State: true},
@@ -83,6 +89,20 @@ var ruleKinds = []ruleKind{
 	{Kind: eval.KindHAError, Group: "fixed", State: true},
 	{Kind: eval.KindCephWarn, Group: "fixed", State: true},
 	{Kind: eval.KindCephErr, Group: "fixed", State: true},
+}
+
+// unitPages ist die Einheit der Swap-Aktivitaet (Messwert und Art); die Anzeige uebersetzt sie (monitor64.unit.pages_s).
+const unitPages = "pages/s"
+
+// unitKey: Sprachschluessel einer uebersetzten Einheit ("" = die Einheit steht, wie sie ist).
+func unitKey(unit string) string {
+	switch unit {
+	case "days", "min":
+		return "monitor64.unit." + unit
+	case unitPages:
+		return "monitor64.unit.pages_s"
+	}
+	return ""
 }
 
 // coreTexts sind Texte, die der Kern als "i18n:<schluessel>?..." liefert (Ursache, Zugangsfehler, Ablauf eines

@@ -119,6 +119,12 @@ func TestPushPortSwitch(t *testing.T) {
 // pushAgentFor startet einen Agent im Push-Betrieb zur Node des Moduls.
 func pushAgentFor(t *testing.T, m *Module, port int, token string) {
 	t.Helper()
+	pushAgentWith(t, m, port, token, &fakeHost{fsUsed: 40})
+}
+
+// pushAgentWith: wie pushAgentFor, mit eigenem Collector.
+func pushAgentWith(t *testing.T, m *Module, port int, token string, col m64agent.Collector) {
+	t.Helper()
 	line, err := m.PublicKeyLine(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -132,7 +138,7 @@ func pushAgentFor(t *testing.T, m *Module, port int, token string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv, err := m64agent.New(m64agent.Config{HostKey: hk, KeysFile: keys, Collector: &fakeHost{fsUsed: 40}, Version: "1.0.0",
+	srv, err := m64agent.New(m64agent.Config{HostKey: hk, KeysFile: keys, Collector: col, Version: "1.0.0",
 		PushRetryMin: 20 * time.Millisecond, PushRetryMax: 200 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)

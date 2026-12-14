@@ -304,7 +304,8 @@ type agentCollector struct {
 	ref     *poolRef
 	cfg     transport.AgentConfig
 	prev    *m64proto.Report
-	noSmart bool // SMART nicht abfragen (alle Abschnitte ausser smart; im Push-Betrieb verworfen)
+	noSmart bool   // SMART nicht abfragen (alle Abschnitte ausser smart; im Push-Betrieb verworfen)
+	note    string // Hinweise des Agents aus der letzten Runde (localNote)
 }
 
 // peer: tatsaechlich verbundene Adresse und Art des Hostschluessels (fuer "Verbindung testen").
@@ -316,6 +317,7 @@ func (a *agentCollector) peer() (string, string) {
 }
 
 func (a *agentCollector) collect(ctx context.Context) ([]model.Service, error) {
+	a.note = ""
 	c, err := a.ref.agent(a.cfg)
 	if err != nil {
 		return nil, transport.CleanError(err)
@@ -335,7 +337,48 @@ func (a *agentCollector) collect(ctx context.Context) ([]model.Service, error) {
 	}
 	out := MapReport(a.prev, rep)
 	a.prev = rep
+	a.note = localNote(rep)
 	return out, sectionErrors(rep)
+}
+
+// accessNote: Hinweise des Agents aus der letzten Runde (noter).
+func (a *agentCollector) accessNote() string { return a.note }
+
+// noter (optional am Sammler): Hinweise der letzten Runde fuer die Anzeige am Zugang. Kein Fehler - ohne Wirkung auf
+// den Zustand des Zugangs, auf Dienste ("verschwunden") und auf Meldungen.
+type noter interface{ accessNote() string }
+
+// maxLocalNotes: so viele Hinweise zu eigenen Skripten im Text am Zugang (der Rest als "+N").
+const maxLocalNotes = 5
+
+// localNote fasst die Hinweise des Agents zu eigenen Skripten (Abschnitt local: Skript bzw. local.d abgelehnt,
+// Zeitlimit, unlesbare Zeilen) zu einem Text fuer den Zugang zusammen (#328); leer = keine. Sie sind kein Fehler und
+// stehen deshalb nicht in sectionErrors. Der noch laufende erste Lauf eines Skripts (m64proto.IsLocalFirstRun) ist
+// kein Mangel und faellt weg. Die Texte kommen englisch vom Agent und bleiben, wie sie sind (hostText).
+func localNote(rep *m64proto.Report) string {
+	if rep == nil {
+		return ""
+	}
+	rep.Localize(hostText)
+	var l []string
+	more := 0
+	for _, n := range rep.Notes {
+		if n.Section != m64proto.SecLocal || n.Note == "" || m64proto.IsLocalFirstRun(n) {
+			continue
+		}
+		if len(l) >= maxLocalNotes {
+			more++
+			continue
+		}
+		l = append(l, shortErr(errors.New(n.Note)))
+	}
+	if len(l) == 0 {
+		return ""
+	}
+	if more > 0 {
+		l = append(l, fmt.Sprintf("+%d", more))
+	}
+	return model.T("monitor64.txt.local_notes") + ": " + strings.Join(l, "; ")
 }
 
 // sectionErrors: Abschnitte, die der Host nicht lesen konnte, als Teilfehler (die dort fehlenden Dienste gelten dann

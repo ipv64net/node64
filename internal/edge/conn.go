@@ -192,6 +192,9 @@ func viaTunnel(r *http.Request) bool {
 	return v
 }
 
+// ViaTunnel: die Anfrage kam durch den Tunnel der CDN64-Server (fuer die Fehlerseite von PROXY64).
+func ViaTunnel(r *http.Request) bool { return viaTunnel(r) }
+
 func (e *Edge) closeVirtual(ctx context.Context) {
 	var v *virtual
 	e.vonce.Do(func() {}) // danach legt niemand mehr welche an

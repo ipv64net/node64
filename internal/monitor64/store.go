@@ -101,6 +101,7 @@ type ServiceRow struct {
 	HostRule   string    `json:"host_rule,omitempty"`
 	Soll       string    `json:"soll,omitempty"`
 	Report     string    `json:"report,omitempty"`
+	Tile       bool      `json:"tile,omitempty"` // auf der Kachel der Uebersicht zeigen (Forum 5349)
 }
 
 // Store ist die Datenhaltung des Moduls.
@@ -314,7 +315,7 @@ func (s *Store) DeleteAccess(ctx context.Context, uid string, by Actor) error {
 
 // Services liefert die Dienste eines Hosts (leer = alle).
 func (s *Store) Services(ctx context.Context, hostUID string) ([]*ServiceRow, error) {
-	q := `SELECT uid, host_uid, key, name, kind, adopted, vanished_at, via, host_rule, soll, report FROM m64_services WHERE deleted = 0`
+	q := `SELECT uid, host_uid, key, name, kind, adopted, vanished_at, via, host_rule, soll, report, tile FROM m64_services WHERE deleted = 0`
 	var args []any
 	if hostUID != "" {
 		q += ` AND host_uid = ?`
@@ -329,7 +330,7 @@ func (s *Store) Services(ctx context.Context, hostUID string) ([]*ServiceRow, er
 	for rows.Next() {
 		var r ServiceRow
 		var van string
-		if err := rows.Scan(&r.UID, &r.HostUID, &r.Key, &r.Name, &r.Kind, &r.Adopted, &van, &r.Via, &r.HostRule, &r.Soll, &r.Report); err != nil {
+		if err := rows.Scan(&r.UID, &r.HostUID, &r.Key, &r.Name, &r.Kind, &r.Adopted, &van, &r.Via, &r.HostRule, &r.Soll, &r.Report, &r.Tile); err != nil {
 			return nil, err
 		}
 		r.VanishedAt = parseTS(van)
@@ -353,22 +354,24 @@ func (s *Store) UpsertDiscovered(ctx context.Context, hostUID string, found []Se
 	type cur struct {
 		deleted  bool
 		adopted  int
-		systemBy bool // zuletzt vom System gesetzt (nicht vorgeschlagen), nicht vom Benutzer ignoriert
+		systemBy bool   // zuletzt vom System gesetzt (nicht vorgeschlagen), nicht vom Benutzer ignoriert
+		name     string // Anzeigename
+		found    string // zuletzt erkannter Name ("" = noch nicht gemerkt)
 	}
 	sys := SystemActor.json()
 	known := map[string]cur{}
-	rows, err := tx.QueryContext(ctx, `SELECT key, deleted, adopted, updated_by FROM m64_services WHERE host_uid = ?`, hostUID)
+	rows, err := tx.QueryContext(ctx, `SELECT key, deleted, adopted, updated_by, name, found_name FROM m64_services WHERE host_uid = ?`, hostUID)
 	if err != nil {
 		return 0, err
 	}
 	for rows.Next() {
-		var k, upBy string
+		var k, upBy, name, found string
 		var del, ad int
-		if err := rows.Scan(&k, &del, &ad, &upBy); err != nil {
+		if err := rows.Scan(&k, &del, &ad, &upBy, &name, &found); err != nil {
 			rows.Close()
 			return 0, err
 		}
-		known[k] = cur{deleted: del == 1, adopted: ad, systemBy: upBy == sys}
+		known[k] = cur{deleted: del == 1, adopted: ad, systemBy: upBy == sys, name: name, found: found}
 	}
 	rows.Close()
 	now := tsNow()
@@ -381,13 +384,13 @@ func (s *Store) UpsertDiscovered(ctx context.Context, hostUID string, found []Se
 		c, ok := known[f.Key]
 		switch {
 		case !ok && !offered: // nicht vorgeschlagen: uebernehmbar, aber nicht als neu gezaehlt
-			if _, err := tx.ExecContext(ctx, `INSERT INTO m64_services (uid, host_uid, key, name, kind, adopted, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, -1, ?, ?)`,
-				newUID(), hostUID, f.Key, f.Name, f.Kind, now, sys); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO m64_services (uid, host_uid, key, name, found_name, kind, adopted, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, -1, ?, ?)`,
+				newUID(), hostUID, f.Key, f.Name, f.Name, f.Kind, now, sys); err != nil {
 				return 0, err
 			}
 		case !ok:
-			if _, err := tx.ExecContext(ctx, `INSERT INTO m64_services (uid, host_uid, key, name, kind, adopted, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-				newUID(), hostUID, f.Key, f.Name, f.Kind, state, now, by.json()); err != nil {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO m64_services (uid, host_uid, key, name, found_name, kind, adopted, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				newUID(), hostUID, f.Key, f.Name, f.Name, f.Kind, state, now, by.json()); err != nil {
 				return 0, err
 			}
 			added++
@@ -402,6 +405,17 @@ func (s *Store) UpsertDiscovered(ctx context.Context, hostUID string, found []Se
 			if _, err := tx.ExecContext(ctx, `UPDATE m64_services SET vanished_at = '', updated_at = ? WHERE host_uid = ? AND key = ? AND vanished_at != ''`,
 				now, hostUID, f.Key); err != nil {
 				return 0, err
+			}
+			// erkannter Name geaendert (z. B. Proxmox-VMID mit neuem Gast, #303): Anzeigename mitziehen, wenn der Nutzer
+			// nicht umbenannt hat (Name = zuletzt erkannter); ohne gemerkten Namen erst merken
+			if f.Name != "" && f.Name != c.found {
+				q, args := `UPDATE m64_services SET found_name = ? WHERE host_uid = ? AND key = ?`, []any{f.Name, hostUID, f.Key}
+				if c.found != "" && c.name == c.found {
+					q, args = `UPDATE m64_services SET found_name = ?, name = ?, updated_at = ? WHERE host_uid = ? AND key = ?`, []any{f.Name, f.Name, now, hostUID, f.Key}
+				}
+				if _, err := tx.ExecContext(ctx, q, args...); err != nil {
+					return 0, err
+				}
 			}
 			switch {
 			case state == 1:

@@ -1,5 +1,66 @@
 # Monitor64 – Änderungen
 
+## 0.1.34 – unveröffentlicht
+
+Behoben:
+
+- Agent, eigene Skripte (`local.d`): Lehnt der Agent ein Skript oder den Ordner ab, war das bisher nirgends zu sehen – das Skript lieferte einfach keinen Dienst. Unter Windows passiert das z. B., wenn die Datei nicht SYSTEM oder der Gruppe Administratoren gehört (auch bei einem Administrator-Konto als Eigentümer), wenn andere sie ändern dürfen oder die Endung nicht `.ps1`, `.bat`, `.cmd` oder `.exe` ist; unter Linux, wenn sie nicht root gehört, für andere schreibbar oder nicht ausführbar ist. Der Grund steht jetzt als Hinweis beim Zugang auf der Host-Seite und bei „Verbindung testen“, im Abfrage- und im Push-Betrieb – ebenso Zeitlimit, zu große Ausgabe und unlesbare Zeilen eines Skripts. Es ist ein Hinweis, kein Fehler: Der Zugang gilt nicht als gestört, es gibt keine Meldung. Das funktioniert auch mit älteren Agents (#328).
+- **Agent 0.1.13:** Abgelehnte Skripte bzw. ein abgelehntes `local.d` stehen zusätzlich als Warnung im Protokoll des Agents (Windows: `agent.log`, Linux: `journalctl -u monitor64-agent`) – je Meldung einmal, solange sie unverändert ansteht (#328).
+- **Agent 0.1.13:** gebaut mit Go 1.27.5 statt 1.27.4 (Sicherheitsupdate der Go-Standardbibliothek, u. a. GO-2026-7038) und `golang.org/x/crypto` 0.61.0, `x/sys` 0.51.0.
+
+Neu:
+
+- Linux, Swap-Aktivität: Der Dienst „Swap“ zeigt zusätzlich „Swap einlagern“ und „Swap auslagern“ in Seiten je Sekunde (Zähler `pswpin` und `pswpout` aus `/proc/vmstat`, Rate über das Abfrageintervall). Einlagern heißt, laufende Prozesse warten auf die Platte: Warnung ab 50 Seiten/s, kritisch ab 500 Seiten/s, jeweils erst nach 10 Minuten. Auslagern ist nur Anzeige, eine Schwelle lässt sich setzen. Mit dem Agent und mit SSH ohne Agent. In LXC-Containern zeigt `/proc/vmstat` die Zähler des Hosts – die Werte sind dort die des ganzen Hosts (#327).
+- Linux, Speicherdruck: Der Dienst „RAM“ zeigt zusätzlich den Speicherdruck (PSI, `some avg60` aus `/proc/pressure/memory`) – den Anteil der Zeit, in der Prozesse auf Speicher warten. Warnung ab 10 %, kritisch ab 30 %, nach 5 Minuten; `full avg60` steht als weiterer Messwert daneben. Braucht Kernel 4.20 oder neuer; in einem Container gilt der Druck des Containers (cgroup v2). Fehlen die Werte (älterer Kernel, PSI abgeschaltet, FreeBSD, Windows, älterer Agent), fehlen sie einfach – ohne Fehler (#327).
+- Die neuen Schwellen stehen unter Schwellen (Abschnitt System) und im Dienst-Dialog, mit kurzer Erklärung; im Prometheus-Export als `swapin`, `swapout`, `pressure` und `pressure_full`.
+- **Agent 0.1.13:** liefert die Zähler der Swap-Aktivität und den Speicherdruck. Ältere Agents arbeiten weiter, nur ohne diese Werte (#327).
+
+Geändert:
+
+- Swap belegt: Liefert ein Host Swap-Aktivität oder Speicherdruck (Linux mit Agent ab 0.1.13 oder SSH-Zugang), ist der Füllstand allein nicht mehr kritisch – für ihn gilt als Standard Warnung ab 80 % ohne kritische Stufe, nach 5 Minuten wie bisher. Ein voller Swap sagt dort wenig; entscheidend ist, ob eingelagert wird und ob Speicherdruck herrscht. Für alle anderen Quellen (Windows, FreeBSD, SNMP, Prometheus, APIs, ältere Agents) bleibt es bei Warnung ab 50 % und kritisch ab 80 %, weil der Füllstand dort das einzige Zeichen ist. Wer „Swap belegt“ unter Schwellen selbst eingestellt hat, behält seine Werte für alle Hosts; Abweichungen für Gruppen, Tags, Hosts und Dienste bleiben ebenfalls (#327).
+- Container (LXC, Docker, Podman): Die Swap-Aktivität gibt es dort nur, wenn der Kernel die Zähler je Container führt. `/proc/vmstat` zeigt in einem Container die Zähler des ganzen Hosts – jeder Container hätte sonst das Einlagern des Hosts als sein eigenes gemeldet. Der Speicherdruck gilt im Container für den Container.
+
+## 0.1.33 – 2026-12-10
+
+Behoben:
+
+- SNMP: Antwortet ein Gerät auf die Printer- oder UPS-MIB gar nicht (z. B. QNAP-NAS), verbrauchte das Warten darauf das Zeitlimit der ganzen Abfrage – das Geräteprofil kam nicht mehr dran und meldete „context deadline exceeded“. Das Profil und eigene OIDs werden jetzt zuerst abgefragt, und eine MIB, die nie geantwortet hat, wird 15 Minuten übersprungen (#320).
+
+## 0.1.32 – 2026-12-08
+
+Behoben:
+
+- Fehlende Platte ist kritisch: Wird eine Platte aus dem Host entfernt oder fällt sie so aus, dass sie nicht mehr in der Liste steht (z. B. Proxmox VE, PBS, TrueNAS, Agent, SNMP), stand ihr Dienst bisher nur auf „Unbekannt“. „Dienst verschwunden“ warnte zwar, die fehlenden Messwerte (Temperatur, Verschleiß, SMART) wurden aber „Unbekannt“, und das zählt schwerer als eine Warnung. Jetzt gilt für Platten die neue Regel „Platte nicht mehr vorhanden“ (Standard: kritisch, unter Schwellen einstellbar), mit „nicht mehr vorhanden seit …“. Auch andere verschwundene Dienste stehen nicht mehr auf „Unbekannt“, sondern wie vorgesehen auf Warnung. Ist die Platte gewollt entfernt: Dienst entfernen oder den Zustand bestätigen; eine frühere Bestätigung von „Dienst verschwunden“ an einer Platte gilt weiter.
+
+## 0.1.31 – 2026-12-07
+
+Behoben:
+
+- Proxmox Backup Server: „Letztes Backup zu alt“ blieb stehen, obwohl das Backup längst gelaufen war. Konnte Monitor64 die Backup-Gruppen eines Datastores nicht lesen – bei großen oder gerade beschäftigten Datastores reichten die bisherigen 10 Sekunden oft nicht –, rechnete es mit dem alten Stand weiter: Das Alter wuchs immer weiter, die Warnung kam bzw. blieb. Jetzt dürfen die Gruppen bis zu 25 Sekunden brauchen (am Ende der Runde, ohne Jobs und Platten zu verdrängen) und werden nach einem Fehler schon nach 5 Minuten neu gelesen. Solange sie nicht lesbar sind, gilt das Urteil vom letzten Lesen weiter, im Text steht „Stand von vor … Min. (Backups gerade nicht lesbar)“ – kein „zu alt“ aus veralteten Daten. Das gilt auch für ausgehängte Wechsel-Datastores. Sobald die Gruppen wieder lesbar sind, springt der Dienst von selbst auf OK.
+
+## 0.1.30 – 2026-12-03
+
+Behoben:
+
+- SNMP (QNAP und andere Profile): Liefert das Gerät einzelne Werte zeitweise nicht – eine ganze Tabelle oder nur einzelne Spalten einer Zeile wie die Temperatur einer Platte –, bewerten die Schwellen bis zu 10 Minuten den letzten Wert weiter. Bisher standen die Werte trotz „letztem Stand“ nach drei Intervallen auf „Unbekannt“, mit Meldung und Entwarnung. Gehaltene Werte kommen nicht in den Verlauf (#306).
+
+Neu:
+
+- Updates: neue feste Regel „Updates ausstehend, auch ohne Sicherheitsupdate“ (Standard aus, wie die Sicherheitsupdates erst nach einem Tag). Wer auf jedes Update hingewiesen werden möchte, stellt sie unter Regeln auf Warnung (#302).
+- Kachel der Übersicht: Im Dienst-Dialog (Erweitert) lässt sich „Auf der Kachel der Übersicht zeigen“ einschalten. Die Kachel des Hosts zeigt dann diese Dienste (höchstens 4) statt CPU, RAM und Datenträger, z. B. den Toner beim Drucker – mit Balken bei Prozentwerten. Gilt auch für die Statusseiten-Ansicht „Kacheln mit Details“ (Forum 5349).
+
+## 0.1.29 – 2026-11-30
+
+Behoben:
+
+- Proxmox: Wird eine VMID mit einem neuen Gast (anderer Name) wiederverwendet, übernimmt Monitor64 den neuen Namen. Selbst umbenannte Dienste behalten ihren Namen. Einen schon vorher veralteten Namen einmal von Hand anpassen; danach zieht er mit – auch nach einem Wechsel der Node im Cluster und nach Export/Import (#303).
+- Zugang bearbeiten: Kopierte Fingerabdrücke wie „SHA256 Fingerprint=AB:CD:…“ (openssl) oder „Fingerprint (sha256): …“ werden als Pin angenommen, auch mit Leerzeichen. Scheitert das Speichern, steht der Grund jetzt im Dialog statt nur kurz als Meldung (#301).
+
+Neu:
+
+- Statusseiten, Ansicht „Kacheln mit Details“: Monitor64 liefert dafür die Balken der Kachel (CPU, RAM, vollster Datenträger), den CPU-Verlauf der letzten 24 Stunden und bei einzeln aufgenommenen Diensten bis zu drei Messwerte mit Schwelle samt Verlauf – auch für Hosts, die eine andere Node im Cluster überwacht (#218).
+- Einstellungen › Agent: „Eigenen Schlüssel verwenden“ setzt einen selbst erzeugten privaten Schlüssel (OpenSSH oder PEM ohne Passphrase; ed25519, ECDSA oder RSA ab 2048 Bit) statt des von Node64 erzeugten. Wie beim Schlüsselwechsel werden Agents automatisch umgestellt; SSH-Hosts brauchen die neue Zeile in authorized_keys. Passt der Schlüssel nicht, steht der Grund im Dialog (Forum 5321).
+
 ## 0.1.28 – 2026-11-25
 
 Behoben:

@@ -23,24 +23,71 @@ func TestRAPick(t *testing.T) {
 		}
 		return out
 	}
+	// #321: eth1 traegt neben der Adresse aus dem eigenen Netz (2bd) eine aus dem Praefix des anderen Netzes (2bc)
+	two := []string{"fe80::1", "2a02:8071:6882:2bc:211:32ff:fed5:affe", "2a02:8071:6882:2bd:211:32ff:fed5:affe"}
 	for _, c := range []struct {
-		addrs []string
-		bind  string
-		want  string
+		addrs  []string
+		bind   string
+		routed []string
+		want   string
 	}{
-		{[]string{"fe80::1", "2001:db8::2", "fd00::2"}, "", "fd00::2"}, // ULA vor global (bleibt beim Praefixwechsel)
-		{[]string{"fe80::1", "2001:db8::2"}, "", "2001:db8::2"},
-		{[]string{"fe80::1"}, "", ""}, // nur link-lokal: nichts
-		{[]string{"fe80::1", "2001:db8::2", "fd00::2"}, "2001:db8::2", "2001:db8::2"},
-		{[]string{"fe80::1", "fd00::2"}, "2001:db8::9", ""}, // Bind-Adresse nicht auf der Schnittstelle
+		{[]string{"fe80::1", "2001:db8::2", "fd00::2"}, "", nil, "fd00::2"}, // ULA vor global (bleibt beim Praefixwechsel)
+		{[]string{"fe80::1", "2001:db8::2"}, "", nil, "2001:db8::2"},
+		{[]string{"fe80::1"}, "", nil, ""}, // nur link-lokal: nichts
+		{[]string{"fe80::1", "2001:db8::2", "fd00::2"}, "2001:db8::2", nil, "2001:db8::2"},
+		{[]string{"fe80::1", "fd00::2"}, "2001:db8::9", nil, ""},                                // Bind-Adresse nicht auf der Schnittstelle
+		{two, "", []string{"2a02:8071:6882:2bd::/64"}, "2a02:8071:6882:2bd:211:32ff:fed5:affe"}, // Praefix des Routers gewinnt
+		{two, "", nil, "2a02:8071:6882:2bc:211:32ff:fed5:affe"},                                 // ohne Router-Wissen: die erste
+		{two, "", []string{"2001:db8:9::/64"}, "2a02:8071:6882:2bc:211:32ff:fed5:affe"},         // Router kuendigt keins davon an: die erste
+		{two, "", []string{"2a02:8071:6882:2bc::/64", "2a02:8071:6882:2bd::/64"}, "2a02:8071:6882:2bc:211:32ff:fed5:affe"},
+		{append([]string{"fd00::2"}, two...), "", []string{"2a02:8071:6882:2bd::/64"}, "fd00::2"}, // ULA gewinnt weiter
+		{two, two[1], []string{"2a02:8071:6882:2bd::/64"}, two[1]},                                // Bind-Adresse geht vor
 	} {
 		var bind netip.Addr
 		if c.bind != "" {
 			bind = netip.MustParseAddr(c.bind)
 		}
-		got := raPick(a(c.addrs...), bind)
+		var routed []netip.Prefix
+		for _, p := range c.routed {
+			routed = append(routed, netip.MustParsePrefix(p))
+		}
+		got := raPick(a(c.addrs...), bind, routed)
 		if (c.want == "" && got.IsValid()) || (c.want != "" && got != netip.MustParseAddr(c.want)) {
-			t.Errorf("%v bind %q: got %v, want %q", c.addrs, c.bind, got, c.want)
+			t.Errorf("%v bind %q routed %v: got %v, want %q", c.addrs, c.bind, c.routed, got, c.want)
+		}
+	}
+}
+
+// Praefixe der Router je Schnittstelle (nur gueltige) und die Bind-Adresse, wie Sender und Anzeige sie verwenden.
+func TestRARoutedAndBind(t *testing.T) {
+	m, _ := testModule(t)
+	ctx := context.Background()
+	if p := m.raRouted("eth1"); p != nil {
+		t.Fatalf("ohne Sender und Pruefung: %v", p)
+	}
+	rt := func(iface, prefix string, valid uint32) ra.Router {
+		return ra.Router{Iface: iface, Source: netip.MustParseAddr("fe80::1"), Prefixes: []ra.Prefix{{Prefix: netip.MustParsePrefix(prefix), SLAAC: true, Valid: valid}}}
+	}
+	m.dh.ra.probe.Store(&raProbe{At: time.Now(), Routers: []ra.Router{rt("eth0", "2001:db8:a::/64", 7200), rt("eth1", "2001:db8:b::/64", 7200), rt("eth1", "2001:db8:c::/64", 0)}})
+	if p := m.raRouted("eth1"); len(p) != 1 || p[0] != netip.MustParsePrefix("2001:db8:b::/64") {
+		t.Fatalf("eth1: %v", p)
+	}
+	for _, c := range []struct {
+		set, want string
+		ok        bool
+	}{{"", "", true}, {"::", "", true}, {"0.0.0.0", "", true}, {"fd00::2", "fd00::2", true}, {"192.0.2.1", "192.0.2.1", false}} {
+		if err := m.core.SetSetting(ctx, setBind, c.set); err != nil {
+			t.Fatal(err)
+		}
+		b, ok := m.raBind(ctx)
+		if ok != c.ok || (c.want == "") == b.IsValid() || (c.want != "" && b != netip.MustParseAddr(c.want)) {
+			t.Errorf("bind %q: got %v %v", c.set, b, ok)
+		}
+	}
+	// IPv4-Bind-Adresse (zuletzt gesetzt): der Sender kuendigt nichts an, die Auswahl zeigt dann auch keine Adresse
+	for _, i := range m.raView(ctx, nil).Ifaces {
+		if i.Pick.IsValid() {
+			t.Errorf("%s: Auswahl zeigt %v trotz IPv4-Bind-Adresse", i.Name, i.Pick)
 		}
 	}
 }

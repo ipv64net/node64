@@ -136,7 +136,7 @@ func (p *StatusPage) normalize() error {
 		return fieldErr("description", "hc.status.err.text")
 	}
 	switch p.Layout {
-	case "list", "tiles", "compact":
+	case "list", "tiles", "details", "compact":
 	default:
 		p.Layout = "list"
 	}

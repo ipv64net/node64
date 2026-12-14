@@ -46,6 +46,7 @@
 .meter { display: grid; grid-template-columns: 3.6rem 1fr 2.6rem; align-items: center; gap: .4rem; font-size: .78rem; margin-top: .3rem; }
 .meter-label { color: var(--bs-secondary-color); }
 .meter-val { text-align: right; font-variant-numeric: tabular-nums; }
+.meter-svc { grid-template-columns: minmax(0, 7rem) 1fr minmax(2.6rem, auto); } /* fuer die Kachel gewaehlte Dienste (Forum 5349) */
 .bar { height: .4rem; border-radius: 50rem; background: var(--bs-secondary-bg); overflow: hidden; }
 .bar > span { display: block; height: 100%; border-radius: 50rem; background: var(--bs-success); }
 .bar > span.warn { background: var(--bs-warning); }

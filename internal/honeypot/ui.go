@@ -113,6 +113,7 @@ type overviewData struct {
 	Geo            geoip.Status
 	Targets        uiTargets
 	Decoys         []uiDecoy
+	CVEs           []Count // erkannte Luecken (sensor_cve.go)
 
 	// Laenderkarte und Filter der Ereignisliste nach Land (geomap.go)
 	Map     MapView
@@ -190,6 +191,7 @@ func (m *Module) pageOverview(w http.ResponseWriter, r *http.Request) {
 		d.Countries, d.CountryCount, d.CountryUnknown = countryRanks(st.ByCountry, lang, 15), len(st.ByCountry), st.CountryUnknown
 		d.Map = BuildMap(st.ByCountry, lang)
 		d.Decoys = decoyRanks(st.ByDecoy)
+		d.CVEs = st.ByCVE
 		var rows []targetRow
 		if rows, err = m.st.targets(ctx, storeTime(st.Since)); err == nil {
 			d.Targets = buildTargets(rows, 10)
@@ -307,13 +309,14 @@ type settingsData struct {
 	CatExtras   []uiCatRow
 	CatServices []string // Auswahl der eigenen Zeilen
 	CatPresets  []string
-	CatUnsaved  bool   // Vorlage uebernommen, noch nicht gespeichert
-	CatLow      bool   // Auswahl enthaelt Ports unter 1024
-	SavedAs     string // gespeichertes Profil (custom = eigene Auswahl)
-	UIPorts     string // Ports der Oberflaeche ("" = unbekannt)
-	TextOpen    bool   // Textliste aufgeklappt (dort gespeichert)
-	ServiceList string // bekannte Dienste (Hinweis der Textliste)
-	HostAuto    string // erzeugter Hostname der Fallen (Platzhalter, wenn keiner eingestellt ist)
+	CatRoles    []string // Geraete-Rollen als Vorlage (types.go)
+	CatUnsaved  bool     // Vorlage uebernommen, noch nicht gespeichert
+	CatLow      bool     // Auswahl enthaelt Ports unter 1024
+	SavedAs     string   // gespeichertes Profil (custom = eigene Auswahl)
+	UIPorts     string   // Ports der Oberflaeche ("" = unbekannt)
+	TextOpen    bool     // Textliste aufgeklappt (dort gespeichert)
+	ServiceList string   // bekannte Dienste (Hinweis der Textliste)
+	HostAuto    string   // erzeugter Hostname der Fallen (Platzhalter, wenn keiner eingestellt ist)
 
 	// Log-Sensor und Syslog (H5)
 	LogRows     []LogFile     // Zeilen des Formulars (eingestellte Dateien + leere Zeilen)
@@ -527,6 +530,7 @@ func (m *Module) settingsView(r *http.Request, c ModuleConfig, lines string, err
 	d.HostAuto = m.ident(r.Context(), auto).host
 	d.CatRows, d.CatExtras, d.CatLow = m.catView(r, catf, m.catStates(r.Context()))
 	d.CatServices, d.CatPresets, d.ServiceList = KnownServices(), catPresets, strings.Join(KnownServices(), ", ")
+	d.CatRoles = RoleNames
 	d.SavedAs, d.UIPorts = m.loadConfig(r.Context()).Profile, m.uiPorts(r.Context())
 	if d.Lines == "" {
 		d.Lines = servicesText(catf.services()) // Textliste = Auswahl der Tabelle
@@ -638,6 +642,10 @@ func (m *Module) pageSettingsSave(w http.ResponseWriter, r *http.Request) {
 	m.reportFromForm(ctx, r, &c)
 	if _, ok := r.PostForm["start_page"]; ok {
 		c.StartPage = r.PostFormValue("start_page")
+	}
+	if r.PostFormValue("bait_form") != "" { // Koeder-Dateien (nur mit diesem Teil des Formulars)
+		c.NoBait = r.PostFormValue("bait") == ""
+		c.Commands = r.PostFormValue("commands") != ""
 	}
 	if _, ok := r.PostForm["country"]; ok {
 		c.Country = r.PostFormValue("country")

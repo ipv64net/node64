@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ const (
 	localMaxNameLen   = 200
 	localMaxTextLen   = 2000
 	localMaxMetricLen = 100
+	localMaxWarned    = 256 // gemerkte Meldungen ueber abgelehnte Skripte (Protokoll)
 )
 
 // localHome ist HOME fuer eigene Skripte (Unix): unter systemd beschreibbar (StateDirectory=monitor64-agent), /root
@@ -257,10 +259,12 @@ type localRunner struct {
 	cancel context.CancelFunc
 	sem    chan struct{} // gleichzeitig laufende Skripte
 	wg     sync.WaitGroup
+	log    func(msg string, args ...any) // Warnungen ins Protokoll des Agents (nil = keine)
 
 	mu     sync.Mutex
 	closed bool
 	state  map[string]*localState // Anzeigename -> Stand
+	warned map[string]bool        // schon protokollierte Ablehnungen (logRejects)
 }
 
 // localState ist der Stand eines Skripts.
@@ -272,6 +276,7 @@ type localState struct {
 	at      time.Time     // Ende des letzten Laufs
 	checks  []m64proto.LocalCheck
 	notes   []string
+	reject  bool // beim Start abgelehnt (openScript), der Grund steht in notes
 }
 
 type localScript struct {
@@ -345,16 +350,17 @@ func (r *localRunner) exec(sc localScript, st *localState) {
 	defer r.wg.Done()
 	var checks []m64proto.LocalCheck
 	var notes []string
+	reject := false
 	select {
 	case r.sem <- struct{}{}:
-		checks, notes = r.runOne(r.base, sc)
+		checks, notes, reject = r.runOne(r.base, sc)
 		<-r.sem
 	case <-r.base.Done():
 		notes = []string{sc.name + ": not run (agent stopping)"}
 	}
 	r.mu.Lock()
 	st.running, st.have, st.at = false, true, time.Now()
-	st.checks, st.notes = checks, notes
+	st.checks, st.notes, st.reject = checks, notes, reject
 	close(st.done)
 	r.mu.Unlock()
 }
@@ -373,18 +379,23 @@ func (r *localRunner) finish(ctx context.Context, rd *localRound, rep *m64proto.
 		notes  []string
 	}
 	results := make([]result, len(rd.scripts))
+	rejects := slices.Clone(rd.notes) // die Suche meldet nur Abgelehntes (Ordner, Skript, zu viele Skripte)
 	r.mu.Lock()
 	for i, sc := range rd.scripts {
 		st := r.state[sc.name]
 		switch {
 		case st == nil || st.path != sc.path:
 		case !st.have:
-			results[i].notes = []string{sc.name + ": running for the first time - result follows with the next query"}
+			results[i].notes = []string{sc.name + m64proto.LocalFirstRun}
 		default:
 			results[i] = result{st.checks, st.notes}
+			if st.reject {
+				rejects = append(rejects, st.notes...)
+			}
 		}
 	}
 	r.mu.Unlock()
+	r.logRejects(rejects)
 	for _, n := range rd.notes {
 		rep.Notes = append(rep.Notes, m64proto.SectionNote{Section: m64proto.SecLocal, Note: n})
 	}
@@ -403,6 +414,33 @@ add:
 		for _, n := range res.notes {
 			rep.Notes = append(rep.Notes, m64proto.SectionNote{Section: m64proto.SecLocal, Note: n})
 		}
+	}
+}
+
+// logRejects schreibt abgelehnte Skripte bzw. ein abgelehntes local.d als Warnung ins Protokoll des Agents (#328) -
+// jede Meldung nur einmal, solange sie unveraendert ansteht (sonst kaeme sie mit jeder Abfrage). Faellt sie weg oder
+// aendert sich der Grund, zaehlt sie neu. Gemerkt werden hoechstens localMaxWarned Meldungen; was darueber liegt,
+// steht nur im Bericht an die Node.
+func (r *localRunner) logRejects(msgs []string) {
+	if len(msgs) > localMaxWarned {
+		msgs = append(msgs[:localMaxWarned:localMaxWarned], fmt.Sprintf("more than %d rejected - rest not logged", localMaxWarned))
+	}
+	cur := make(map[string]bool, len(msgs))
+	var fresh []string
+	r.mu.Lock()
+	for _, m := range msgs {
+		if !cur[m] && !r.warned[m] {
+			fresh = append(fresh, m)
+		}
+		cur[m] = true
+	}
+	r.warned = cur
+	r.mu.Unlock()
+	if r.log == nil {
+		return
+	}
+	for _, m := range fresh {
+		r.log("monitor64-agent: local.d: not run", "reason", m)
 	}
 }
 
@@ -461,11 +499,12 @@ func (r *localRunner) list() ([]localScript, []string) {
 }
 
 // runOne fuehrt ein Skript mit Zeitlimit und Groessengrenze aus. Ausgefuehrt wird die geoeffnete und gepruefte
-// Datei (Deskriptor), nicht erneut der Pfad - so kann sie zwischen Pruefung und Start niemand austauschen.
-func (r *localRunner) runOne(ctx context.Context, sc localScript) ([]m64proto.LocalCheck, []string) {
+// Datei (Deskriptor), nicht erneut der Pfad - so kann sie zwischen Pruefung und Start niemand austauschen. reject:
+// das Skript wurde beim Oeffnen abgelehnt und lief nicht (der Grund ist der Hinweis).
+func (r *localRunner) runOne(ctx context.Context, sc localScript) (checks []m64proto.LocalCheck, notes []string, reject bool) {
 	f, err := openScript(sc.path)
 	if err != nil {
-		return nil, []string{sc.name + " ignored: " + err.Error()}
+		return nil, []string{sc.name + " ignored: " + err.Error()}, true
 	}
 	defer f.Close()
 	ctx, cancel := context.WithTimeout(ctx, m64proto.LocalTimeoutMs*time.Millisecond)
@@ -480,7 +519,6 @@ func (r *localRunner) runOne(ctx context.Context, sc localScript) ([]m64proto.Lo
 	prepareCmd(cmd)
 	cmd.WaitDelay = 2 * time.Second
 	err = runCmd(cmd) // Windows: Job-Objekt (Zeitlimit beendet den ganzen Prozessbaum)
-	var notes []string
 	if ctx.Err() == context.DeadlineExceeded {
 		notes = append(notes, fmt.Sprintf("%s: time limit of %d s exceeded - script stopped", sc.name, m64proto.LocalTimeoutMs/1000))
 	} else if err != nil {
@@ -502,7 +540,7 @@ func (r *localRunner) runOne(ctx context.Context, sc localScript) ([]m64proto.Lo
 	if bad > 0 {
 		notes = append(notes, fmt.Sprintf("%s: %d unreadable lines", sc.name, bad))
 	}
-	return checks, notes
+	return checks, notes, false
 }
 
 // limitBuf nimmt hoechstens max Bytes auf und verwirft den Rest (das Skript laeuft weiter, bis es endet).

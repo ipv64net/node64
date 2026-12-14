@@ -19,7 +19,7 @@
 					<tbody>
 					{{range .Rows}}
 					<tr data-kind="{{.Kind}}"{{if .Factor}} data-factor="{{.Factor}}"{{end}}>
-						<td>{{.Label}}</td>
+						<td>{{.Label}}{{if .Hint}}<div class="small text-body-secondary">{{.Hint}}</div>{{end}}</td>
 						<td><div class="input-group input-group-sm m64-num"><input class="form-control" name="warn" value="{{.Warn}}" inputmode="decimal" aria-label="{{$.T "monitor64.rl.warn"}}"><span class="input-group-text">{{.Unit}}</span></div></td>
 						<td><div class="input-group input-group-sm m64-num"><input class="form-control" name="crit" value="{{.Crit}}" inputmode="decimal" aria-label="{{$.T "monitor64.rl.crit"}}"><span class="input-group-text">{{.Unit}}</span></div></td>
 						<td class="d-none d-sm-table-cell">{{if .NoFor}}<span class="text-body-tertiary">–</span>{{else}}{{$f := .For}}<select class="form-select form-select-sm m64-dur" name="for" aria-label="{{$.T "monitor64.rl.for"}}">{{range .ForOpts}}<option value="{{.Sec}}"{{if eq .Sec $f}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}</td>

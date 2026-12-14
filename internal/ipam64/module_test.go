@@ -766,6 +766,58 @@ func TestPagesRender(t *testing.T) {
 	if code, _ = js("POST", "/api/ipam64/scan", `{"prefix":"8.8.8.0/24"}`); code != http.StatusNotFound {
 		t.Fatalf("api scan unknown: %d", code)
 	}
+	// API: was sonst nur die Seiten koennen - Einstellungen, ignorierte Geraete, CSV-Import, Assistent, Pruefungen
+	if code, body = get("/api/ipam64/settings"); code != 200 || !strings.Contains(body, `"autoscan_minutes":0`) || !strings.Contains(body, `"autoscan_options":[0,15,60]`) ||
+		!strings.Contains(body, `"notify_conflicts":true`) || !strings.Contains(body, `"notify_devices":false`) || !strings.Contains(body, `"ignored":[]`) {
+		t.Fatalf("api settings: %d %s", code, body)
+	}
+	if code, body = js("PUT", "/api/ipam64/settings", `{"autoscan_minutes":15,"notify_devices":true}`); code != 200 || !strings.Contains(body, `"autoscan_minutes":15`) ||
+		!strings.Contains(body, `"notify_devices":true`) || !strings.Contains(body, `"notify_conflicts":true`) || m.AutoScan(context.Background()) != 15 {
+		t.Fatalf("api settings put: %d %s", code, body)
+	}
+	if code, body = js("PUT", "/api/ipam64/settings", `{"autoscan_minutes":7}`); code != http.StatusUnprocessableEntity || m.AutoScan(context.Background()) != 15 {
+		t.Fatalf("api settings bad interval: %d %s", code, body)
+	}
+	if code, body = js("PUT", "/api/ipam64/settings", `{"autoscan_minutes":0,"notify_devices":false}`); code != 200 || !strings.Contains(body, `"autoscan_minutes":0`) {
+		t.Fatalf("api settings reset: %d %s", code, body)
+	}
+	if code, body = js("POST", "/api/ipam64/ignored", `{"mac":"AA-BB-CC-00-00-09"}`); code != 200 || !strings.Contains(body, `"ignored":["aa:bb:cc:00:00:09"]`) {
+		t.Fatalf("api ignore: %d %s", code, body)
+	}
+	if code, body = js("POST", "/api/ipam64/ignored", `{"mac":"kaputt"}`); code != http.StatusBadRequest {
+		t.Fatalf("api ignore bad mac: %d %s", code, body)
+	}
+	if code, body = js("DELETE", "/api/ipam64/ignored/aa:bb:cc:00:00:09", ""); code != 200 || !strings.Contains(body, `"ignored":[]`) {
+		t.Fatalf("api unignore: %d %s", code, body)
+	}
+	if code, body = js("POST", "/api/ipam64/import", `{"csv":"ip;name\n192.168.1.78;apicsv\n10.99.0.1;fremd\n"}`); code != 200 || !strings.Contains(body, `"valid":1`) ||
+		!strings.Contains(body, `"invalid":1`) || !strings.Contains(body, "apicsv") || !strings.Contains(body, `"error":"`) {
+		t.Fatalf("api import preview: %d %s", code, body)
+	}
+	if code, body = get("/api/ipam64/addresses?q=apicsv"); code != 200 || !strings.Contains(body, `"total":0`) {
+		t.Fatalf("api import preview stored something: %d %s", code, body)
+	}
+	if code, body = js("POST", "/api/ipam64/import", `{"csv":"ip;name\n192.168.1.78;apicsv\n","apply":true}`); code != 200 || !strings.Contains(body, `"imported":1`) || !strings.Contains(body, `"failed":[]`) {
+		t.Fatalf("api import apply: %d %s", code, body)
+	}
+	if code, body = get("/api/ipam64/addresses?q=apicsv"); code != 200 || !strings.Contains(body, `"total":1`) {
+		t.Fatalf("api imported: %d %s", code, body)
+	}
+	if code, body = js("POST", "/api/ipam64/import", `{"csv":""}`); code != http.StatusUnprocessableEntity {
+		t.Fatalf("api import empty: %d %s", code, body)
+	}
+	if code, body = get("/api/ipam64/setup"); code != 200 || !strings.Contains(body, `"key":"p:192.168.20.0/24"`) || !strings.Contains(body, `"source":"dhcp"`) {
+		t.Fatalf("api setup plan: %d %s", code, body)
+	}
+	if code, body = js("POST", "/api/ipam64/setup", `{"take":[]}`); code != 200 || !strings.Contains(body, `"prefixes":0`) || !strings.Contains(body, `"failed":[]`) {
+		t.Fatalf("api setup apply nothing: %d %s", code, body)
+	}
+	if code, body = js("POST", "/api/ipam64/dyncheck", ""); code != 200 || !strings.Contains(body, `"changes":[]`) {
+		t.Fatalf("api dyncheck: %d %s", code, body)
+	}
+	if code, body = js("POST", "/api/ipam64/handover", ""); code != 200 && code != http.StatusBadRequest { // ohne laufendes DNS64: 400
+		t.Fatalf("api handover: %d %s", code, body)
+	}
 	if code, body = get("/"); code != 200 || !strings.Contains(body, `href="/ipam64"`) {
 		t.Fatalf("dashboard: %d", code)
 	}

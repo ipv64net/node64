@@ -112,6 +112,19 @@ func newHostKind(kind string) *Host {
 	return h
 }
 
+// duplicate: Vorlage fuer einen neuen Host mit allen Einstellungen dieses Hosts (Forum 4974) - ohne Namen, ohne
+// festes Zertifikat (die neuen Namen brauchen eines; "nur HTTP" bleibt) und nicht von Docker verwaltet.
+func (h *Host) duplicate() *Host {
+	c := *h
+	c.ID, c.Names, c.CreatedAt, c.UpdatedAt = 0, nil, time.Time{}, time.Time{}
+	c.DockerContainer, c.DockerRouter = "", ""
+	if c.CertID > 0 {
+		c.CertID = 0
+	}
+	c.Locations = append([]Location(nil), h.Locations...)
+	return &c
+}
+
 func validKind(k string) bool {
 	return k == KindProxy || k == KindRedirect || k == KindDead || k == KindPass || k == KindStatus || k == KindStream
 }
