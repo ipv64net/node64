@@ -189,7 +189,7 @@ func causeSpec(de bool, code int, host string, c pageCtx) pageSpec {
 	return p
 }
 
-// pageServer: Name und Standort dieses Servers im Schaubild ("srv10 · Nürnberg"; kurz, damit es auch auf dem Handy
+// pageServer: Name und Standort dieses Servers im Schaubild ("srv10 · Nuernberg"; kurz, damit es auch auf dem Handy
 // unter die Station passt).
 func (s *Server) pageServer(de bool) string {
 	if s == nil || s.cfg == nil {

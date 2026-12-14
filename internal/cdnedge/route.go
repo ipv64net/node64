@@ -532,7 +532,7 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 			return
 		}
 		st.NoTunnel.Add(1)
-		s.unreachableReply(c, kind, host, data) // auch fuer den Nachbarn: der Besucher haengt an dieser Verbindung
+		s.unreachableReply(c, kind, host, data, pcNode) // auch fuer den Nachbarn: der Besucher haengt an dieser Verbindung
 		_ = c.Close()
 		return
 	}
@@ -541,7 +541,7 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 	cancel()
 	if err != nil {
 		st.NoTunnel.Add(1)
-		s.unreachableReply(c, kind, host, data)
+		s.unreachableReply(c, kind, host, data, pcNodeFail) // Tunnel besteht, der Stream scheitert
 		_ = c.Close()
 		return
 	}
@@ -597,11 +597,12 @@ func (s *Server) blockedReply(c net.Conn, kind, host string, data []byte, code i
 	_ = c.Close()
 }
 
-// unreachableReply: Node nicht verbunden - Port 80 bekommt die Fehlerseite (502), 443 (TLS beim Kunden) nichts.
-func (s *Server) unreachableReply(c net.Conn, kind, host string, data []byte) {
+// unreachableReply: Node nicht verbunden (pcNode) bzw. verbunden, aber ohne Antwort (pcNodeFail) - Port 80 bekommt die
+// Fehlerseite (502), 443 (TLS beim Kunden) nichts.
+func (s *Server) unreachableReply(c net.Conn, kind, host string, data []byte, cause pageCause) {
 	if kind == tunnel.KindHTTP80 || kind == tunnel.KindHTTP {
 		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		s.rawCause(c, data, http.StatusBadGateway, host, pageCtx{cause: pcNode})
+		s.rawCause(c, data, http.StatusBadGateway, host, pageCtx{cause: cause})
 	}
 }
 

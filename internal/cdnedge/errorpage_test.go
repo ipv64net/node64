@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -206,6 +207,17 @@ func TestCausePages(t *testing.T) {
 	s.causePage(w, r, http.StatusBadGateway, pageCtx{cause: pcNode})
 	if b := w.Body.String(); w.Code != 502 || !strings.Contains(b, "Not connected") || !strings.Contains(b, "srv10 · Nuremberg") || w.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("causePage: %d %s", w.Code, b)
+	}
+	// Modus 2: kein Tunnel = "nicht verbunden"; Tunnel da, aber der Stream scheitert = "antwortet nicht"
+	for _, x := range []struct {
+		err  error
+		want string
+	}{{errNoTunnel, "Not connected"}, {errors.New("stream reset"), "No answer"}} {
+		w = httptest.NewRecorder()
+		s.termError(w, r, x.err)
+		if b := w.Body.String(); w.Code != 502 || !strings.Contains(b, x.want) {
+			t.Fatalf("termError %v: %d, seite ohne %q", x.err, w.Code, x.want)
+		}
 	}
 	w = httptest.NewRecorder()
 	s.causePage(w, httptest.NewRequest(http.MethodHead, "http://shop.example/", nil), http.StatusForbidden, pageCtx{cause: pcACL})

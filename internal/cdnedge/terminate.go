@@ -411,7 +411,7 @@ func (s *Server) termDial(ctx context.Context, _, _ string) (net.Conn, error) {
 		ts, err := s.openPeer(ctx, p, tunnel.Header{Kind: tunnel.KindHTTP, Client: tq.client, Host: tq.host, Port: 443})
 		if err != nil {
 			st.NoTunnel.Add(1)
-			return nil, errors.Join(errNoTunnel, err)
+			return nil, err // Tunnel besteht, der Stream scheitert: termError zeigt "antwortet nicht", nicht "nicht verbunden"
 		}
 		st.conn(tq.ip)
 		return &termConn{Conn: ts, st: st, bw: s.bw, uid: tq.re.UserID}, nil

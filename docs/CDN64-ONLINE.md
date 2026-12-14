@@ -549,6 +549,8 @@ im Tunnel-Client (`SetEdges` passt die Verbindungen bleibender Server an). Tests
 - cdn64-edge 0.24.1 (2026-12-14): derselbe Stand wie 0.24.0, gebaut mit Go 1.27.5 und `golang.org/x/net` 0.64.0,
   `x/crypto` 0.61.0, `x/sys` 0.51.0 (vorher Go 1.27.4) – schließt sechs Schwachstellen der Go-Standardbibliothek
   (GO-2026-7037, -7038, -7039, -7049, -7051, -7052). `/health` nennt den Go-Stand im Feld `go`.
+- cdn64-edge 0.24.2 (nicht ausgerollt): Scheitert bei bestehendem Tunnel nur der Stream zur Node (`openPeer`), zeigt
+  die Fehlerseite „Node64 antwortet nicht“ statt „nicht verbunden“ (Modus 1 auf Port 80 und Modus 2).
 - Logs auf den Servern ohne Inhalte, IPs nur für Limits/Statistik, kurze Aufbewahrung.
 - Modus 3: Ziele nur öffentlich erreichbare Adressen (Prüfung nach jeder Namensauflösung), keine Server-eigenen
   Adressen und Ports; Portmapper nur auf freigegebenen Port-Bereichen.
