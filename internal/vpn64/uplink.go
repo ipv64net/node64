@@ -271,6 +271,7 @@ type SiteSel struct {
 	OK       map[netip.Prefix]bool // ausdruecklich bestaetigte Netze
 	Manual   []netip.Prefix        // von Hand gesetzte lokale Routen: Netze, die diese Node in die Cloud-Verbindung schickt
 	Announce []netip.Prefix        // von Hand gemeldete Netze: Routen am CloudRouter zum Peer dieser Node, ueber Heimnetze und VPN-Netze hinaus
+	Behind   []netip.Prefix        // Netze hinter Geraeten an den VPN-Servern (Routen zu einem Geraet): meldet die Node von selbst (wantSel)
 }
 
 // classifyNet ordnet ein fremdes Netz ein: "" = wird angenommen, sonst der Grund der Ablehnung. own sind alle Netze,
@@ -369,11 +370,12 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 			add(s.Net6)
 		}
 	}
-	for _, p := range pick.Announce { // von Hand gemeldete Netze
+	behind := append(append([]netip.Prefix{}, pick.Behind...), pick.Announce...) // hinter Geraeten und von Hand gemeldet
+	for _, p := range behind {
 		add(p)
 	}
 	own := ownNets(nets, servers)
-	for _, p := range pick.Announce { // von Hand gemeldet gilt als eigenes Netz - aber nur, wenn es auch gemeldet wird
+	for _, p := range behind { // gilt als eigenes Netz - aber nur, wenn es auch gemeldet wird
 		for _, q := range w.Routes {
 			if q == p.Masked() {
 				own = append(own, q)
@@ -472,7 +474,7 @@ func (m *Module) Uplink(ctx context.Context) (UplinkStatus, bool, error) {
 			st.Lost = true
 		} else {
 			servers, _ := m.st.Servers(ctx)
-			w := WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, m.siteSel(ctx))
+			w := WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, m.wantSel(ctx))
 			st.Routes, st.Unsent, st.Rejected = w.Routes, w.Unsent, w.Rejected
 			st.Missing = missingRoutes(r, row.Peer, w.Routes)
 		}
@@ -555,7 +557,7 @@ func (m *Module) uplinkCheck(ctx context.Context, in UplinkInput) (*CloudState, 
 			}
 		}
 		pv.Peers = g.Peers
-		pv.Want = WantUplink(m.Nets(ctx), servers, r, g.ID, in.Peer, m.siteSel(ctx))
+		pv.Want = WantUplink(m.Nets(ctx), servers, r, g.ID, in.Peer, m.wantSel(ctx))
 		return s, pv, uplinkClash(m.Nets(ctx), pv.Want)
 	}
 	if in.Gateway == "" {
@@ -569,7 +571,7 @@ func (m *Module) uplinkCheck(ctx context.Context, in UplinkInput) (*CloudState, 
 		}
 		pv.NewRouter = true
 		// ein neuer Cloud Router bringt 10.7.0.1/24 und fd64::1/64 mit: damit schon einmal rechnen
-		pv.Want = WantUplink(m.Nets(ctx), servers, &CloudRouter{Gateways: []CloudGateway{{CRGateway: ipv64api.CRGateway{ID: "new", IPv4: "10.7.0.1/24", IPv6: "fd64::1/64"}}}}, "new", "")
+		pv.Want = WantUplink(m.Nets(ctx), servers, &CloudRouter{Gateways: []CloudGateway{{CRGateway: ipv64api.CRGateway{ID: "new", IPv4: "10.7.0.1/24", IPv6: "fd64::1/64"}}}}, "new", "", SiteSel{Behind: m.behindNets(ctx)})
 		return s, pv, nil
 	}
 	r, g := s.Gateway(in.Gateway)
@@ -580,7 +582,7 @@ func (m *Module) uplinkCheck(ctx context.Context, in UplinkInput) (*CloudState, 
 		return nil, pv, &LimitError{"peers", s.Account.Peers.Limit}
 	}
 	pv.NewPeer, pv.Peers = true, g.Peers
-	pv.Want = WantUplink(m.Nets(ctx), servers, r, g.ID, "", m.siteSel(ctx))
+	pv.Want = WantUplink(m.Nets(ctx), servers, r, g.ID, "", m.wantSel(ctx))
 	return s, pv, uplinkClash(m.Nets(ctx), pv.Want)
 }
 
@@ -743,7 +745,7 @@ func (m *Module) uplinkDrift(ctx context.Context) {
 	if err != nil {
 		return
 	}
-	w := WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, m.siteSel(ctx))
+	w := WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, m.wantSel(ctx))
 	var have []netip.Prefix
 	for _, n := range p.AllowedIPs {
 		if x, err := netip.ParsePrefix(n.Network); err == nil {
@@ -752,6 +754,7 @@ func (m *Module) uplinkDrift(ctx context.Context) {
 	}
 	sortPrefixes(have)
 	if joinPrefixes(have) == joinPrefixes(w.Allowed) && len(missingRoutes(r, row.Peer, w.Routes)) == 0 && len(staleRoutes(r, row.Peer, w.Routes)) == 0 {
+		m.peersDrift(ctx, row, r, c, key) // der eigene Peer stimmt: die AllowedIPs der anderen Peers nachziehen
 		return
 	}
 	if _, err := m.enqueue(ctx, "", "uplink_sync", UplinkName, step("uplink.sync", "router", row.Router, "gateway", row.Gateway, "peer", row.Peer),
@@ -792,7 +795,7 @@ func (m *Module) uplinkSend(ctx context.Context, c *ipv64api.Client, key string,
 		if err != nil {
 			return err
 		}
-		w := WantUplink(m.Nets(ctx), servers, r, a["gateway"], a["peer"], m.siteSel(ctx))
+		w := WantUplink(m.Nets(ctx), servers, r, a["gateway"], a["peer"], m.wantSel(ctx))
 		if err := m.setAllowed(ctx, c, key, a["peer"], joinPrefixes(w.Allowed)); err != nil {
 			return err
 		}

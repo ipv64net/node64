@@ -34,6 +34,7 @@ type RouteRow struct {
 	State  string // LocalOn, LocalOff, LocalPaused, LocalConfirm, LocalRejected
 	Why    string
 	Routed bool // RouteCloud: der CloudRouter kennt den Weg
+	Busy   bool // die Route am CloudRouter wird noch uebertragen (setzt die Oberflaeche)
 }
 
 // RoutingTable liefert die Routing-Tabelle dieser Node.
@@ -117,6 +118,14 @@ func (m *Module) RoutingTable(ctx context.Context) ([]RouteRow, error) {
 // Geraet an und schickt Verkehr dorthin durch dessen Tunnel. Das Geraet muss das Netz selbst weiterleiten (ein Router,
 // ein Rechner mit Weiterleitung). Fuer Verkehr aus dem Netz gilt dieselbe Auswahl "Darf erreichen" wie fuer das Geraet.
 func (m *Module) AddDeviceRoute(ctx context.Context, uid, network string) (Device, netip.Prefix, error) {
+	d, p, err := m.addDeviceRoute(ctx, uid, network)
+	if err == nil {
+		m.uplinkDrift(ctx) // das Netz am CloudRouter melden
+	}
+	return d, p, err
+}
+
+func (m *Module) addDeviceRoute(ctx context.Context, uid, network string) (Device, netip.Prefix, error) {
 	p, err := netip.ParsePrefix(strings.TrimSpace(network))
 	if err != nil || p.Bits() == 0 {
 		return Device{}, p, ErrRouteDest
@@ -163,6 +172,14 @@ func (m *Module) AddDeviceRoute(ctx context.Context, uid, network string) (Devic
 
 // RemoveDeviceRoute nimmt die Route zu einem Geraet zurueck.
 func (m *Module) RemoveDeviceRoute(ctx context.Context, uid, network string) (Device, error) {
+	d, err := m.removeDeviceRoute(ctx, uid, network)
+	if err == nil {
+		m.uplinkDrift(ctx) // am CloudRouter zuruecknehmen
+	}
+	return d, err
+}
+
+func (m *Module) removeDeviceRoute(ctx context.Context, uid, network string) (Device, error) {
 	p, err := netip.ParsePrefix(strings.TrimSpace(network))
 	if err != nil {
 		return Device{}, ErrRouteDest

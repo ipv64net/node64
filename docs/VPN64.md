@@ -99,6 +99,11 @@ Node64 geht es an derselben Stelle weiter. Dauert ein Schritt länger als zwei M
 *Fortsetzen* wartet weiter, *Abbrechen* räumt weg, was der Auftrag schon angelegt hat. Lehnt ipv64 ab, weil die Grenze
 der Account-Klasse erreicht ist, versucht Node64 es nicht erneut.
 
+Solange etwas übertragen wird, dreht sich an der betroffenen Stelle ein Spinner mit *wird übertragen* – am
+CloudRouter, am Gateway, am Peer oder an der Route, auch im Reiter *Routing*. Die Seite sieht dann alle zwei Sekunden
+nach und aktualisiert sich von selbst: Ist der Auftrag fertig, steht dort wieder *bereit*; scheitert er, steht er rot
+in der Liste der Aufträge.
+
 Im Portal von ipv64.net bleiben: Firewall, Portmapping, OSPF und die Live-Routing-Tabelle des CloudRouters.
 
 ## Hybrid: Node64 am CloudRouter
@@ -183,10 +188,11 @@ Wohin die Node welches Netz schickt:
 - **Gerät an einem VPN-Server** – „schick `192.168.100.0/24` zu diesem Gerät“: Der VPN-Server schickt das Netz durch
   den Tunnel zum Gerät und nimmt Verkehr aus dem Netz von ihm an (AllowedIPs und Route setzt Node64). Das Gerät muss
   das Netz selbst weiterleiten – ein Router oder ein Rechner mit Weiterleitung. Für Verkehr aus dem Netz gilt die
-  Auswahl *Darf erreichen* des Geräts. Geht nur bei Geräten mit direktem Weg.
+  Auswahl *Darf erreichen* des Geräts. Geht nur bei Geräten mit direktem Weg. Ist die Node mit einem CloudRouter
+  verbunden, meldet sie das Netz dort von selbst (Route zum Peer der Node), damit es auch die Peers am CloudRouter
+  erreichen. In der Konfiguration des Geräts selbst steht sein eigenes Netz nie.
 - **Peer am CloudRouter** – Node64 legt die Route am CloudRouter an (Netz → Peer) und schickt Verkehr dorthin selbst
-  in die Cloud-Verbindung. Der Peer braucht die Netze von zu Hause in seinen AllowedIPs (Routing-Hilfe auf seiner
-  Seite).
+  in die Cloud-Verbindung. Die AllowedIPs der Peers zieht Node64 nach (siehe unten).
 - **Cloud-Verbindung – nur diese Node64** – ein Netz in die Cloud-Verbindung, zu dem der CloudRouter (noch) keine
   Route zu einem Peer hat, etwa das Netz eines zweiten Gateways. Fehlt am CloudRouter der Weg, steht das an der Zeile.
 
@@ -203,12 +209,27 @@ von Hand nicht eintragen; ein Netz kann nur über einen Weg laufen.
 Wohin der CloudRouter welches Netz schickt – je CloudRouter eine Tabelle. *Route hinzufügen*: Ziel-Netz und Peer
 wählen; als Gateway setzt Node64 die Tunnel-Adresse des Peers. System-Routen sind nur zu sehen.
 
-- **Peer = diese Node64:** Heimnetze und die VPN-Netze der laufenden Server meldet die Node von selbst (ohne Knöpfe
-  in der Liste). Jedes weitere Netz gibst du frei an – es muss nicht im Heimnetz liegen, die Node muss es nur
+- **Peer = diese Node64:** Heimnetze, die VPN-Netze der laufenden Server und die Netze hinter Geräten an den
+  VPN-Servern meldet die Node von selbst (ohne Knöpfe in der Liste). Jedes weitere Netz gibst du frei an – es muss nicht im Heimnetz liegen, die Node muss es nur
   erreichen. Node64 legt die Route über ihre Tunnel-Adresse an (z. B. `10.7.0.2`), hält sie gemeldet und lässt Verkehr
   aus der Cloud-Verbindung dorthin durch; in der Liste steht sie mit *von Hand*, der Papierkorb nimmt sie zurück.
 - **Anderer Peer:** Die Node übernimmt die Route von selbst in ihre eigene Tabelle (oben).
 - Nicht möglich: ein Ziel doppelt, eine Überschneidung mit dem Netz eines Gateways.
+
+**AllowedIPs folgen dem Routing:** Eine Route allein reicht nicht – jeder Peer schickt nur in den Tunnel, was in
+seinen AllowedIPs steht. Am CloudRouter, mit dem die Node verbunden ist, hält Node64 sie deshalb auf dem Stand der
+Routen (Netz des Gateways und alle Routen, ohne die Netze hinter dem Peer selbst):
+
+- beim **eigenen Peer** der Node und bei den **Cloud-Profilen** ihrer Geräte immer,
+- bei **anderen Peers**, die in Node64 mit der vorgeschlagenen Liste angelegt wurden. Auf der Seite des Peers steht
+  dann *Folgen dem Routing*.
+- Wer die Liste von Hand ändert – in Node64 oder im Portal –, behält sie; dort steht *Von Hand gesetzt*, und
+  **Dem Routing folgen** stellt wieder um. Peers aus dem Portal (Vorgabe dort: alles in den Tunnel) bleiben ebenso,
+  wie sie sind.
+
+Kommt eine Route dazu oder fällt eine weg, läuft dafür ein Auftrag *AllowedIPs ans Routing angleichen*; das dauert
+ein bis drei Minuten. Die Konfiguration auf dem Gerät ändert sich dadurch nicht von selbst: Sie muss dort neu
+eingelesen werden (QR-Code bzw. Datei).
 
 **Gleiche Netze:** Meldet ein anderer Peer schon ein Netz dieser Node (zwei Mal `192.168.178.0/24`), verbindet Node64
 nicht und sagt es – an einer Seite muss das Netz umgestellt werden. Ein VPN-Netz, das schon ein anderer Peer meldet,

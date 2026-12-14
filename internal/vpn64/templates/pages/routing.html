@@ -3,6 +3,7 @@
 {{template "vpn64-head" (dict "V" . "Tab" "routing")}}
 <div data-vpn64-live="/vpn64/routing" data-vpn64-shape="{{$d.Shape}}">
 <p class="small text-body-secondary">{{.T "vpn64.routing.intro"}}</p>
+<div id="vpn64-jobs" data-live>{{template "vpn64-jobs" (dict "V" . "Jobs" $d.Cloud.Jobs "ReadOnly" $d.ReadOnly)}}</div>
 
 {{/* ---------- Routing-Tabelle dieser Node64 ---------- */}}
 <div class="card mb-3" id="vpn64-routing">
@@ -47,7 +48,8 @@
 				</td>
 				<td>{{if .Manual}}<span class="badge text-bg-light border">{{$.T "vpn64.routing.manual"}}</span>{{else}}<span class="text-body-secondary">{{$.T "vpn64.routing.auto"}}</span>{{end}}</td>
 				<td>
-					{{if eq .State "on"}}<span class="text-success text-nowrap"><i class="bi bi-check-circle-fill"></i> {{$.T "vpn64.routing.state_on"}}</span>
+					{{if .Busy}}{{template "vpn64-cstate" (dict "V" $ "State" "ready" "Busy" true)}}
+					{{else if eq .State "on"}}<span class="text-success text-nowrap"><i class="bi bi-check-circle-fill"></i> {{$.T "vpn64.routing.state_on"}}</span>
 					{{else if eq .State "off"}}{{$.T "vpn64.routing.state_off"}}
 					{{else if eq .State "paused"}}{{$.T "vpn64.cloud.local_paused"}}
 					{{else if eq .State "confirm"}}<span class="text-warning-emphasis">{{$.T "vpn64.cloud.local_confirm"}}</span>
@@ -104,7 +106,7 @@
 				<td class="font-monospace">{{.Gateway}}</td>
 				<td>{{if .System}}<span class="badge text-bg-light border">{{$.T "vpn64.cloud.route_system"}}</span>{{else if .PeerName}}<a class="text-reset text-decoration-none" href="/vpn64/cloud/peers/{{.PeerID}}">{{.PeerName}}</a>{{else}}–{{end}}{{if eq .Local "self"}} <span class="badge text-bg-primary">{{$.T "vpn64.cloud.own_node"}}</span>{{if .LocalManual}} <span class="badge text-bg-light border">{{$.T "vpn64.routing.manual"}}</span>{{end}}{{end}}</td>
 				<td>{{.Distance}}</td>
-				<td>{{template "vpn64-cstate" (dict "V" $ "State" .State "Disabled" .Disabled)}}</td>
+				<td>{{template "vpn64-cstate" (dict "V" $ "State" .State "Disabled" .Disabled "Busy" .Busy)}}</td>
 				<td class="text-end text-nowrap pe-3">
 					{{if and (not $d.ReadOnly) (eq .Local "self")}}
 					{{if .LocalManual}}<form method="post" action="/vpn64/cloud/routers/{{$r.ID}}/routes/{{.ID}}/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.cloud.announce_delete_confirm" "dst" .Destination}}" aria-label="{{$.T "common.delete"}}" title="{{$.T "common.delete"}}"><i class="bi bi-trash"></i></button></form>{{end}}
@@ -117,6 +119,7 @@
 			{{end}}
 		</tbody>
 	</table></div>
+	{{if .Local}}<div class="card-footer small text-body-secondary" id="vpn64-follow-hint"><i class="bi bi-arrow-repeat"></i> {{$.T "vpn64.routing.follow_hint"}}</div>{{end}}
 </div>
 {{end}}
 

@@ -36,7 +36,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.13.0"
+const version = "0.14.0"
 
 // Module ist VPN64.
 type Module struct {
@@ -46,8 +46,10 @@ type Module struct {
 	g    module.Guards
 	eng  Engine
 
-	write sync.Mutex // Aenderungen nacheinander (pruefen, speichern, abgleichen)
-	smu   sync.Mutex // Abgleiche mit dem Kernel nacheinander (Sync)
+	write      sync.Mutex        // Aenderungen nacheinander (pruefen, speichern, abgleichen)
+	smu        sync.Mutex        // Abgleiche mit dem Kernel nacheinander (Sync)
+	autoMu     sync.Mutex        // AllowedIPs der Peers folgen dem Routing (follow.go)
+	followSeen map[string]string // je Peer das zuletzt geprueft passende Soll
 
 	mu        sync.Mutex
 	running   bool

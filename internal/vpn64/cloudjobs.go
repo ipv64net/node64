@@ -423,7 +423,16 @@ func (m *Module) send(ctx context.Context, c *ipv64api.Client, key string, j *Jo
 			EndpointPort: argInt(a, "endpoint_port"), IPv4: arg(a, "ipv4"), IPv6: arg(a, "ipv6"), Disabled: argBool(a, "disabled"), SiteToSite: argBool(a, "s2s")})
 		return err
 	case "peer.allowed":
-		return m.setAllowed(ctx, c, key, a["peer"], a["networks"])
+		if err := m.setAllowed(ctx, c, key, a["peer"], a["networks"]); err != nil {
+			return err
+		}
+		switch a["auto"] { // folgen die AllowedIPs dem Routing (follow.go)?
+		case "1":
+			return m.setPeerAuto(ctx, a["peer"], a["networks"])
+		case "0":
+			return m.setPeerAuto(ctx, a["peer"], "")
+		}
+		return nil
 	case "peer.rotate":
 		return c.RotatePeerKeys(ctx, key, a["peer"])
 	case "peer.rotate_psk":

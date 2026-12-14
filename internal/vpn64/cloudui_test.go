@@ -307,3 +307,98 @@ func TestCloudPages(t *testing.T) {
 }
 
 func itoa(n int64) string { return strconv.FormatInt(n, 10) }
+
+// TestCloudBusy: woran ein Auftrag noch arbeitet, zeigt einen Spinner - am Peer, am Gateway, an der Route und in der
+// Auftragsliste (auch im Reiter Routing); ist der Auftrag fertig, ist der Spinner weg.
+func TestCloudBusy(t *testing.T) {
+	c := cloudModule(t)
+	m := c.m
+	c.srv.Fast(0)
+	m.now = time.Now
+	m.running = false
+	ctx := context.Background()
+	w := newWeb(t, m)
+	wait := func() {
+		t.Helper()
+		for end := time.Now().Add(10 * time.Second); ; time.Sleep(3 * time.Millisecond) {
+			if j, ok, _ := m.st.NextJob(ctx); !ok {
+				break
+			} else if time.Now().After(end) {
+				t.Fatalf("Auftrag wird nicht fertig: %+v", j)
+			}
+		}
+		m.Cloud(ctx, true)
+	}
+	w.post("/vpn64/cloud/routers", url.Values{"name": {"Zuhause"}})
+	wait()
+	cr := m.CloudPeek(ctx).Routers[0]
+	gw, peer := cr.Gateways[0], cr.Gateways[0].Peers[0]
+	c.siteRoute(cr.ID, peer.ID, "10.7.0.2", "192.168.77.0/24")
+	m.Cloud(ctx, true)
+	var route int64
+	for _, rt := range m.CloudPeek(ctx).Router(cr.ID).Routes {
+		if rt.Destination == "192.168.77.0/24" {
+			route = rt.ID
+		}
+	}
+	if body := w.page("/vpn64/cloud") + w.page("/vpn64/routing"); strings.Contains(body, "data-vpn64-busy") || strings.Contains(body, "spinner-border") {
+		t.Fatal("Spinner ohne offenen Auftrag")
+	}
+
+	// die Ziele der offenen Schritte: erledigte Schritte zaehlen nicht, "$peer" wird aufgeloest, Anlegen zaehlt fuers Gateway
+	jobs := []Job{{State: JobRunning, Vars: map[string]string{"peer": "p9"}, Steps: []Step{
+		{Op: "peer.create", Args: map[string]string{"gateway": "g1"}, State: stepDone}, {Op: "peer.allowed", Args: map[string]string{"peer": "$peer"}},
+		{Op: "route.patch", Args: map[string]string{"router": "r1", "id": "7"}}, {Op: "route.create", Args: map[string]string{"router": "r1"}}, {Op: "device.cloud", Args: map[string]string{"peer": "$peer"}}}},
+		{State: JobFailed, Steps: []Step{{Op: "gateway.patch", Args: map[string]string{"gateway": "g2"}}}},
+		{State: JobQueued, Vars: map[string]string{}, Steps: []Step{{Op: "peer.create", Args: map[string]string{"gateway": "g3"}}, {Op: "peer.patch", Args: map[string]string{"peer": "$peer"}}}}}
+	got := jobTargets(jobs)
+	for _, k := range []string{"peer:p9", "route:r1:7", "router:r1", "gateway:g3"} {
+		if !got[k] {
+			t.Fatalf("Ziel %s fehlt: %v", k, got)
+		}
+	}
+	if len(got) != 4 {
+		t.Fatalf("Ziele: %v", got)
+	}
+
+	// offene Auftraege (die Abarbeitung steht solange): Spinner genau an den betroffenen Stellen
+	m.jobMu.Lock()
+	open := func(kind, subject string, steps ...Step) Job {
+		t.Helper()
+		j, err := m.st.AddJob(ctx, Job{Kind: kind, Subject: subject, Steps: steps, Vars: map[string]string{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return j
+	}
+	j1 := open("peer_save", peer.Name, step("peer.patch", "peer", peer.ID, "name", peer.Name))
+	body := w.page("/vpn64/cloud", `data-job-state="queued"`, `role="status" data-vpn64-busy`)
+	if n := strings.Count(body, `class="badge text-bg-warning" data-vpn64-busy`); n != 1 || !strings.Contains(body, "wird übertragen") {
+		t.Fatalf("Spinner am Peer: %d", n)
+	}
+	j2 := open("gateway_stop", gw.Name, step("gateway.patch", "gateway", gw.ID, "name", gw.Name))
+	j3 := open("route_off", "192.168.77.0/24", step("route.patch", "router", cr.ID, "id", strconv.FormatInt(route, 10), "disabled", "1"))
+	j4 := open("route_add", "192.168.78.0/24", step("route.create", "router", cr.ID, "destination", "192.168.78.0/24", "gateway", "10.7.0.2"))
+	body = w.page("/vpn64/cloud")
+	if n := strings.Count(body, `class="badge text-bg-warning" data-vpn64-busy`); n != 3 { // Peer, Gateway, CloudRouter (neue Route)
+		t.Fatalf("Spinner an Peer, Gateway und CloudRouter: %d", n)
+	}
+	body = w.page("/vpn64/routing", `id="vpn64-jobs"`, `data-job-state="queued"`, "Route nach 192.168.77.0/24 ausschalten")
+	row := tableRow(t, body, "data-cr-route", "192.168.77.0/24")
+	if !strings.Contains(row, "data-vpn64-busy") || !strings.Contains(row, "spinner-border") {
+		t.Fatalf("Spinner an der Route: %s", row)
+	}
+	if other := tableRow(t, body, "data-cr-route", "0.0.0.0/0"); strings.Contains(other, "data-vpn64-busy") {
+		t.Fatal("Spinner an einer Route ohne Auftrag")
+	}
+	for _, j := range []Job{j1, j2, j3, j4} {
+		j.State = JobCanceled
+		if err := m.st.SaveJob(ctx, j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m.jobMu.Unlock()
+	if body := w.page("/vpn64/cloud") + w.page("/vpn64/routing"); strings.Contains(body, "data-vpn64-busy") {
+		t.Fatal("Spinner nach dem Ende der Auftraege")
+	}
+}

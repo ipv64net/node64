@@ -54,7 +54,7 @@
 <div class="card mb-3" id="cr-{{.ID}}">
 	<div class="card-header d-flex flex-wrap align-items-center gap-2">
 		<i class="bi bi-cloud text-primary"></i>
-		<span class="fw-semibold me-auto">{{.Name}}{{if .Throttled}} <span class="badge text-bg-danger">{{$.T "vpn64.cloud.throttled"}}</span>{{end}}</span>
+		<span class="fw-semibold me-auto">{{.Name}}{{if .Throttled}} <span class="badge text-bg-danger">{{$.T "vpn64.cloud.throttled"}}</span>{{end}} <span id="vpn64-rs-{{.ID}}" data-live>{{if .Busy}}{{template "vpn64-cstate" (dict "V" $ "State" "ready" "Busy" true)}}{{end}}</span></span>
 		{{if not $d.ReadOnly}}
 		<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-cr-adv-{{.ID}}" aria-expanded="false" aria-controls="vpn64-cr-adv-{{.ID}}"><i class="bi bi-sliders"></i> {{$.T "vpn64.form.advanced"}}</button>
 		{{end}}
@@ -98,7 +98,7 @@
 	{{$g := .}}
 	<div class="vpn-sub" id="gw-{{.ID}}">
 		<div class="card-body py-2 d-flex flex-wrap align-items-center gap-2 border-bottom">
-			<span id="vpn64-gs-{{.ID}}" data-live class="d-inline-flex align-items-center gap-2"><span class="vpn-dot {{.Dot}}"></span><span class="fw-semibold">{{.Name}}</span>{{template "vpn64-cstate" (dict "V" $ "State" .State "Disabled" .Disabled)}}</span>
+			<span id="vpn64-gs-{{.ID}}" data-live class="d-inline-flex align-items-center gap-2"><span class="vpn-dot {{.Dot}}"></span><span class="fw-semibold">{{.Name}}</span>{{template "vpn64-cstate" (dict "V" $ "State" .State "Disabled" .Disabled "Busy" .Busy)}}</span>
 			<span class="font-monospace small text-body-secondary me-auto">{{if .Server}}{{.Server}}:{{.Port}} · {{end}}{{.IPv4}}{{if .IPv6}} · {{.IPv6}}{{end}}</span>
 			{{if not $d.ReadOnly}}
 			<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-gw-adv-{{.ID}}" aria-expanded="false" aria-controls="vpn64-gw-adv-{{.ID}}"><i class="bi bi-sliders"></i> {{$.T "vpn64.form.advanced"}}</button>
@@ -166,7 +166,7 @@
 					<td><a class="text-reset text-decoration-none" href="/vpn64/cloud/peers/{{.ID}}"><i class="bi {{if .S2S}}bi-buildings{{else}}bi-phone{{end}} text-body-secondary"></i> {{.Name}}</a>{{if eq .Own "node"}} <span class="badge text-bg-primary">{{$.T "vpn64.cloud.own_node"}}</span>{{else if eq .Own "device"}} <a class="badge text-bg-light border text-decoration-none" href="/vpn64/devices/{{.DeviceUID}}">{{$.T "vpn64.cloud.own_device"}}</a>{{end}}</td>
 					<td class="font-monospace">{{.IPv4}}{{if .IPv6}}<br>{{.IPv6}}{{end}}</td>
 					<td>{{if .S2S}}<span class="badge text-bg-info">{{$.T "vpn64.cloud.kind_site"}}</span>{{else}}<span class="badge text-bg-light border">{{$.T "vpn64.cloud.kind_device"}}</span>{{end}}</td>
-					<td>{{template "vpn64-cstate" (dict "V" $ "State" .State "Disabled" .Disabled)}}</td>
+					<td>{{template "vpn64-cstate" (dict "V" $ "State" .State "Disabled" .Disabled "Busy" .Busy)}}</td>
 					<td>{{if .Last}}{{$.T "vpn64.cloud.handshake_ago" "age" .Last}}{{else}}{{$.T "common.never"}}{{end}}</td>
 					<td class="font-monospace text-nowrap"><i class="bi bi-arrow-down"></i> {{$.Bytes .Tx}} <i class="bi bi-arrow-up"></i> {{$.Bytes .Rx}}</td>
 					<td class="text-end text-nowrap pe-3">

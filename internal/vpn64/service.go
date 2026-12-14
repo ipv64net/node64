@@ -354,7 +354,7 @@ func (m *Module) DeviceConfig(ctx context.Context, uid string) (string, Device, 
 	if err != nil {
 		return "", d, err
 	}
-	in := ConfigInput{Endpoint: m.Endpoint(ctx), Home: m.Nets(ctx).Home, DNS: m.autoDNS(s), Sites: m.siteNets(ctx)}
+	in := ConfigInput{Endpoint: m.Endpoint(ctx), Home: m.Nets(ctx).Home, DNS: m.autoDNS(s), Sites: m.sitesFor(ctx, d)}
 	if d.IsSite() { // Router an einem anderen Standort: er schickt in den Tunnel, was diese Node meldet
 		if servers, err := m.st.Servers(ctx); err == nil {
 			in.Offer = offerNets(m.Nets(ctx), servers)
@@ -411,6 +411,11 @@ func (m *Module) Sync(ctx context.Context) {
 			upRules.Devices = cloudDevs(servers, devices, func(d Device) bool { return d.Active(now) })
 			upRules.Hidden = m.hiddenNets(ctx, row, servers)
 			upRules.Extra = m.siteSel(ctx).Announce
+			for _, st := range states { // auch zu den Netzen hinter Geraeten darf Verkehr aus der Cloud-Verbindung
+				for _, d := range st.Devices {
+					upRules.Extra = append(upRules.Extra, d.Accepted...)
+				}
+			}
 			upRules.Portmap = m.UplinkPortmap(ctx)
 		}
 	}

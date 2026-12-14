@@ -604,7 +604,7 @@ func (m *Module) CloudAddPeer(ctx context.Context, actor, gateway string, in Pee
 	if err != nil {
 		return Job{}, err
 	}
-	_, g := s.Gateway(gateway)
+	r, g := s.Gateway(gateway)
 	if g == nil {
 		return Job{}, ErrCloudUnknown
 	}
@@ -627,8 +627,8 @@ func (m *Module) CloudAddPeer(ctx context.Context, actor, gateway string, in Pee
 	if len(kv) > 0 {
 		steps = append(steps, step("peer.patch", append([]string{"peer", "$peer"}, kv...)...))
 	}
-	if setAllowed {
-		steps = append(steps, step("peer.allowed", "peer", "$peer", "networks", allowed))
+	if setAllowed { // mit der Vorgabe (Netz des Gateways und alle Routen) angelegt: die AllowedIPs folgen dem Routing
+		steps = append(steps, step("peer.allowed", "peer", "$peer", "networks", allowed, "auto", onOff(normNets(allowed) == peerWant(r, g, ""))))
 	}
 	return m.enqueue(ctx, actor, "peer_add", name, steps...)
 }
@@ -658,7 +658,7 @@ func (m *Module) CloudPeer(ctx context.Context, peer string) (*CloudRouter, *Clo
 
 // CloudSavePeer aendert einen Peer (nur was sich aendert; AllowedIPs werden auf die Liste gebracht).
 func (m *Module) CloudSavePeer(ctx context.Context, actor, peer string, in PeerInput) (Job, error) {
-	_, g, cur, err := m.CloudPeer(ctx, peer)
+	r, g, cur, err := m.CloudPeer(ctx, peer)
 	if err != nil {
 		return Job{}, err
 	}
@@ -678,8 +678,8 @@ func (m *Module) CloudSavePeer(ctx context.Context, actor, peer string, in PeerI
 		sort.Strings(have)
 		want := strings.Split(allowed, ", ")
 		sort.Strings(want)
-		if strings.Join(have, ",") != strings.Join(want, ",") {
-			steps = append(steps, step("peer.allowed", "peer", peer, "networks", allowed))
+		if strings.Join(have, ",") != strings.Join(want, ",") { // von Hand geaendert: folgt dem Routing nur, wenn es genau das Soll ist
+			steps = append(steps, step("peer.allowed", "peer", peer, "networks", allowed, "auto", onOff(normNets(allowed) == peerWant(r, g, peer))))
 		}
 	}
 	if len(steps) == 0 {

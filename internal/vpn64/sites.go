@@ -69,6 +69,50 @@ func (m *Module) siteSel(ctx context.Context) SiteSel {
 	return sel
 }
 
+// wantSel: die Auswahl samt der Netze hinter Geraeten - fuer alles, was ausrechnet, was diese Node am CloudRouter
+// meldet (WantUplink).
+func (m *Module) wantSel(ctx context.Context) SiteSel {
+	sel := m.siteSel(ctx)
+	sel.Behind = m.behindNets(ctx)
+	return sel
+}
+
+// behindNets: die angenommenen Netze hinter aktiven Geraeten an laufenden VPN-Servern (Routen zu einem Geraet). Die
+// Node ist der Weg dorthin - auch fuer alles am CloudRouter.
+func (m *Module) behindNets(ctx context.Context) []netip.Prefix {
+	servers, devices, _, rated, err := m.direct(ctx)
+	if err != nil {
+		return nil
+	}
+	on := map[string]bool{}
+	for _, s := range servers {
+		on[s.UID] = s.Enabled
+	}
+	now := m.now()
+	var out []netip.Prefix
+	for _, d := range devices {
+		if on[d.Server] && d.Direct() && d.Active(now) {
+			out = append(out, acceptedNets(rated[d.UID])...)
+		}
+	}
+	out = compact(out)
+	sortPrefixes(out)
+	return out
+}
+
+// sitesFor: was ein Geraet ueber diese Node hinaus erreicht (Netze am CloudRouter, Netze hinter anderen Geraeten) -
+// ohne seine eigenen Netze: Die duerfen nie in seiner Konfiguration stehen, sonst schickt es sein eigenes Netz in den
+// Tunnel.
+func (m *Module) sitesFor(ctx context.Context, d Device) []netip.Prefix {
+	var out []netip.Prefix
+	for _, p := range m.siteNets(ctx) {
+		if !overlapsAny(p, d.Nets) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 func (m *Module) saveList(ctx context.Context, key string, list []string) error {
 	sort.Strings(list)
 	if len(list) == 0 {
@@ -410,7 +454,7 @@ func (m *Module) AddAnnounce(ctx context.Context, network string) (netip.Prefix,
 					return p, ErrRouteDup
 				}
 			}
-			for _, q := range WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, SiteSel{}).Routes {
+			for _, q := range WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, SiteSel{Behind: m.behindNets(ctx)}).Routes {
 				if q == p {
 					return p, nil // meldet die Node schon von selbst
 				}
@@ -537,7 +581,7 @@ func (m *Module) hiddenNets(ctx context.Context, row UplinkRow, servers []Server
 		return nil
 	}
 	var out []netip.Prefix
-	for _, u := range WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, m.siteSel(ctx)).Unsent {
+	for _, u := range WantUplink(m.Nets(ctx), servers, r, row.Gateway, row.Peer, m.wantSel(ctx)).Unsent {
 		out = append(out, u.Prefix)
 	}
 	return out

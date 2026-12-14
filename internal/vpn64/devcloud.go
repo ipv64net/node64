@@ -204,7 +204,7 @@ func (m *Module) cloudBusy(ctx context.Context, uid string) bool {
 
 // cloudAllowedFor: die AllowedIPs des Cloud-Profils als Liste fuer die API.
 func (m *Module) cloudAllowedFor(ctx context.Context, row UplinkRow, s Server, d Device) string {
-	return joinPrefixes(CloudAllowed(s, d, gatewayNets(row), m.Nets(ctx).Home, m.cloudNets(ctx)...))
+	return joinPrefixes(CloudAllowed(s, d, gatewayNets(row), m.Nets(ctx).Home, m.sitesFor(ctx, d)...))
 }
 
 // cloudAttach reiht den Auftrag ein, der einem Geraet seinen Peer am Cloud Router gibt: anlegen, einstellen

@@ -35,6 +35,7 @@ func (m *Module) cloudRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("GET /vpn64/cloud/peers/{id}/config", admin(m.downloadCloudConfig))
 	mux.Handle("POST /vpn64/cloud/peers/{id}", page(m.postCloudPeer))
 	mux.Handle("POST /vpn64/cloud/peers/{id}/do/{action}", page(m.postCloudPeerAction))
+	mux.Handle("POST /vpn64/cloud/peers/{id}/follow", page(m.postCloudPeerFollow))
 	mux.Handle("POST /vpn64/cloud/jobs/{id}/{action}", page(m.postCloudJob))
 }
 
@@ -66,6 +67,7 @@ type cloudPeerView struct {
 	Last      string // Angabe des Cloud Routers, leer = noch nie
 	Endpoint  string
 	Disabled  bool
+	Busy      bool // ein Auftrag aendert diesen Peer gerade
 	S2S       bool
 	Connected bool
 	Rx, Tx    int64
@@ -86,6 +88,7 @@ type cloudGatewayView struct {
 	Net4      string // Netz des Gateways (fuer die Vorgabe der AllowedIPs)
 	Net6      string
 	Disabled  bool
+	Busy      bool // ein Auftrag aendert dieses Gateway gerade
 	Throttled bool
 	OSPF      *ipv64api.CROSPF
 	PublicKey string
@@ -105,6 +108,7 @@ type cloudRouteView struct {
 	Distance    int
 	System      bool
 	Disabled    bool
+	Busy        bool // ein Auftrag aendert diese Route gerade
 	State       string
 	Local       string // was diese Node mit der Route macht (LocalOn ...); leer = nichts bzw. nicht verbunden
 	LocalManual bool   // LocalSelf: von Hand gemeldet
@@ -115,6 +119,7 @@ type cloudRouterView struct {
 	ID        string
 	Name      string
 	Throttled bool
+	Busy      bool          // ein Auftrag aendert diesen CloudRouter gerade
 	Local     bool          // an diesem CloudRouter haengt die Cloud-Verbindung dieser Node
 	Manual    []ManualRoute // von Hand gesetzte lokale Routen (nur am CloudRouter der Cloud-Verbindung)
 	Gateways  []cloudGatewayView
@@ -256,8 +261,8 @@ func toGatewayView(g CloudGateway, routes []ipv64api.CRRoute) cloudGatewayView {
 	if len(nets) > 1 {
 		v.Net6 = nets[1]
 	}
-	for _, rt := range routes {
-		if !rt.System && !rt.Disabled {
+	for _, rt := range routes { // wie peerWant: Netz des Gateways und alle Routen
+		if !rt.System && rt.State != ipv64api.CRDeleting {
 			nets = append(nets, rt.Destination)
 		}
 	}
@@ -354,7 +359,7 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 	}
 	if d.Uplink == nil { // Vorschau: diese Netze wuerde Node64 melden
 		servers, _ := m.st.Servers(r.Context())
-		w := WantUplink(m.Nets(r.Context()), servers, &CloudRouter{Gateways: []CloudGateway{{CRGateway: ipv64api.CRGateway{ID: "new", IPv4: "10.7.0.1/24", IPv6: "fd64::1/64"}}}}, "new", "")
+		w := WantUplink(m.Nets(r.Context()), servers, &CloudRouter{Gateways: []CloudGateway{{CRGateway: ipv64api.CRGateway{ID: "new", IPv4: "10.7.0.1/24", IPv6: "fd64::1/64"}}}}, "new", "", SiteSel{Behind: m.behindNets(r.Context())})
 		d.Announce = prefixStrings(w.Routes)
 	}
 	d.NodeName = m.nodeName(r.Context())
@@ -368,7 +373,63 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 		d.Busy = d.Busy || j.Active()
 		d.Jobs = append(d.Jobs, jv)
 	}
+	// woran gerade ein Auftrag arbeitet, zeigt dort einen Spinner - auch solange der CloudRouter noch "bereit" meldet
+	if busy := jobTargets(jobs); len(busy) > 0 {
+		for i := range d.Routers {
+			rv := &d.Routers[i]
+			rv.Busy = busy["router:"+rv.ID]
+			for k := range rv.Routes {
+				rv.Routes[k].Busy = busy["route:"+rv.ID+":"+strconv.FormatInt(rv.Routes[k].ID, 10)]
+			}
+			for j := range rv.Gateways {
+				g := &rv.Gateways[j]
+				g.Busy = busy["gateway:"+g.ID]
+				for k := range g.Peers {
+					g.Peers[k].Busy = busy["peer:"+g.Peers[k].ID]
+				}
+			}
+		}
+	}
 	return d
+}
+
+// jobTargets: woran die offenen Auftraege noch arbeiten - "router:<id>", "gateway:<id>", "peer:<id>",
+// "route:<router>:<id>". Ein Anlegen zaehlt fuer das, worin angelegt wird (neuer Peer: das Gateway).
+func jobTargets(jobs []Job) map[string]bool {
+	out := map[string]bool{}
+	for _, j := range jobs {
+		if !j.Active() {
+			continue
+		}
+		for _, st := range j.Steps {
+			if st.State == stepDone {
+				continue
+			}
+			val := func(k string) string {
+				v := st.Args[k]
+				if strings.HasPrefix(v, "$") {
+					v = j.Vars[v[1:]]
+				}
+				return v
+			}
+			kind, _, _ := strings.Cut(st.Op, ".")
+			key := ""
+			switch {
+			case st.Op == "gateway.create" || st.Op == "route.create" || kind == "router" || kind == "ip":
+				key = "router:" + val("router")
+			case st.Op == "peer.create" || kind == "gateway" || kind == "fwd":
+				key = "gateway:" + val("gateway")
+			case kind == "peer" || st.Op == "uplink.sync" || st.Op == "uplink.config" || st.Op == "uplink.unroute":
+				key = "peer:" + val("peer")
+			case kind == "route":
+				key = "route:" + val("router") + ":" + val("id")
+			}
+			if key != "" && !strings.HasSuffix(key, ":") {
+				out[key] = true
+			}
+		}
+	}
+	return out
 }
 
 func (m *Module) pageCloud(w http.ResponseWriter, r *http.Request) {
@@ -550,6 +611,18 @@ func (m *Module) postCloudPeer(w http.ResponseWriter, r *http.Request) {
 	m.queued(w, r, j, err, cloudPeerPath(id))
 }
 
+// postCloudPeerFollow: die AllowedIPs dieses Peers folgen (wieder) dem Routing.
+func (m *Module) postCloudPeerFollow(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	j, err := m.CloudFollowPeer(r.Context(), m.actor(r), id)
+	if err == nil && j.ID == 0 {
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.cloud.flash.follow"))
+		http.Redirect(w, r, cloudPeerPath(id), http.StatusSeeOther)
+		return
+	}
+	m.queued(w, r, j, err, cloudPeerPath(id))
+}
+
 func (m *Module) postCloudPeerAction(w http.ResponseWriter, r *http.Request) {
 	id, action := r.PathValue("id"), r.PathValue("action")
 	back := cloudPath
@@ -687,6 +760,7 @@ type cloudPeerData struct {
 	Endpoint  string
 	EPPort    int
 	Allowed   []string         // AllowedIPs: was der Peer in den Tunnel schickt
+	Follow    string           // "auto" = die AllowedIPs folgen dem Routing, "manual" = von Hand gesetzt, leer = nicht zutreffend
 	RoutesTo  []cloudRouteView // Routen: was der Cloud Router zu diesem Peer schickt
 	Secrets   bool
 	Busy      bool // der Peer wird gerade eingerichtet: Konfiguration folgt
@@ -722,6 +796,7 @@ func (m *Module) pageCloudPeer(w http.ResponseWriter, r *http.Request) {
 	for _, n := range p.AllowedIPs {
 		d.Allowed = append(d.Allowed, n.Network)
 	}
+	d.Follow = m.PeerFollow(r.Context(), cr.ID, id)
 	for _, rt := range rv.Routes {
 		if rt.PeerID == id {
 			d.RoutesTo = append(d.RoutesTo, rt)

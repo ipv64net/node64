@@ -37,8 +37,10 @@
 </select>
 {{end}}
 
-{{/* Zustand eines Eintrags am CloudRouter als Marke. State = ready|creating|applying|deleting, Disabled = gestoppt. */}}
-{{define "vpn64-cstate"}}{{if eq .State "deleting"}}<span class="badge text-bg-warning">{{.V.T "vpn64.cloud.state.deleting"}}</span>{{else if ne .State "ready"}}<span class="badge text-bg-warning">{{.V.T "vpn64.cloud.state.applying"}}</span>{{else if .Disabled}}<span class="badge text-bg-secondary">{{.V.T "vpn64.cloud.state.stopped"}}</span>{{else}}<span class="badge text-bg-success">{{.V.T "vpn64.cloud.state.ready"}}</span>{{end}}{{end}}
+{{/* Zustand eines Eintrags am CloudRouter als Marke. State = ready|creating|applying|deleting, Disabled = gestoppt,
+     Busy = ein Auftrag arbeitet noch daran. Solange uebertragen wird, dreht sich ein Spinner (data-vpn64-busy: die Seite
+     sieht dann oefter nach). */}}
+{{define "vpn64-cstate"}}{{if eq .State "deleting"}}<span class="badge text-bg-warning" data-vpn64-busy><span class="spinner-border vpn-spin" aria-hidden="true"></span> {{.V.T "vpn64.cloud.state.deleting"}}</span>{{else if or (ne .State "ready") .Busy}}<span class="badge text-bg-warning" data-vpn64-busy><span class="spinner-border vpn-spin" aria-hidden="true"></span> {{.V.T "vpn64.cloud.state.applying"}}</span>{{else if .Disabled}}<span class="badge text-bg-secondary">{{.V.T "vpn64.cloud.state.stopped"}}</span>{{else}}<span class="badge text-bg-success">{{.V.T "vpn64.cloud.state.ready"}}</span>{{end}}{{end}}
 
 {{/* Auftraege am CloudRouter. Jobs = []jobView. */}}
 {{define "vpn64-jobs"}}
@@ -51,7 +53,7 @@
 	<ul class="list-group list-group-flush small">
 		{{range .Jobs}}
 		<li class="list-group-item d-flex flex-wrap align-items-center gap-2" data-job="{{.ID}}" data-job-state="{{.State}}">
-			<span class="vpn-dot {{.Dot}}"></span>
+			{{if .CanCancel}}{{if ne .State "failed"}}<span class="spinner-border vpn-spin text-warning" role="status" data-vpn64-busy><span class="visually-hidden">{{$.V.T "vpn64.cloud.busy"}}</span></span>{{else}}<span class="vpn-dot {{.Dot}}"></span>{{end}}{{else}}<span class="vpn-dot {{.Dot}}"></span>{{end}}
 			<span class="me-auto">{{$.V.T (print "vpn64.job." .Kind) "name" .Subject}}
 				{{if eq .State "failed"}}<span class="d-block text-danger">{{if eq .Code "timeout"}}{{$.V.T "vpn64.cloud.job_timeout" "n" .Pos "all" .Total}}{{else if eq .Code "limit_reached"}}{{$.V.T "vpn64.cloud.job_limit"}}{{else if eq .Code "no_key"}}{{$.V.T "vpn64.cloud.err.no_key"}}{{else}}{{$.V.T "vpn64.cloud.job_failed" "error" .Error}}{{end}}</span>{{end}}</span>
 			<span class="text-body-secondary">{{if eq .State "done"}}<i class="bi bi-check-lg text-success"></i> {{$.V.T "vpn64.cloud.job_done"}}{{else if eq .State "canceled"}}{{$.V.T "vpn64.cloud.job_canceled"}}{{else if eq .State "failed"}}{{$.V.T "vpn64.cloud.job_stopped"}}{{else}}{{$.V.T "vpn64.cloud.job_step" "n" .Pos "all" .Total}}: {{$.V.T (print "vpn64.jobstep." .StepOp)}}{{end}}</span>
@@ -68,7 +70,7 @@
 {{end}}
 
 {{/* Zustand der Cloud-Verbindung als Text. U = uplinkView. */}}
-{{define "vpn64-upstate"}}{{if .U.Busy}}{{.V.T "vpn64.uplink.state_wait"}}{{else if .U.Lost}}{{.V.T "vpn64.uplink.state_lost"}}{{else if .U.Error}}{{.V.T "vpn64.uplink.state_err"}}{{else if .U.Connected}}{{.V.T "vpn64.uplink.state_on"}}{{else}}{{.V.T "vpn64.uplink.state_off"}}{{end}}{{end}}
+{{define "vpn64-upstate"}}{{if .U.Busy}}<span class="spinner-border vpn-spin text-warning" aria-hidden="true" data-vpn64-busy></span> {{.V.T "vpn64.uplink.state_wait"}}{{else if .U.Lost}}{{.V.T "vpn64.uplink.state_lost"}}{{else if .U.Error}}{{.V.T "vpn64.uplink.state_err"}}{{else if .U.Connected}}{{.V.T "vpn64.uplink.state_on"}}{{else}}{{.V.T "vpn64.uplink.state_off"}}{{end}}{{end}}
 
 {{/* Karte eines Geraets in der Uebersicht. D = deviceView. */}}
 {{define "vpn64-devcard"}}

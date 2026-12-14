@@ -60,6 +60,9 @@
 						<div class="fw-semibold">{{.T "vpn64.cloud.routing_from"}}</div>
 						<div class="text-body-secondary mb-1">{{.T "vpn64.cloud.routing_from_hint"}}</div>
 						{{range $d.Allowed}}<div class="font-monospace">{{.}}</div>{{else}}<div class="text-body-secondary">–</div>{{end}}
+						{{if eq $d.Follow "auto"}}<div class="text-success mt-1" id="vpn64-peer-follow"><i class="bi bi-arrow-repeat"></i> {{.T "vpn64.cloud.follow_auto"}}</div>
+						{{else if eq $d.Follow "manual"}}<div class="mt-1" id="vpn64-peer-follow"><span class="text-body-secondary">{{.T "vpn64.cloud.follow_manual"}}</span>
+							{{if not $d.ReadOnly}}<form method="post" action="/vpn64/cloud/peers/{{$p.ID}}/follow" class="d-inline"><input type="hidden" name="_csrf" value="{{.CSRF}}"><button class="btn btn-sm btn-outline-secondary py-0" type="submit" data-confirm="{{.T "vpn64.cloud.follow_confirm"}}"><i class="bi bi-arrow-repeat"></i> {{.T "vpn64.cloud.follow_btn"}}</button></form>{{end}}</div>{{end}}
 					</div>
 				</div>
 				<div class="form-text mt-2">{{.T "vpn64.cloud.routing_hint"}}</div>

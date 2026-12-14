@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ipv64net/node64/internal/ipv64api"
 	"github.com/ipv64net/node64/internal/module"
 )
 
@@ -74,6 +75,15 @@ func (m *Module) routingData(r *http.Request) routingData {
 		for _, cr := range d.Cloud.Routers {
 			if !cr.Local {
 				continue
+			}
+			for _, rt := range cr.Routes { // wird die Route am CloudRouter noch uebertragen, dreht auch die Zeile der Node
+				if rt.Busy || rt.State != ipv64api.CRReady {
+					for i := range d.Rows {
+						if (d.Rows[i].Kind == RoutePeer || d.Rows[i].Kind == RouteCloud) && d.Rows[i].Net.String() == rt.Destination {
+							d.Rows[i].Busy = true
+						}
+					}
+				}
 			}
 			for _, p := range cr.Peers {
 				if p.Own != "node" {

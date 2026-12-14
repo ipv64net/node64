@@ -1377,5 +1377,48 @@ lokalen VPN-Server aus; und auf die zugewiesene Adresse (z. B. `10.7.0.4`) soll 
 Geprüft: `TestUplinkAdopt` (Knöpfe, Übernehmen, Routen, Schalter im Kernel, Trennen, Verbinden am Gateway); ganze
 Testreihe und Race-Detektor unter Linux. Nicht geprüft: ein echtes Portmapping des CloudRouters auf die Node.
 
+### 19.14 Spinner, Gegenkontrolle des Routings (VPN64 0.14.0)
+
+Dennis am 2026-12-14: Portmapping bleibt draußen (keine Oberfläche in Node64). Dafür zwei Aufträge: an jeder Stelle,
+an der der CloudRouter noch arbeitet, ein drehender Spinner mit automatischem Nachladen – und eine Gegenkontrolle, ob
+lokaler VPN-Server und CloudRouter64 zusammen sauber routen und „an allen Stellen die Einträge bei den Peers mit den
+Allowed-Netzen und mit den Routing-Einträgen“ stimmen, auch nach einer Änderung am Routing.
+
+**Spinner:** `vpn64-cstate` zeigt für alles, was nicht bereit ist, einen Spinner (`data-vpn64-busy`, die Seite sieht
+dann alle 2 s nach). Neu ist `jobTargets`: Woran ein offener Auftrag noch arbeitet (CloudRouter, Gateway, Peer,
+Route), gilt als „wird übertragen“, auch solange ipv64 noch „bereit“ meldet. Die Auftragsliste steht auch im Reiter
+*Routing*; Zeilen der Routing-Tabelle der Node drehen mit, solange ihre Route am CloudRouter übertragen wird.
+
+**Gegenkontrolle – was nicht stimmte:**
+
+1. *Netze hinter einem Gerät am VPN-Server wurden am CloudRouter nicht gemeldet.* Peers am CloudRouter erreichten sie
+   nicht, und Verkehr von dort kam nicht zurück. Jetzt: `SiteSel.Behind` (aus `behindNets`, über `wantSel`) geht in
+   `WantUplink` wie ein eigenes Netz; die Regeln lassen Verkehr aus der Cloud-Verbindung dorthin durch.
+2. *AllowedIPs der anderen Peers folgten dem Routing nicht.* Eine neue Route (oder ein neu gemeldetes Netz) stand in
+   keiner Liste der vorhandenen Peers; die Cloud-Profile der eigenen Geräte wurden nur beim Ändern des Geräts gesetzt.
+   Jetzt `follow.go`: Nach dem eigenen Peer zieht `uplinkDrift` die anderen nach (`peersDrift`, Auftrag
+   `peers_follow`). Cloud-Profile immer; andere Peers nur, solange ihre Liste von Node64 stammt (`vpn64.peers_auto`:
+   mit der Vorgabe angelegt, oder *Dem Routing folgen*). Von Hand gesetzte Listen und Peers aus dem Portal (dort ist
+   die Vorgabe `0.0.0.0/0, ::/0`) bleiben. Abgefragt wird ein Peer nur, wenn sich sein Soll geändert hat.
+3. *Ein Gerät mit Netz dahinter bekam sein eigenes Netz in die Konfiguration* (Auswahl „Heimnetz und Netze am
+   CloudRouter“). Jetzt `sitesFor`: nie die eigenen Netze; dieselbe Liste gilt für Cloud-Profile (dort fehlten die Netze
+   hinter anderen Geräten).
+
+Was stimmte: AllowedIPs und Routen im Kernel (VPN-Server, Cloud-Verbindung), der eigene Peer am CloudRouter, die
+Regeln je Auswahl, das An und Aus lokaler Routen.
+
+**Geprüft:** `TestRoutingEverywhere` (alle Stellen nach jeder Änderung; scheitert ohne die Korrekturen),
+`TestCloudBusy`; ganze Testreihe und Race-Detektor unter Linux. Dazu ein echter Durchlauf mit Paketen
+(`/root/vpn64/e2e.py` auf der agentbox): eigene Testnode in eigenen Docker-Netzen (nicht im Netz des Hosts) gegen das
+Testkonto, CloudRouter „n64-pruef“ (danach wieder entfernt), Geräte als WireGuard-Clients mit genau den
+Konfigurationen, die Node64 bzw. der CloudRouter liefern. Ergebnis: 66 von 66 Prüfungen in Ordnung – Erreichbarkeit
+in alle Richtungen (Laptop, Tablet am CloudRouter, Büro mit Netz dahinter, Werkstatt hinter einem Gerät am VPN-Server,
+Rechner im Heimnetz), Sperre für das Gerät mit „nur Heimnetz“ (Gegenprobe mit erzwungenem Weg durch den Tunnel), und
+nach jeder Änderung die Einträge im Kernel, am CloudRouter und in den Konfigurationen. Am echten CloudRouter folgten die
+AllowedIPs der Peers nach 37 bis 54 s.
+
+Nicht geprüft: IPv6 mit Paketen (nur die Einträge), ein Peer mit Cloud-Profil eines eigenen Geräts im echten Durchlauf
+(nur im Nachbau), mehr als ein Gateway je CloudRouter.
+
 **Als Nächstes:** Dennis sieht sich den Reiter auf der Testnode 8091 an; dann nach `main` übernehmen (Ansage von
 Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de nennen.

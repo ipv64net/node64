@@ -94,7 +94,7 @@
 	}
 	function tick() {
 		refresh();
-		var busyJob = document.querySelector('[data-job-state="queued"], [data-job-state="running"], .vpn-dot.wait');
+		var busyJob = document.querySelector('[data-job-state="queued"], [data-job-state="running"], [data-vpn64-busy], .vpn-dot.wait');
 		setTimeout(tick, busyJob ? EVERY_BUSY : EVERY);
 	}
 	if (liveRoot && window.fetch && window.DOMParser) { setTimeout(tick, EVERY_BUSY); }

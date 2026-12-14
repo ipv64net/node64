@@ -1,5 +1,13 @@
 # VPN64 – Changelog
 
+## 0.14.0 – unreleased
+
+- Spinner while the CloudRouter is working: on the CloudRouter, gateway, peer and route a spinning *applying* is shown until the change has arrived – even while the job is still waiting. The list of jobs is now also on the *Routing* tab; the pages refresh themselves every two seconds meanwhile.
+- AllowedIPs follow the routing: on the CloudRouter of the cloud connection Node64 updates the AllowedIPs of the peers when a route is added or removed – always for the cloud profiles of its own devices, and for other peers as long as their list comes from Node64 (created with the suggested list). Lists set by hand and peers from the portal stay untouched; *Follow the routing* on the peer page switches over. The device has to import its configuration again afterwards.
+- Networks behind a device on a VPN server (route to a device) are now announced on the CloudRouter automatically, and traffic from the cloud connection to them is let through. Until now they could not be reached from the peers on the CloudRouter.
+- Fixed: the configuration of a device with *Home network and networks on the CloudRouter* contained its own network behind it – it would have sent its own network into the tunnel.
+- Cloud profiles of devices now also contain the networks behind other devices.
+
 ## 0.13.0 – unreleased
 
 - Connect this Node64 as a client on the CloudRouter with one click: *This is this Node64* in the row of an existing peer takes over that peer, *Connect Node64* on a VPN gateway creates one of its own. On the tabs *Overview* and *VPN servers* the button *Connect to CloudRouter64* leads there; once connected it shows the state.
