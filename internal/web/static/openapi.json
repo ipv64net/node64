@@ -11233,7 +11233,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kurzcode, z. B. `not_found`, `invalid_body`, `invalid_name`, `invalid_port`, `invalid_net4`, `invalid_net6`, `invalid_access`, `invalid_key`, `invalid_home_nets`, `network_overlap`, `port_in_use`, `key_in_use`, `network_full`, `no_endpoint`, `no_api_key`, `uplink_exists`, `limit_reached`, `home_network_clash`, `invalid_way`, `no_cloud_connection`, `cloud_way_not_for_guests`, `cloud_profile_pending`, `invalid_config`, `client_own`, `client_dup`, `client_max`, `job_state`, `invalid_action`, `ipv64_<code>` (Fehler der API von ipv64, Status 502), `internal`."
+            "description": "Kurzcode, z. B. `not_found`, `invalid_body`, `invalid_name`, `invalid_port`, `invalid_net4`, `invalid_net6`, `invalid_access`, `invalid_key`, `invalid_home_nets`, `network_overlap`, `port_in_use`, `key_in_use`, `network_full`, `no_endpoint`, `no_api_key`, `uplink_exists`, `limit_reached`, `home_network_clash`, `invalid_way`, `no_cloud_connection`, `cloud_way_not_for_guests`, `cloud_profile_pending`, `invalid_config`, `client_own`, `client_dup`, `client_max`, `invalid_keepalive`, `invalid_network`, `job_state`, `invalid_action`, `ipv64_<code>` (Fehler der API von ipv64, Status 502), `internal`."
           },
           "network": {
             "type": "string",
@@ -12357,6 +12357,24 @@
               }
             },
             "description": "Netze hinter der Gegenstelle (aus den AllowedIPs der Konfiguration bzw. eingetragen) und was die Node damit macht"
+          },
+          "addresses": {
+            "type": "string",
+            "description": "eigene Adressen im Tunnel (IPv4 und/oder IPv6), durch Komma getrennt"
+          },
+          "public_key": {
+            "type": "string",
+            "description": "eigener öffentlicher Schlüssel der Verbindung – ihn braucht die Gegenstelle"
+          },
+          "has_preshared_key": {
+            "type": "boolean"
+          },
+          "keepalive": {
+            "type": "integer",
+            "description": "Sekunden zwischen Lebenszeichen, 0 = aus"
+          },
+          "mtu": {
+            "type": "integer"
           }
         },
         "description": "Client-Verbindung: diese Node verbindet sich als WireGuard-Client mit einem anderen WireGuard-Server (ohne Schlüssel)"
@@ -39130,8 +39148,8 @@
         "tags": [
           "VPN64"
         ],
-        "summary": "Client-Verbindung aus einer WireGuard-Konfiguration anlegen",
-        "description": "`config` ist der Inhalt einer WireGuard-Konfiguration mit `[Interface]` (PrivateKey, Address) und genau einem `[Peer]` (PublicKey, Endpoint mit Port, AllowedIPs, optional PresharedKey). Der private Schlüssel wird verschlüsselt gespeichert und nie wieder ausgegeben. Die AllowedIPs werden die Netze hinter der Gegenstelle; eine Standardroute (`0.0.0.0/0`) übernimmt die Node nicht. 400 `invalid_config`; 409 `client_own` (gehört zu einem VPN-Server dieser Node), `client_dup`, `client_max`, `network_overlap` (die eigene Adresse im Tunnel liegt in einem Netz dieser Node).",
+        "summary": "Client-Verbindung anlegen (Konfiguration einfügen oder von Hand)",
+        "description": "`config` ist der Inhalt einer WireGuard-Konfiguration mit `[Interface]` (PrivateKey, Address) und genau einem `[Peer]` (PublicKey, Endpoint mit Port, AllowedIPs, optional PresharedKey). Der private Schlüssel wird verschlüsselt gespeichert und nie wieder ausgegeben. Die AllowedIPs werden die Netze hinter der Gegenstelle; eine Standardroute (`0.0.0.0/0`) übernimmt die Node nicht. 400 `invalid_config`; 409 `client_own` (gehört zu einem VPN-Server dieser Node), `client_dup`, `client_max`, `network_overlap` (die eigene Adresse im Tunnel liegt in einem Netz dieser Node). **Von Hand** (ohne `config`): `endpoint`, `address` und `peer_public_key` angeben; ohne `private_key` erzeugt Node64 ein Schlüsselpaar – `public_key` in der Antwort gehört in den Eintrag bei der Gegenstelle. 400 auch `invalid_key`, `invalid_host`, `invalid_endpoint`, `invalid_keepalive`, `invalid_mtu`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -39146,11 +39164,40 @@
                   "config": {
                     "type": "string",
                     "description": "WireGuard-Konfiguration"
+                  },
+                  "endpoint": {
+                    "type": "string",
+                    "description": "von Hand: Gegenstelle als `host:port`"
+                  },
+                  "address": {
+                    "type": "string",
+                    "description": "von Hand: eigene Adresse(n) im Tunnel"
+                  },
+                  "peer_public_key": {
+                    "type": "string",
+                    "description": "von Hand: öffentlicher Schlüssel der Gegenstelle"
+                  },
+                  "private_key": {
+                    "type": "string",
+                    "description": "von Hand: eigener privater Schlüssel; leer = erzeugen"
+                  },
+                  "preshared_key": {
+                    "type": "string",
+                    "description": "von Hand: Preshared Key; leer = keiner"
+                  },
+                  "networks": {
+                    "type": "string",
+                    "description": "von Hand: Netze hinter der Gegenstelle, durch Komma getrennt"
+                  },
+                  "keepalive": {
+                    "type": "integer",
+                    "description": "von Hand: Sekunden, Vorgabe 25, 0 = aus"
+                  },
+                  "mtu": {
+                    "type": "integer",
+                    "description": "von Hand: Vorgabe 1420"
                   }
-                },
-                "required": [
-                  "config"
-                ]
+                }
               }
             }
           }
@@ -39195,7 +39242,7 @@
           "VPN64"
         ],
         "summary": "Client-Verbindung ändern",
-        "description": "Was fehlt, bleibt. `confirm` nimmt ein Netz mit öffentlichen Adressen an, `unconfirm` nimmt das zurück.",
+        "description": "Was fehlt, bleibt. `confirm` nimmt ein Netz mit öffentlichen Adressen an, `unconfirm` nimmt das zurück. Schlüssel lassen sich ändern (`private_key`, `peer_public_key`, `preshared_key` – leer entfernt ihn; `new_key: true` erzeugt ein neues eigenes Paar), ebenso `address`, `keepalive`, `mtu`. Netze einzeln mit `add_network` / `remove_network`. `config` übernimmt die ganze Verbindung als Text (aus `GET /vpn64/clients/{uid}/config`; wo `********` steht, bleibt der gespeicherte Schlüssel). Gespeicherte Schlüssel gibt die API nie aus.",
         "parameters": [
           {
             "name": "uid",
@@ -39241,6 +39288,44 @@
                   "unconfirm": {
                     "type": "string",
                     "description": "Netz in CIDR"
+                  },
+                  "address": {
+                    "type": "string",
+                    "description": "eigene Adresse(n) im Tunnel"
+                  },
+                  "keepalive": {
+                    "type": "integer",
+                    "description": "0–3600 Sekunden, 0 = aus"
+                  },
+                  "mtu": {
+                    "type": "integer",
+                    "description": "1280–1500"
+                  },
+                  "private_key": {
+                    "type": "string"
+                  },
+                  "peer_public_key": {
+                    "type": "string"
+                  },
+                  "preshared_key": {
+                    "type": "string",
+                    "description": "leer = entfernen"
+                  },
+                  "new_key": {
+                    "type": "boolean",
+                    "description": "neues eigenes Schlüsselpaar erzeugen"
+                  },
+                  "add_network": {
+                    "type": "string",
+                    "description": "Netz in CIDR hinzufügen"
+                  },
+                  "remove_network": {
+                    "type": "string",
+                    "description": "Netz in CIDR entfernen"
+                  },
+                  "config": {
+                    "type": "string",
+                    "description": "WireGuard-Konfiguration als Text"
                   }
                 }
               }
@@ -39277,6 +39362,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
           }
         }
       },
@@ -39300,6 +39395,59 @@
         "responses": {
           "204": {
             "description": "Gelöscht"
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/clients/{uid}/config": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Client-Verbindung als WireGuard-Konfiguration (Schlüssel verdeckt)",
+        "description": "Zum Bearbeiten als Text: An der Stelle des privaten Schlüssels und des Preshared Keys steht `********`. Zurück mit `PUT /vpn64/clients/{uid}` und `config`.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung der Client-Verbindung"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uid": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "config": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
           },
           "404": {
             "description": "Fehler",

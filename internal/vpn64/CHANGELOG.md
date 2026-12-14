@@ -1,5 +1,15 @@
 # VPN64 – Änderungen
 
+## 0.19.0 – unveröffentlicht
+
+- VPN-Client: Eine Verbindung lässt sich jetzt nachträglich vollständig bearbeiten – eigene Adresse im Tunnel, Keepalive (0 = aus) und MTU unter *Bearbeiten*; unter *Schlüssel* der eigene private Schlüssel, der öffentliche Schlüssel der Gegenstelle und der Preshared Key (auch entfernen) sowie *Neues Schlüsselpaar erzeugen*. Der eigene öffentliche Schlüssel steht an der Verbindung.
+- VPN-Client: Netze hinter der Gegenstelle stehen als Liste – einzeln hinzufügen, je Netz ein Löschknopf (statt eines Felds mit Kommas).
+- VPN-Client: *Als Text* – die Verbindung als WireGuard-Konfiguration ansehen und bearbeiten. Schlüssel zeigt Node64 dabei nicht an: Wo `********` steht, bleibt der gespeicherte Schlüssel.
+- VPN-Client: *Von Hand eintragen* – eine Verbindung ohne fertige Konfiguration anlegen (Gegenstelle, eigene Adresse, öffentlicher Schlüssel der Gegenstelle); ohne privaten Schlüssel erzeugt Node64 ein Schlüsselpaar.
+- Aus einer eingefügten Konfiguration übernimmt Node64 jetzt auch `PersistentKeepalive` und `MTU` (bisher fest 25 s und 1420).
+- Lokale API: die neuen Angaben und Funktionen an `/api/vpn64/clients` (`address`, `keepalive`, `mtu`, Schlüssel, `add_network`, `remove_network`, `config`, von Hand anlegen) und `GET /api/vpn64/clients/{uid}/config`.
+- Behoben: Ein entfernter Preshared Key blieb im Kernel stehen.
+
 ## 0.18.0 – 2026-12-14
 
 - Neuer Reiter *VPN-Client*: Diese Node64 verbindet sich als Client mit einem anderen WireGuard-Server – mit einer zweiten Node64, einer FRITZ!Box oder einem Server. Konfiguration einfügen (oder Datei wählen), fertig: eigene Schnittstelle, Zustand, Verkehr und die Netze hinter der Gegenstelle. So lassen sich zwei oder mehr Node64 direkt verbinden (Site-to-Site): Auf der erreichbaren Node ein Gerät anlegen, seine Konfiguration auf der anderen einfügen.

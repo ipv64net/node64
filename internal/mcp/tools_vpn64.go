@@ -118,7 +118,7 @@ func vpn64Overview(c *call, a map[string]any) (map[string]any, error) {
 		clients := []any{}
 		for _, e := range asArr(co["clients"]) {
 			x := asObj(e)
-			o := pick(x, "uid", "interface", "endpoint", "address", "enabled", "nat", "hide_own_networks", "connected", "last_handshake", "rx_bytes", "tx_bytes", "error")
+			o := pick(x, "uid", "interface", "endpoint", "address", "enabled", "nat", "hide_own_networks", "keepalive", "mtu", "has_preshared_key", "connected", "last_handshake", "rx_bytes", "tx_bytes", "error")
 			o["name"] = clean(str(x, "name"), 64)
 			o["networks"] = pickList(x["networks"], 50, "network", "state", "reason")
 			clients = append(clients, o)

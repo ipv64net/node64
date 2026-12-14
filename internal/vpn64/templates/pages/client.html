@@ -17,6 +17,8 @@
 			<span class="fw-normal small text-body-secondary">{{if .Error}}<span class="text-danger">{{$.T "vpn64.state.error"}}</span>{{else if eq .State "on"}}{{$.T "vpn64.state.on"}}{{else if eq .State "off"}}{{$.T "vpn64.state.disabled"}}{{else if .Last.IsZero}}{{$.T "vpn64.client.state_connecting"}}{{else}}{{$.T "vpn64.state.last" "ago" ($.Ago .Last)}}{{end}}</span></span>
 		{{if not $d.ReadOnly}}
 		<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-cl-edit-{{.UID}}" aria-expanded="false" aria-controls="vpn64-cl-edit-{{.UID}}"><i class="bi bi-pencil"></i> {{$.T "vpn64.client.edit"}}</button>
+		<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-cl-keys-{{.UID}}" aria-expanded="false" aria-controls="vpn64-cl-keys-{{.UID}}"><i class="bi bi-key"></i> {{$.T "vpn64.client.keys"}}</button>
+		<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-cl-conf-{{.UID}}" aria-expanded="false" aria-controls="vpn64-cl-conf-{{.UID}}"><i class="bi bi-file-earmark-code"></i> {{$.T "vpn64.client.as_text"}}</button>
 		<form method="post" action="/vpn64/client/{{.UID}}/toggle" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">{{if not .Enabled}}<input type="hidden" name="on" value="1">{{end}}<button class="btn btn-sm btn-outline-secondary" type="submit">{{if .Enabled}}<i class="bi bi-pause"></i> {{$.T "vpn64.client.disable"}}{{else}}<i class="bi bi-play"></i> {{$.T "vpn64.client.enable"}}{{end}}</button></form>
 		<form method="post" action="/vpn64/client/{{.UID}}/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.client.delete_confirm" "name" .Name}}"><i class="bi bi-trash"></i> {{$.T "vpn64.client.delete"}}</button></form>
 		{{end}}
@@ -28,13 +30,15 @@
 				<dl class="row mb-0">
 					<dt class="col-5">{{$.T "vpn64.client.endpoint"}}</dt><dd class="col-7 font-monospace text-break">{{.Endpoint}}</dd>
 					<dt class="col-5">{{$.T "vpn64.client.self"}}</dt><dd class="col-7 font-monospace">{{.Self}}</dd>
-					<dt class="col-5">{{$.T "vpn64.client.iface"}}</dt><dd class="col-7 font-monospace mb-0">{{.IfName}}</dd>
+					<dt class="col-5">{{$.T "vpn64.client.iface"}}</dt><dd class="col-7 font-monospace">{{.IfName}} · MTU {{.MTU}}</dd>
+					<dt class="col-5">{{$.T "vpn64.client.pubkey"}}</dt><dd class="col-7 font-monospace text-break mb-0" data-cl-pubkey>{{.PublicKey}}</dd>
 				</dl>
 			</div>
 			<div class="col-md-6">
 				<dl class="row mb-0">
 					<dt class="col-5">{{$.T "vpn64.servers.last"}}</dt><dd class="col-7">{{if .Connected}}{{$.T "vpn64.state.now"}}{{else if .Last.IsZero}}{{$.T "common.never"}}{{else}}{{$.Ago .Last}}{{end}}</dd>
 					<dt class="col-5">{{$.T "vpn64.servers.traffic"}}</dt><dd class="col-7 font-monospace"><span title="{{$.T "vpn64.topo.traffic_in"}}"><i class="bi bi-arrow-down"></i> {{$.Bytes .Rx}}</span> <span title="{{$.T "vpn64.topo.traffic_out"}}"><i class="bi bi-arrow-up"></i> {{$.Bytes .Tx}}</span></dd>
+					<dt class="col-5">Keepalive</dt><dd class="col-7">{{if .Keepalive}}{{$.T "vpn64.client.keepalive_s" "n" .Keepalive}}{{else}}{{$.T "vpn64.client.keepalive_off"}}{{end}}</dd>
 					<dt class="col-5">NAT</dt><dd class="col-7 mb-0">{{if .NAT}}{{$.T "vpn64.direct.nat_on"}}{{else}}{{$.T "vpn64.direct.nat_off"}}{{end}}{{if .Hide}} · {{$.T "vpn64.client.hide_short"}}{{end}}</dd>
 				</dl>
 			</div>
@@ -50,11 +54,19 @@
 				{{else if eq .State "confirm"}}<span class="text-warning-emphasis">{{$.T "vpn64.cloud.local_confirm"}}</span>
 					{{if not $d.ReadOnly}}<form method="post" action="/vpn64/client/{{$c.UID}}/confirm" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><input type="hidden" name="on" value="1"><button class="btn btn-sm btn-outline-warning py-0" type="submit" data-confirm="{{$.T "vpn64.client.confirm_ask" "net" .Net}}">{{$.T "vpn64.cloud.local_confirm_btn"}}</button></form>{{end}}
 				{{else}}<span class="text-danger">{{$.T (print "vpn64.uplink.why." .Why)}}</span>{{if eq .Why "default"}} <span class="text-body-secondary">{{$.T "vpn64.client.default_hint"}}</span>{{end}}{{end}}
+				{{if not $d.ReadOnly}}<form method="post" action="/vpn64/client/{{$c.UID}}/nets/delete" class="ms-auto"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><button class="btn btn-sm btn-outline-danger py-0" type="submit" title="{{$.T "vpn64.client.net_delete"}}" aria-label="{{$.T "vpn64.client.net_delete"}}" data-confirm="{{$.T "vpn64.client.net_delete_confirm" "net" .Net}}"><i class="bi bi-trash"></i></button></form>{{end}}
 			</div>
 			{{else}}
-			<div class="text-body-secondary">{{$.T "vpn64.client.nets_none"}}</div>
+			<div class="text-body-secondary py-1">{{$.T "vpn64.client.nets_none"}}</div>
 			{{end}}
 		</div>
+		{{if not $d.ReadOnly}}
+		<form method="post" action="/vpn64/client/{{.UID}}/nets" class="row g-2 align-items-center mt-1">
+			<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+			<div class="col-sm-5 col-lg-4"><input class="form-control form-control-sm font-monospace" name="network" placeholder="192.168.100.0/24" aria-label="{{$.T "vpn64.client.net_add"}}" required></div>
+			<div class="col-auto"><button class="btn btn-sm btn-outline-primary" type="submit"><i class="bi bi-plus-lg"></i> {{$.T "vpn64.client.net_add"}}</button></div>
+		</form>
+		{{end}}
 		{{if not $d.ReadOnly}}
 		<div class="collapse mt-3" id="vpn64-cl-edit-{{.UID}}">
 			<form method="post" action="/vpn64/client/{{.UID}}" class="border rounded p-3">
@@ -62,11 +74,38 @@
 				<div class="row g-3">
 					<div class="col-md-5"><label class="form-label" for="vpn64-cl-name-{{.UID}}">{{$.T "vpn64.form.name"}}</label><input class="form-control form-control-sm" id="vpn64-cl-name-{{.UID}}" name="name" value="{{.Name}}" maxlength="64" required></div>
 					<div class="col-md-7"><label class="form-label" for="vpn64-cl-ep-{{.UID}}">{{$.T "vpn64.client.endpoint"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-cl-ep-{{.UID}}" name="endpoint" value="{{.Endpoint}}" required></div>
-					<div class="col-12"><label class="form-label" for="vpn64-cl-nets-in-{{.UID}}">{{$.T "vpn64.client.nets"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-cl-nets-in-{{.UID}}" name="nets" value="{{.NetList}}"><div class="form-text">{{$.T "vpn64.client.nets_hint"}}</div></div>
+					<div class="col-md-6"><label class="form-label" for="vpn64-cl-addr-{{.UID}}">{{$.T "vpn64.client.self"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-cl-addr-{{.UID}}" name="address" value="{{.SelfAddrs}}" required><div class="form-text">{{$.T "vpn64.client.self_hint"}}</div></div>
+					<div class="col-6 col-md-3"><label class="form-label" for="vpn64-cl-ka-{{.UID}}">Keepalive</label><div class="input-group input-group-sm"><input class="form-control" type="number" min="0" max="3600" id="vpn64-cl-ka-{{.UID}}" name="keepalive" value="{{.Keepalive}}"><span class="input-group-text">s</span></div><div class="form-text">{{$.T "vpn64.client.keepalive_hint"}}</div></div>
+					<div class="col-6 col-md-3"><label class="form-label" for="vpn64-cl-mtu-{{.UID}}">MTU</label><input class="form-control form-control-sm" type="number" min="1280" max="1500" id="vpn64-cl-mtu-{{.UID}}" name="mtu" value="{{.MTU}}"><div class="form-text">{{$.T "vpn64.client.mtu_hint"}}</div></div>
 					<div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="vpn64-cl-nat-{{.UID}}" name="nat" value="1"{{if .NAT}} checked{{end}}><label class="form-check-label" for="vpn64-cl-nat-{{.UID}}">{{$.T "vpn64.client.nat"}}</label></div><div class="form-text">{{$.T "vpn64.client.nat_hint"}}</div></div>
 					<div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="vpn64-cl-hide-{{.UID}}" name="hide" value="1"{{if .Hide}} checked{{end}}><label class="form-check-label" for="vpn64-cl-hide-{{.UID}}">{{$.T "vpn64.client.hide"}}</label></div><div class="form-text">{{$.T "vpn64.client.hide_hint"}}</div></div>
 					<div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg"></i> {{$.T "common.save"}}</button></div>
 				</div>
+			</form>
+		</div>
+		<div class="collapse mt-3" id="vpn64-cl-keys-{{.UID}}">
+			<form method="post" action="/vpn64/client/{{.UID}}/keys" class="border rounded p-3">
+				<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+				<div class="row g-3">
+					<div class="col-12"><div class="fw-semibold">{{$.T "vpn64.client.pubkey"}}</div><div class="font-monospace text-break">{{.PublicKey}}</div><div class="form-text">{{$.T "vpn64.client.pubkey_hint"}}</div></div>
+					<div class="col-md-6"><label class="form-label" for="vpn64-cl-priv-{{.UID}}">{{$.T "vpn64.client.private_key"}}</label><input class="form-control form-control-sm font-monospace" type="password" id="vpn64-cl-priv-{{.UID}}" name="private_key" maxlength="44" autocomplete="off" spellcheck="false" placeholder="{{$.T "vpn64.client.keep"}}"><div class="form-text">{{$.T "vpn64.client.private_key_hint"}}</div></div>
+					<div class="col-md-6"><label class="form-label" for="vpn64-cl-peer-{{.UID}}">{{$.T "vpn64.client.peer_key"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-cl-peer-{{.UID}}" name="peer_key" value="{{.PeerKey}}" maxlength="44" autocomplete="off" spellcheck="false" required></div>
+					<div class="col-md-6"><label class="form-label" for="vpn64-cl-psk-{{.UID}}">Preshared Key</label><input class="form-control form-control-sm font-monospace" type="password" id="vpn64-cl-psk-{{.UID}}" name="psk" maxlength="44" autocomplete="off" spellcheck="false" placeholder="{{if .HasPSK}}{{$.T "vpn64.client.keep"}}{{else}}{{$.T "vpn64.client.psk_none"}}{{end}}">
+						{{if .HasPSK}}<div class="form-check mt-1"><input class="form-check-input" type="checkbox" id="vpn64-cl-pskrm-{{.UID}}" name="psk_remove" value="1"><label class="form-check-label" for="vpn64-cl-pskrm-{{.UID}}">{{$.T "vpn64.client.psk_remove"}}</label></div>{{end}}</div>
+					<div class="col-12 d-flex flex-wrap gap-2">
+						<button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg"></i> {{$.T "vpn64.client.keys_save"}}</button>
+						<button class="btn btn-sm btn-outline-secondary" type="submit" name="new_key" value="1" formnovalidate data-confirm="{{$.T "vpn64.client.newkey_confirm"}}"><i class="bi bi-arrow-repeat"></i> {{$.T "vpn64.client.newkey"}}</button>
+					</div>
+				</div>
+			</form>
+		</div>
+		<div class="collapse mt-3" id="vpn64-cl-conf-{{.UID}}">
+			<form method="post" action="/vpn64/client/{{.UID}}/config" class="border rounded p-3">
+				<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+				<label class="form-label" for="vpn64-cl-conf-in-{{.UID}}">{{$.T "vpn64.client.config"}}</label>
+				<textarea class="form-control font-monospace small" id="vpn64-cl-conf-in-{{.UID}}" name="config" rows="12" spellcheck="false" autocomplete="off" required>{{.Config}}</textarea>
+				<div class="form-text mb-2">{{$.T "vpn64.client.as_text_hint"}}</div>
+				<button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg"></i> {{$.T "common.save"}}</button>
 			</form>
 		</div>
 		{{end}}
@@ -109,6 +148,33 @@
 				<div>
 					<label class="form-label" for="vpn64-client-file">{{.T "vpn64.client.file"}}</label>
 					<input class="form-control form-control-sm" type="file" id="vpn64-client-file" accept=".conf,text/plain" data-vpn64-conf-file="#vpn64-client-config">
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-link me-auto" data-bs-toggle="modal" data-bs-target="#vpn64-client-manual" id="vpn64-client-manual-link">{{.T "vpn64.client.manual_link"}}</button>
+				<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{.T "common.cancel"}}</button>
+				<button type="submit" class="btn btn-primary"><i class="bi bi-plug"></i> {{.T "vpn64.client.create"}}</button>
+			</div>
+		</form>
+	</div>
+</div>
+<div class="modal fade" id="vpn64-client-manual" tabindex="-1" aria-labelledby="vpn64-client-manual-title" aria-hidden="true">
+	<div class="modal-dialog modal-lg">
+		<form class="modal-content" method="post" action="/vpn64/client">
+			<input type="hidden" name="_csrf" value="{{.CSRF}}"><input type="hidden" name="mode" value="manual">
+			<div class="modal-header"><h2 class="modal-title h5" id="vpn64-client-manual-title"><i class="bi bi-plug text-primary"></i> {{.T "vpn64.client.manual_title"}}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{.T "common.close"}}"></button></div>
+			<div class="modal-body">
+				<p class="small text-body-secondary">{{.T "vpn64.client.manual_intro"}}</p>
+				<div class="row g-3">
+					<div class="col-md-5"><label class="form-label" for="vpn64-cm-name">{{.T "vpn64.form.name"}}</label><input class="form-control" id="vpn64-cm-name" name="name" maxlength="64" placeholder="{{.T "vpn64.client.name_ph"}}"></div>
+					<div class="col-md-7"><label class="form-label" for="vpn64-cm-ep">{{.T "vpn64.client.endpoint"}}</label><input class="form-control font-monospace" id="vpn64-cm-ep" name="endpoint" placeholder="zuhause.ipv64.net:51820" required></div>
+					<div class="col-md-5"><label class="form-label" for="vpn64-cm-addr">{{.T "vpn64.client.self"}}</label><input class="form-control font-monospace" id="vpn64-cm-addr" name="address" placeholder="10.8.0.5" required><div class="form-text">{{.T "vpn64.client.self_hint"}}</div></div>
+					<div class="col-md-7"><label class="form-label" for="vpn64-cm-peer">{{.T "vpn64.client.peer_key"}}</label><input class="form-control font-monospace" id="vpn64-cm-peer" name="peer_key" maxlength="44" autocomplete="off" spellcheck="false" required></div>
+					<div class="col-md-6"><label class="form-label" for="vpn64-cm-priv">{{.T "vpn64.client.private_key"}}</label><input class="form-control font-monospace" type="password" id="vpn64-cm-priv" name="private_key" maxlength="44" autocomplete="off" spellcheck="false" placeholder="{{.T "vpn64.client.private_gen"}}"><div class="form-text">{{.T "vpn64.client.private_gen_hint"}}</div></div>
+					<div class="col-md-6"><label class="form-label" for="vpn64-cm-psk">Preshared Key</label><input class="form-control font-monospace" type="password" id="vpn64-cm-psk" name="psk" maxlength="44" autocomplete="off" spellcheck="false" placeholder="{{.T "vpn64.client.psk_none"}}"></div>
+					<div class="col-md-6"><label class="form-label" for="vpn64-cm-nets">{{.T "vpn64.client.nets"}}</label><input class="form-control font-monospace" id="vpn64-cm-nets" name="nets" placeholder="192.168.178.0/24"><div class="form-text">{{.T "vpn64.client.nets_first_hint"}}</div></div>
+					<div class="col-6 col-md-3"><label class="form-label" for="vpn64-cm-ka">Keepalive</label><div class="input-group"><input class="form-control" type="number" min="0" max="3600" id="vpn64-cm-ka" name="keepalive" value="25"><span class="input-group-text">s</span></div></div>
+					<div class="col-6 col-md-3"><label class="form-label" for="vpn64-cm-mtu">MTU</label><input class="form-control" type="number" min="1280" max="1500" id="vpn64-cm-mtu" name="mtu" value="1420"></div>
 				</div>
 			</div>
 			<div class="modal-footer">

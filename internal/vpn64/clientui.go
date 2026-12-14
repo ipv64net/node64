@@ -3,6 +3,7 @@ package vpn64
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/ipv64net/node64/internal/module"
@@ -19,6 +20,10 @@ func (m *Module) clientRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("POST /vpn64/client", page(m.postClientAdd))
 	mux.Handle("POST /vpn64/client/{uid}", page(m.postClientSave))
 	mux.Handle("POST /vpn64/client/{uid}/toggle", page(m.postClientToggle))
+	mux.Handle("POST /vpn64/client/{uid}/keys", page(m.postClientKeys))
+	mux.Handle("POST /vpn64/client/{uid}/config", page(m.postClientConfig))
+	mux.Handle("POST /vpn64/client/{uid}/nets", page(m.postClientNetAdd))
+	mux.Handle("POST /vpn64/client/{uid}/nets/delete", page(m.postClientNetDelete))
 	mux.Handle("POST /vpn64/client/{uid}/confirm", page(m.postClientConfirm))
 	mux.Handle("POST /vpn64/client/{uid}/delete", page(m.postClientDelete))
 }
@@ -45,7 +50,11 @@ func (m *Module) pageClient(w http.ResponseWriter, r *http.Request) {
 	}
 	var ids []string
 	for _, s := range list {
-		d.Clients = append(d.Clients, toDirectView(s))
+		v := toDirectView(s)
+		if !d.ReadOnly {
+			v.Config, _ = m.ClientConfig(ctx, s.UID) // Schluessel verdeckt
+		}
+		d.Clients = append(d.Clients, v)
 		ids = append(ids, s.UID)
 	}
 	d.Shape = strings.Join(ids, ",")
@@ -55,8 +64,34 @@ func (m *Module) pageClient(w http.ResponseWriter, r *http.Request) {
 	m.g.Render(w, r, http.StatusOK, "vpn64/client", "vpn64.title", d)
 }
 
+// formIntOpt liest eine Zahl aus einem Formularfeld; leer = nil (Vorgabe bzw. bleibt).
+func formIntOpt(r *http.Request, name string) (*int, error) {
+	v := strings.TrimSpace(r.PostFormValue(name))
+	if v == "" {
+		return nil, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil {
+		return nil, errBody
+	}
+	return &n, nil
+}
+
 func (m *Module) postClientAdd(w http.ResponseWriter, r *http.Request) {
-	l, err := m.ClientAdd(r.Context(), r.PostFormValue("name"), r.PostFormValue("config"))
+	var l Link
+	var err error
+	if r.PostFormValue("mode") == "manual" { // von Hand: einzelne Angaben statt einer fertigen Konfiguration
+		in := ClientNew{Name: r.PostFormValue("name"), Endpoint: r.PostFormValue("endpoint"), Address: r.PostFormValue("address"), PeerKey: r.PostFormValue("peer_key"),
+			PrivateKey: r.PostFormValue("private_key"), PSK: r.PostFormValue("psk"), Nets: r.PostFormValue("nets")}
+		if in.Keepalive, err = formIntOpt(r, "keepalive"); err == nil {
+			in.MTU, err = formIntOpt(r, "mtu")
+		}
+		if err == nil {
+			l, err = m.ClientAddManual(r.Context(), in)
+		}
+	} else {
+		l, err = m.ClientAdd(r.Context(), r.PostFormValue("name"), r.PostFormValue("config"))
+	}
 	if err != nil {
 		text := m.errText(r, err)
 		var oe *OverlapError
@@ -73,11 +108,19 @@ func (m *Module) postClientAdd(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) postClientSave(w http.ResponseWriter, r *http.Request) {
 	uid := r.PathValue("uid")
-	name, endpoint, nets := r.PostFormValue("name"), r.PostFormValue("endpoint"), r.PostFormValue("nets")
+	name, endpoint, address := r.PostFormValue("name"), r.PostFormValue("endpoint"), r.PostFormValue("address")
 	nat, hide := r.PostFormValue("nat") != "", r.PostFormValue("hide") != ""
-	l, err := m.ClientSave(r.Context(), uid, ClientEdit{Name: &name, Endpoint: &endpoint, Nets: &nets, NAT: &nat, Hide: &hide})
+	in := ClientEdit{Name: &name, Endpoint: &endpoint, Address: &address, NAT: &nat, Hide: &hide}
+	var err error
+	if in.Keepalive, err = formIntOpt(r, "keepalive"); err == nil {
+		in.MTU, err = formIntOpt(r, "mtu")
+	}
+	var l Link
+	if err == nil {
+		l, err = m.ClientSave(r.Context(), uid, in)
+	}
 	if err != nil {
-		m.fail(w, r, err, clientPath+"#cl-"+uid)
+		m.clientFail(w, r, err, uid)
 		return
 	}
 	m.audit(r, "vpn64.client_save", l.Name, "nat="+onOff(nat)+" hide="+onOff(hide))
@@ -129,4 +172,82 @@ func (m *Module) postClientDelete(w http.ResponseWriter, r *http.Request) {
 	}
 	m.audit(r, "vpn64.client_delete", l.Name, l.Endpoint)
 	m.ok(w, r, "client_deleted", clientPath, "name", l.Name)
+}
+
+// clientFail zeigt einen Fehler an einer Client-Verbindung; liegt die eigene Adresse in einem Netz dieser Node, mit
+// dem Hinweis dazu.
+func (m *Module) clientFail(w http.ResponseWriter, r *http.Request, err error, uid string) {
+	text := m.errText(r, err)
+	var oe *OverlapError
+	if errors.As(err, &oe) {
+		text += " " + m.g.T(r, "vpn64.client.err_overlap_hint")
+	}
+	m.g.Flash(w, r, "danger", text)
+	http.Redirect(w, r, clientPath+"#cl-"+uid, http.StatusSeeOther)
+}
+
+// postClientKeys aendert die Schluessel einer Client-Verbindung: eigener privater Schluessel (leer = bleibt, oder ein
+// neues Paar erzeugen), oeffentlicher Schluessel der Gegenstelle, Preshared Key (leer = bleibt, oder entfernen).
+func (m *Module) postClientKeys(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	in := ClientEdit{NewKey: r.PostFormValue("new_key") != ""}
+	if v := strings.TrimSpace(r.PostFormValue("private_key")); v != "" && !in.NewKey {
+		in.PrivateKey = &v
+	}
+	if v := strings.TrimSpace(r.PostFormValue("peer_key")); v != "" {
+		in.PeerKey = &v
+	}
+	if r.PostFormValue("psk_remove") != "" {
+		none := ""
+		in.PSK = &none
+	} else if v := strings.TrimSpace(r.PostFormValue("psk")); v != "" {
+		in.PSK = &v
+	}
+	l, err := m.ClientSave(r.Context(), uid, in)
+	if err != nil {
+		m.clientFail(w, r, err, uid)
+		return
+	}
+	m.audit(r, "vpn64.client_save", l.Name, "keys")
+	key := "client_keys"
+	if in.NewKey {
+		key = "client_newkey"
+	}
+	m.ok(w, r, key, clientPath+"#cl-"+uid, "name", l.Name)
+}
+
+// postClientConfig uebernimmt die als Text bearbeitete Konfiguration einer Client-Verbindung.
+func (m *Module) postClientConfig(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	l, err := m.ClientSetConfig(r.Context(), uid, r.PostFormValue("config"))
+	if err != nil {
+		m.clientFail(w, r, err, uid)
+		return
+	}
+	m.audit(r, "vpn64.client_save", l.Name, "config")
+	m.ok(w, r, "client_saved", clientPath+"#cl-"+uid, "name", l.Name)
+}
+
+func (m *Module) postClientNetAdd(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	l, p, err := m.ClientAddNet(r.Context(), uid, r.PostFormValue("network"))
+	if err != nil {
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+		http.Redirect(w, r, clientPath+"#cl-"+uid, http.StatusSeeOther)
+		return
+	}
+	m.audit(r, "vpn64.client_save", l.Name, "net_add="+p.String())
+	m.ok(w, r, "client_net_added", clientPath+"#cl-"+uid, "net", p.String())
+}
+
+func (m *Module) postClientNetDelete(w http.ResponseWriter, r *http.Request) {
+	uid, network := r.PathValue("uid"), r.PostFormValue("network")
+	l, err := m.ClientRemoveNet(r.Context(), uid, network)
+	if err != nil {
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+		http.Redirect(w, r, clientPath+"#cl-"+uid, http.StatusSeeOther)
+		return
+	}
+	m.audit(r, "vpn64.client_save", l.Name, "net_delete="+network)
+	m.ok(w, r, "client_net_removed", clientPath+"#cl-"+uid, "net", network)
 }

@@ -176,7 +176,26 @@ Endpoint mit Port, AllowedIPs, optional PresharedKey). Node64 legt dafür eine e
 verschlüsselt gespeichert und nie wieder angezeigt. Braucht wie die VPN-Server das Recht `NET_ADMIN`, aber keine
 Portweiterleitung auf dieser Seite.
 
-**Netze hinter der Gegenstelle** sind die `AllowedIPs` der Konfiguration; sie lassen sich an der Verbindung ändern.
+Aus der Konfiguration übernimmt Node64 auch `PersistentKeepalive` (ohne Angabe 25 s) und `MTU` (ohne Angabe 1420).
+
+**Von Hand eintragen:** Ohne fertige Konfiguration legt *Von Hand eintragen* im selben Dialog eine Verbindung aus
+einzelnen Angaben an – Gegenstelle (`host:port`), eigene Adresse im Tunnel, öffentlicher Schlüssel der Gegenstelle,
+optional Preshared Key und Netze. Bleibt der private Schlüssel leer, erzeugt Node64 ein Schlüsselpaar; der eigene
+öffentliche Schlüssel steht danach an der Verbindung und gehört in den Eintrag bei der Gegenstelle.
+
+**Nachträglich ändern**
+
+- *Bearbeiten:* Name, Gegenstelle, eigene Adresse im Tunnel (IPv4 und/oder IPv6), Keepalive (0–3600 s, 0 = aus), MTU
+  (1280–1500) und die beiden Schalter.
+- *Schlüssel:* eigener privater Schlüssel (leer = bleibt), öffentlicher Schlüssel der Gegenstelle, Preshared Key (leer =
+  bleibt, oder entfernen) und *Neues Schlüsselpaar erzeugen*. Gespeicherte Schlüssel zeigt Node64 nie an, nur den
+  eigenen öffentlichen Schlüssel.
+- *Als Text:* die Verbindung als WireGuard-Konfiguration. An der Stelle des privaten Schlüssels und des Preshared Keys
+  steht `********` – bleibt das stehen, bleibt der Schlüssel. Ohne die Zeile `PresharedKey` gibt es danach keinen, ohne
+  `PersistentKeepalive` ist Keepalive aus.
+- *Netze hinter der Gegenstelle:* als Liste – einzeln hinzufügen, je Netz ein Löschknopf.
+
+**Netze hinter der Gegenstelle** sind anfangs die `AllowedIPs` der Konfiguration.
 Node64 übernimmt sie nie blind:
 
 - eine Standardroute (`0.0.0.0/0`, „alles in den Tunnel“) nie – die Node und dein Heimnetz gehen weiter direkt ins Internet,
@@ -355,7 +374,7 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `GET /api/vpn64/routes`, `POST /api/vpn64/routes/check` | Routen, die der Router im Heimnetz braucht (`network`, `gateway`, bei VPN-Netzen `server`), mit dem Ergebnis der letzten Prüfung (`state`: `ok`, `missing` oder `unknown` mit `reason`; dazu `checked`, `router`, `port`); `check` prüft neu und liefert dieselbe Liste |
 | Geräte: Feld `way` | `direct`, `both` oder `cloud`; `GET /api/vpn64/devices/{uid}/config?way=cloud` liefert das Cloud-Profil |
 | `GET /api/vpn64/cloud` | CloudRouter64: Konto, CloudRouter mit Gateways, Peers, Routen und die Aufträge (nur lesen; `?fresh=1` liest neu bei ipv64). Ändern geht über die Oberfläche oder die API von ipv64. |
-| `GET` / `POST /api/vpn64/clients`, `PUT` / `DELETE /api/vpn64/clients/{uid}` | Client-Verbindungen (Reiter *VPN-Client*): Liste mit Zustand, Verkehr und Netzen; anlegen mit `{"name": "…", "config": "[Interface]…"}`; ändern (`name`, `endpoint`, `networks`, `enabled`, `nat`, `hide_own_networks`, `confirm`); entfernen |
+| `GET` / `POST /api/vpn64/clients`, `PUT` / `DELETE /api/vpn64/clients/{uid}` | Client-Verbindungen (Reiter *VPN-Client*): Liste mit Zustand, Verkehr und Netzen; anlegen mit `{"name": "…", "config": "[Interface]…"}`; von Hand ohne `config` mit `endpoint`, `address`, `peer_public_key`; ändern (`name`, `endpoint`, `address`, `keepalive`, `mtu`, `private_key`, `peer_public_key`, `preshared_key`, `new_key`, `networks`, `add_network`, `remove_network`, `enabled`, `nat`, `hide_own_networks`, `confirm`, `config`); entfernen; `GET …/{uid}/config` liefert die Verbindung als Text mit verdeckten Schlüsseln |
 | `POST /api/vpn64/cloud/jobs/{id}/{action}` | Auftrag fortsetzen (`retry`), abbrechen (`cancel`) oder aus der Liste nehmen (`dismiss`) |
 | `POST /api/vpn64/cloud/peers/{id}/follow` | AllowedIPs eines Peers dem Routing folgen lassen; `GET /api/vpn64/cloud` nennt unter `peer_follow` je Peer `auto` oder `manual` |
 

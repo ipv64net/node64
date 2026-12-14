@@ -38,6 +38,7 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("GET /api/vpn64/clients", api(m.apiClients))
 	mux.Handle("POST /api/vpn64/clients", api(m.apiClientAdd))
 	mux.Handle("PUT /api/vpn64/clients/{uid}", api(m.apiClientSave))
+	mux.Handle("GET /api/vpn64/clients/{uid}/config", api(m.apiClientConfig))
 	mux.Handle("DELETE /api/vpn64/clients/{uid}", api(m.apiClientDelete))
 	mux.Handle("GET /api/vpn64/cloud", api(m.apiCloud))
 	mux.Handle("POST /api/vpn64/cloud/jobs/{id}/{action}", api(m.apiCloudJob))
@@ -99,7 +100,7 @@ func errCode(err error) (int, string) {
 		return http.StatusConflict, "client_max"
 	}
 	for code, e := range map[string]error{"invalid_name": ErrName, "invalid_port": ErrPort, "invalid_net4": ErrNet4, "invalid_net6": ErrNet6, "invalid_mtu": ErrMTU,
-		"invalid_endpoint": ErrEndpoint, "invalid_access": ErrAccess, "invalid_dns": ErrDNS, "invalid_key": ErrKey, "invalid_host": ErrHost, "invalid_home_nets": ErrHomeNets, "invalid_invite": ErrInvite, "invalid_site_nets": ErrSiteNets} {
+		"invalid_endpoint": ErrEndpoint, "invalid_access": ErrAccess, "invalid_dns": ErrDNS, "invalid_key": ErrKey, "invalid_host": ErrHost, "invalid_home_nets": ErrHomeNets, "invalid_invite": ErrInvite, "invalid_site_nets": ErrSiteNets, "invalid_keepalive": ErrKeepalive, "invalid_network": ErrRouteDest} {
 		if errors.Is(err, e) {
 			return http.StatusBadRequest, code
 		}
@@ -1086,7 +1087,8 @@ func clientOut(s DirectSite) map[string]any {
 		}
 		nets = append(nets, e)
 	}
-	out := map[string]any{"uid": s.UID, "name": s.Name, "interface": s.IfName, "endpoint": s.Endpoint, "address": s.Self, "peer_public_key": s.PeerKey, "enabled": s.Enabled,
+	out := map[string]any{"uid": s.UID, "name": s.Name, "interface": s.IfName, "endpoint": s.Endpoint, "address": s.Self, "addresses": s.SelfAddrs, "public_key": s.PublicKey,
+		"peer_public_key": s.PeerKey, "has_preshared_key": s.HasPSK, "keepalive": s.Keepalive, "mtu": s.MTU, "enabled": s.Enabled,
 		"nat": s.NAT, "hide_own_networks": s.Hide, "connected": s.Connected, "last_handshake": rfc(s.Last), "rx_bytes": s.Rx, "tx_bytes": s.Tx, "networks": nets}
 	if s.Error != "" {
 		out["error"] = s.Error
@@ -1121,16 +1123,32 @@ func (m *Module) apiClients(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"clients": out})
 }
 
-// apiClientAdd legt eine Client-Verbindung aus einer WireGuard-Konfiguration an: {"name": "...", "config": "[Interface]..."}.
+// apiClientAdd legt eine Client-Verbindung an - aus einer WireGuard-Konfiguration ({"name": "...", "config": "[Interface]..."})
+// oder von Hand aus einzelnen Angaben (ohne "config": endpoint, address, peer_public_key; private_key leer = erzeugen).
 func (m *Module) apiClientAdd(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name   string `json:"name"`
-		Config string `json:"config"`
+		Name       string `json:"name"`
+		Config     string `json:"config"`
+		Endpoint   string `json:"endpoint"`
+		Address    string `json:"address"`
+		PeerKey    string `json:"peer_public_key"`
+		PrivateKey string `json:"private_key"`
+		PSK        string `json:"preshared_key"`
+		Networks   string `json:"networks"`
+		Keepalive  *int   `json:"keepalive"`
+		MTU        *int   `json:"mtu"`
 	}
 	if !m.decode(w, r, &in) {
 		return
 	}
-	l, err := m.ClientAdd(r.Context(), in.Name, in.Config)
+	var l Link
+	var err error
+	if in.Config != "" {
+		l, err = m.ClientAdd(r.Context(), in.Name, in.Config)
+	} else {
+		l, err = m.ClientAddManual(r.Context(), ClientNew{Name: in.Name, Endpoint: in.Endpoint, Address: in.Address, PeerKey: in.PeerKey, PrivateKey: in.PrivateKey, PSK: in.PSK,
+			Nets: in.Networks, Keepalive: in.Keepalive, MTU: in.MTU})
+	}
 	if err != nil {
 		m.apiFail(w, err)
 		return
@@ -1156,12 +1174,38 @@ func (m *Module) apiClientSave(w http.ResponseWriter, r *http.Request) {
 		Hide      *bool   `json:"hide_own_networks"`
 		Confirm   string  `json:"confirm"`
 		Unconfirm string  `json:"unconfirm"`
+
+		Address    *string `json:"address"`
+		Keepalive  *int    `json:"keepalive"`
+		MTU        *int    `json:"mtu"`
+		PrivateKey *string `json:"private_key"`
+		PeerKey    *string `json:"peer_public_key"`
+		PSK        *string `json:"preshared_key"` // leer = entfernen
+		NewKey     bool    `json:"new_key"`
+		AddNet     string  `json:"add_network"`
+		RemoveNet  string  `json:"remove_network"`
+		Config     string  `json:"config"` // die ganze Verbindung als Text (GET .../config); ******** = Schluessel bleibt
 	}
 	if !m.decode(w, r, &in) {
 		return
 	}
 	uid := r.PathValue("uid")
-	l, err := m.ClientSave(r.Context(), uid, ClientEdit{Name: in.Name, Endpoint: in.Endpoint, Nets: in.Networks, Enabled: in.Enabled, NAT: in.NAT, Hide: in.Hide})
+	var l Link
+	var err error
+	if in.Config != "" {
+		if l, err = m.ClientSetConfig(r.Context(), uid, in.Config); err != nil {
+			m.apiFail(w, err)
+			return
+		}
+	}
+	l, err = m.ClientSave(r.Context(), uid, ClientEdit{Name: in.Name, Endpoint: in.Endpoint, Nets: in.Networks, Enabled: in.Enabled, NAT: in.NAT, Hide: in.Hide,
+		Address: in.Address, Keepalive: in.Keepalive, MTU: in.MTU, PrivateKey: in.PrivateKey, PeerKey: in.PeerKey, PSK: in.PSK, NewKey: in.NewKey})
+	if err == nil && in.AddNet != "" {
+		l, _, err = m.ClientAddNet(r.Context(), uid, in.AddNet)
+	}
+	if err == nil && in.RemoveNet != "" {
+		l, err = m.ClientRemoveNet(r.Context(), uid, in.RemoveNet)
+	}
 	if err != nil {
 		m.apiFail(w, err)
 		return
@@ -1182,6 +1226,18 @@ func (m *Module) apiClientSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// apiClientConfig liefert eine Client-Verbindung als WireGuard-Konfiguration zum Bearbeiten. Schluessel sind verdeckt
+// (********); der Text laesst sich mit PUT {"config": "..."} zurueckgeben.
+func (m *Module) apiClientConfig(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	l, err := m.st.Link(r.Context(), uid)
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"uid": l.UID, "name": l.Name, "config": renderClientConf(l, true)})
 }
 
 func (m *Module) apiClientDelete(w http.ResponseWriter, r *http.Request) {

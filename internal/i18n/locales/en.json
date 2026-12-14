@@ -5732,7 +5732,11 @@
       "client_on": "Connection “{name}” enabled.",
       "client_off": "Connection “{name}” disabled.",
       "client_deleted": "Connection “{name}” removed.",
-      "client_net": "Network {net} saved."
+      "client_net": "Network {net} saved.",
+      "client_keys": "Keys of the connection “{name}” saved.",
+      "client_newkey": "New key pair created for “{name}” – the new public key now has to be entered on the other side.",
+      "client_net_added": "Network {net} added.",
+      "client_net_removed": "Network {net} removed."
     },
     "err": {
       "network_overlap": "The network {net} overlaps with {with}.",
@@ -5768,7 +5772,9 @@
       "invalid_config": "The configuration cannot be read. Expected is a WireGuard configuration with [Interface] (PrivateKey, Address) and exactly one [Peer] (PublicKey, Endpoint with port, AllowedIPs).",
       "client_own": "This configuration belongs to a VPN server of this node – a node cannot connect to itself.",
       "client_dup": "This configuration is already in use on this node.",
-      "client_max": "More than 16 client connections are not possible."
+      "client_max": "More than 16 client connections are not possible.",
+      "invalid_keepalive": "Keepalive must be between 0 and 3600 seconds (0 = off).",
+      "invalid_network": "Please enter a network in CIDR notation, e.g. 192.168.100.0/24."
     },
     "card": {
       "servers": "VPN servers running",
@@ -6213,7 +6219,35 @@
       "delete_confirm": "Remove the connection “{name}”? The entry on the other side stays until it is removed there.",
       "confirm_ask": "{net} are public addresses. Really route them? Traffic for them then goes through this connection.",
       "default_hint": "Node64 does not take “everything into the tunnel” for itself – only individual networks.",
-      "err_overlap_hint": "The address from the configuration lies in a network of this node. If both sides have the same VPN network (e.g. 10.8.0.0/24), change it on one side and create the configuration again."
+      "err_overlap_hint": "The address from the configuration lies in a network of this node. If both sides have the same VPN network (e.g. 10.8.0.0/24), change it on one side and create the configuration again.",
+      "keys": "Keys",
+      "as_text": "As text",
+      "as_text_hint": "The connection as a WireGuard configuration. Node64 does not show keys: where ******** is written, the stored key stays – to change it, put the new key in its place. Without the line PresharedKey there is no preshared key, without PersistentKeepalive keepalive is off.",
+      "pubkey": "Own public key",
+      "pubkey_hint": "The other side needs this key for its entry for this node.",
+      "keepalive_s": "every {n} s",
+      "keepalive_off": "off",
+      "keepalive_hint": "0 = off. Keep 25 behind a router.",
+      "mtu_hint": "1280–1500, usually 1420.",
+      "self_hint": "IPv4 and/or IPv6, separated by commas – as entered for this node on the other side.",
+      "net_add": "Add network",
+      "net_delete": "Remove network",
+      "net_delete_confirm": "Remove network {net} from this connection?",
+      "private_key": "Own private key",
+      "private_key_hint": "Leave empty to keep it. The stored key is never shown.",
+      "peer_key": "Public key of the other side",
+      "keep": "stays unchanged",
+      "psk_none": "none",
+      "psk_remove": "Remove preshared key",
+      "keys_save": "Save keys",
+      "newkey": "Create new key pair",
+      "newkey_confirm": "Create a new key pair? The connection drops until the new public key is entered on the other side.",
+      "manual_link": "Enter by hand",
+      "manual_title": "Add connection by hand",
+      "manual_intro": "Without a ready-made configuration: enter the details of the other side one by one. If you leave the private key empty, Node64 creates a key pair; the connection then shows the public key – it belongs into the entry on the other side.",
+      "private_gen": "Node64 creates one",
+      "private_gen_hint": "Only enter it if the other side dictates the key pair.",
+      "nets_first_hint": "Optional, separated by commas. Further networks can be added one by one afterwards."
     },
     "direct": {
       "title": "Connected directly",

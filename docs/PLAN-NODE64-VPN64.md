@@ -1546,3 +1546,31 @@ Doku berichtigt.
 Nicht geprüft: IPv6 durch die Client-Verbindung mit Paketen, eine FRITZ!Box oder ein fremder WireGuard-Server als
 Gegenstelle (nur Node64 ↔ Node64), drei und mehr Standorte mit Paketen, ein Name statt einer Adresse als Gegenstelle
 im echten Lauf (im Test ja), die Datei-Auswahl im Browser von Hand.
+
+### 19.19 VPN-Client nachträglich bearbeiten (VPN64 0.19.0)
+
+Rückmeldung von Dennis nach 1.7.26 (über die Sitzung „Allgemein“ und direkt): An einer Client-Verbindung müssen sich
+die Schlüssel, Keepalive, MTU und die eigene Tunnel-Adresse nachträglich ändern lassen; die Netze hinter der
+Gegenstelle einzeln mit Löschknopf statt mit Kommas; dazu die Konfiguration als Text bearbeiten.
+
+- `ClientEdit` um Adresse, Keepalive, MTU, Schlüssel, „neues Schlüsselpaar“ erweitert; `ClientAddNet`,
+  `ClientRemoveNet`; `ClientAddManual` (von Hand, setzt den Text zusammen und geht den Weg von `ClientAdd`);
+  `ClientConfig`/`ClientSetConfig` (Text mit `********` an der Stelle gespeicherter Schlüssel – bleibt der
+  Platzhalter, bleibt der Schlüssel). Keepalive je Verbindung: Migration `0007_client_keepalive.sql` (Vorgabe 25);
+  `ParseWGConf` liest jetzt auch `MTU`.
+- Die eigene Adresse wird beim Ändern nur gegen die Netze der Node geprüft (Schnittstellen, VPN-Server), nicht gegen
+  die Netze hinter der Verbindung selbst – sonst lehnte jede Adresse im VPN-Netz der Gegenstelle ab.
+- Behoben im Kernel-Teil: Ein entfernter Preshared Key blieb stehen (`applyUplink` setzte ihn nur, löschte ihn nie).
+- Seite: Netze als Liste mit Löschknopf und Feld zum Hinzufügen; drei aufklappbare Bereiche *Bearbeiten*, *Schlüssel*,
+  *Als Text*; zweiter Dialog *Von Hand eintragen*. API, API-Beschreibung, MCP (`keepalive`, `mtu`,
+  `has_preshared_key`), Export (`keepalive`).
+
+**Geprüft:** `TestClientPages`, `TestClientAPIMetricsExport` (erweitert), ganze Testreihe und Race-Detektor unter Linux;
+die Seite im Browser mit Beispieldaten. Echter Durchlauf mit zwei Testnodes (`e2e_s2s.py`, erweitert): 61 von 61 –
+Keepalive und MTU kommen im Kernel an; nach dem Erneuern der Schlüssel auf A reißt die Verbindung ab und steht mit den
+auf B eingetragenen neuen Schlüsseln wieder; als Text geändert bleiben die Schlüssel (Platzhalter); von Hand: B erzeugt
+das Schlüsselpaar, A trägt den öffentlichen Schlüssel am Gerät ein, B übernimmt Adresse und Preshared Key – verbunden.
+Eine zweite Verbindung, deren Adresse in einem Netz hinter einer vorhandenen Verbindung liegt, wird abgelehnt.
+
+Nicht geprüft: das Entfernen eines Preshared Keys mit Paketen (nur der Kernel-Aufruf ist geändert, kein echter Lauf
+dazu), IPv6-Adresse im Tunnel ändern mit Paketen.

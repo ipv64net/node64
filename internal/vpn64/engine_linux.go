@@ -219,6 +219,9 @@ func (e *kernelEngine) applyUplink(wc *wgctrl.Client, up *Uplink) error {
 		}
 		pc.PresharedKey = &psk
 		need = need || cur.PresharedKey != psk
+	} else if cur != nil && cur.PresharedKey != (wgtypes.Key{}) { // der Preshared Key wurde entfernt: auch im Kernel loeschen
+		var none wgtypes.Key
+		pc.PresharedKey, need = &none, true
 	}
 	// Gegenstelle: beim ersten Mal aufloesen - und erneut, wenn laenger kein Handshake kam (der Server kann umgezogen sein)
 	if cur == nil || cur.Endpoint == nil || time.Since(cur.LastHandshakeTime) > connectedFor {

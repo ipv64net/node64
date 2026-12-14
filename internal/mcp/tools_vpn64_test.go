@@ -54,6 +54,7 @@ func init() {
 	// GET-Routen von VPN64, die kein Werkzeug liest (TestAllGETRoutesCovered)
 	notCovered["/api/vpn64/devices/{uid}/config"] = "Konfiguration eines Geraets mit privatem Schluessel – nie ueber MCP"
 	notCovered["/api/vpn64/servers"] = "steht in vpn64_overview (aus /api/vpn64/status)"
+	notCovered["/api/vpn64/clients/{uid}/config"] = "Client-Verbindung als Text zum Bearbeiten – der Inhalt steht in vpn64_overview"
 }
 
 // TestVPN64Tools: VPN-Server, Routing und CloudRouter64 - Namen statt der Kennungen des CloudRouters (die sehen aus wie
