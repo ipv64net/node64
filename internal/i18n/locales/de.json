@@ -1367,7 +1367,7 @@
     },
     "errpage": {
       "title": "Eigene Fehlerseite",
-      "hint": "Statt der neutralen Fehlerseite zeigt PROXY64 dein HTML, wenn das Ziel nicht erreichbar ist (502), überlastet ist (503) oder nicht antwortet (504). Leer = neutrale Seite.",
+      "hint": "Statt der Standardseite zeigt PROXY64 dein HTML, wenn das Ziel nicht erreichbar ist (502), überlastet ist (503) oder nicht antwortet (504). Leer = Standardseite: Sie zeigt den Weg der Anfrage als Schaubild (Du → CDN64 → Node64 → Dienst) und nennt dabei Node64.",
       "html": "HTML der Fehlerseite",
       "html_hint": "Die ganze Seite, höchstens 64 KB. {{STATUS}} wird durch den Statuscode ersetzt, {{HOST}} durch den Namen. Bilder und Schriften einbetten (data:) – das Ziel ist dann ja nicht erreichbar.",
       "override": "Auch Fehler des Ziels (5xx) ersetzen",

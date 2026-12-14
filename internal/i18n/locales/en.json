@@ -1367,7 +1367,7 @@
     },
     "errpage": {
       "title": "Custom error page",
-      "hint": "Instead of the neutral error page, PROXY64 shows your HTML when the target is not reachable (502), overloaded (503) or not answering (504). Empty = neutral page.",
+      "hint": "Instead of the default page, PROXY64 shows your HTML when the target is not reachable (502), overloaded (503) or not answering (504). Empty = default page: it shows the path of the request as a diagram (you → CDN64 → Node64 → service) and mentions Node64.",
       "html": "Error page HTML",
       "html_hint": "The whole page, at most 64 KB. {{STATUS}} is replaced by the status code, {{HOST}} by the name. Embed images and fonts (data:) – the target is not reachable then.",
       "override": "Also replace errors of the target (5xx)",

@@ -1,5 +1,13 @@
 # Changes – PROXY64
 
+## 1.59.0 – unreleased
+
+### New
+- Error page with cause: when PROXY64 cannot reach the target of a proxy host (502) or the target is busy (503), the page now shows the path of the request as a diagram – you → CDN64 → Node64 → service, without CDN64 if the request did not come through the CDN64 servers – and marks the service as the point of failure. Below that it says what happened and what visitors and operators can do (German/English by browser, light/dark). This way visitors see at once, even in CDN64 mode 1, that the CDN is not the cause. Matches the new error pages of the CDN64 servers.
+
+### Changed
+- The former neutral 502/503 page did not mention Node64; the new page does. If you do not want that, set your own error page on the proxy host (Advanced → Custom error page) – it takes precedence as before. Other error pages (403, 404, 429 …) stay neutral.
+
 ## 1.58.7 – unreleased
 
 ### Security
