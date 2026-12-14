@@ -6,6 +6,7 @@ Short summary of what changes per version. Details per module are in the node un
 
 - VPN64 (new module, off by default): your own VPN servers based on WireGuard – create a server, add a device, scan the QR code. Several servers with their own network (IPv4 and IPv6) and port, access per device (home network, everything via home, internet only for guests, VPN network only), expiry date, overview with connected cards and live state. Needs Linux with WireGuard in the kernel and the `NET_ADMIN` capability.
 - VPN64: tab *CloudRouter64* – manage the ipv64.net CloudRouter in Node64 (VPN gateways, peers with QR code, routes, public IPs). Changes run as jobs with progress; the limits of the account class are shown and respected.
+- VPN64: VPN servers and devices are part of the node's export and import (with an export password including the keys; the CloudRouter64 is left out).
 - VPN64: part of the AI interface (MCP, new area *VPN64* with three read-only tools), of Prometheus (`node64_vpn64_*`) and fully described in the API description; the local API can now also let port mappings through, retry or cancel jobs and let peers follow the routing.
 - VPN64: the overview shows the traffic transferred on the cards (devices, VPN servers, cloud connection, peers on the CloudRouter).
 - VPN64: while the CloudRouter is applying a change, a spinner is shown at the affected place; the pages refresh themselves. The AllowedIPs of the peers on the CloudRouter follow the routing, and networks behind a device on the VPN server are announced on the CloudRouter automatically.

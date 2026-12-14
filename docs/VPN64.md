@@ -332,3 +332,26 @@ der Oberfläche, z. B. `https://10.8.0.1:8443`. Das gilt für Geräte mit *Heimn
 Peers aus dem Netz des Gateways und aus angenommenen Netzen die Oberfläche unter der Tunnel-Adresse der Node. Ist
 *Portmapping durchlassen* eingeschaltet und zeigt am CloudRouter ein Portmapping auf diesen Port, ist die Anmeldeseite
 aus dem Internet erreichbar.
+
+## Export, Import und Zurücksetzen
+
+Der Export der Node (*Einstellungen → Daten & Sicherung*, `POST /api/export`) enthält das lokale VPN64: Adresse von
+außen, eingestellte Heimnetze, die VPN-Server und ihre Geräte samt den Netzen dahinter.
+
+- **Mit Export-Passwort** gehen die Schlüssel der VPN-Server und Geräte verschlüsselt mit. Nach dem Import – auch auf
+  einer anderen Node – laufen die Geräte ohne neuen QR-Code weiter, solange die Adresse von außen dieselbe ist. Mit
+  einem falschen Passwort übernimmt VPN64 nichts.
+- **Ohne Passwort** fehlen die Schlüssel. Auf einer Node, die den VPN-Server noch nicht hat, entstehen neue; die Geräte
+  brauchen dann einen neuen QR-Code (Geräte, deren privater Schlüssel ohnehin auf dem Gerät liegt, behalten ihren
+  öffentlichen Schlüssel, bekommen aber einen neuen Preshared Key). Auf derselben Node bleiben die Schlüssel, wie sie sind.
+- **Gleiche Kennung ersetzt**, alles andere wird angelegt. Was nicht passt – Port belegt, Netz überschneidet sich mit
+  einem anderen – lässt der Import aus und nennt es in der Meldung; der Rest kommt an.
+- **Nicht im Export:** alles, was am CloudRouter64 hängt – die Cloud-Verbindung dieser Node, Cloud-Profile von Geräten,
+  lokale Routen, von Hand gemeldete Netze. Der CloudRouter liegt bei ipv64; nach einem Import verbindet man die Node
+  dort neu (*Node64 verbinden* bzw. am alten Peer *Das ist diese Node64*). Importierte Geräte haben den direkten Weg.
+
+Das vollständige Backup der Node (Datenbank) enthält VPN64 ohnehin ganz.
+
+**Node zurücksetzen:** Der CloudRouter64 bleibt bei ipv64, wie er ist – CloudRouter, Gateways, Peers und Routen werden
+nicht entfernt, auch der Peer der Node nicht. Wer ihn nicht mehr braucht, trennt vorher die Cloud-Verbindung oder
+löscht den Peer im Reiter *CloudRouter64* einer anderen Node bzw. im Portal.

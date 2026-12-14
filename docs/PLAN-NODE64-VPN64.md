@@ -1492,3 +1492,24 @@ Oberfläche für VPN bzw. Cloud-Verbindung sperrt, gibt es nicht – offen, ob D
 
 Nicht geprüft: MCP gegen eine laufende Node (nur über die Tests des MCP-Servers), Prometheus mit Cloud-Verbindung an
 einem echten CloudRouter (nur im Nachbau), Grafana-Dashboard für VPN64 (gibt es nicht).
+
+### 19.17 Export und Import, Reihenfolge der Releases (VPN64 0.17.0)
+
+Ansagen von Dennis (2026-12-14):
+
+- **Export/Import:** nur das lokale VPN64. `export.go` (`module.Exporter`): Adresse von außen, eingestellte Heimnetze,
+  VPN-Server, Geräte (ohne Gegenstellen direkter Verbindungen), Netze hinter Geräten. Schlüssel nur mit Export-Passwort
+  (`module.SecretSealerOf`), sonst fehlen sie. Import: gleiche Kennung ersetzt (Schlüssel, Weg und Cloud-Profil eines
+  vorhandenen Geräts bleiben, wenn der Export keine Schlüssel hat), sonst anlegen – mit den Prüfungen wie beim Speichern
+  (Werte, Überschneidung, freier Port); was nicht passt, wird ausgelassen und gemeldet. Der Kern erkennt ein falsches
+  Passwort nur an Kanälen und Zertifikaten – VPN64 prüft deshalb selbst und übernimmt dann nichts (sonst entstünden
+  still neue Schlüssel). Nicht im Export: Cloud-Verbindung, Cloud-Profile, lokale Routen, gemeldete Netze, Aufträge.
+- **Zurücksetzen der Node:** kein `module.Resetter` – der CloudRouter bleibt bei ipv64 stehen, auch der Peer der Node.
+- **Releases:** erst die nächste Version von Node64 ohne VPN64, VPN64 als Modul (Standard aus) in die Version danach.
+  Die Zusammenführung nach `main` vom selben Tag (`d14ad038`) ist deshalb wieder herausgenommen (`main` zurück auf
+  `5a2a5c8b`, nichts war gepusht); die Sitzungen „IPv64.net Allgemein“ und „Node64 Webseite“ sind informiert. Nach dem
+  Release: `main` in den Zweig holen, ganze Testreihe, Zusammenführen auf Ansage von Dennis.
+
+**Geprüft:** `TestExportImport` (mit und ohne Passwort, falsches Passwort, dieselbe Node, Konflikte, nichts vom
+CloudRouter im Export) und `TestExportImportViaNode` (über `POST /api/export` und `/api/import` mit dem echten
+Export-Passwort von einer Node auf eine andere; die Konfiguration des Geräts bleibt Zeichen für Zeichen gleich).

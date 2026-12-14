@@ -1,5 +1,10 @@
 # VPN64 – Änderungen
 
+## 0.17.0 – unveröffentlicht
+
+- Export und Import der Node (*Einstellungen → Daten & Sicherung*): Die lokalen VPN-Server und ihre Geräte sind jetzt dabei – samt Adresse von außen, eingestellten Heimnetzen und den Netzen hinter einem Gerät. Mit Export-Passwort gehen die Schlüssel verschlüsselt mit: Nach dem Import laufen die Geräte ohne neuen QR-Code weiter. Ohne Passwort fehlen die Schlüssel; auf einer neuen Node entstehen dann neue, und die Geräte brauchen einen neuen QR-Code. Was am CloudRouter64 hängt (Cloud-Verbindung, Cloud-Profile, lokale Routen), gehört nicht in den Export – die Node verbindet man danach mit einem Knopf neu.
+- Beim Zurücksetzen der Node bleibt der CloudRouter64 bei ipv64, wie er ist (auch der Peer der Node).
+
 ## 0.16.0 – unveröffentlicht
 
 - KI-Schnittstelle (MCP): neuer Bereich *VPN64* mit drei lesenden Werkzeugen – `vpn64_overview` (VPN-Server, Geräte, Cloud-Verbindung), `vpn64_routing` (Routing-Tabelle, Routen für den Router zu Hause) und `vpn64_cloud` (CloudRouter64 mit Gateways, Peers, Routen, Aufträgen). Schlüssel und Konfigurationen von Geräten gibt es dort nie. Vorhandene MCP-Schlüssel bekommen den Bereich nicht von selbst.

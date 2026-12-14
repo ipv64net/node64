@@ -15,7 +15,7 @@ import (
 )
 
 // json schickt eine Anfrage an die lokale API, angemeldet ueber die Sitzung (mit CSRF-Token).
-func (w *webT) json(method, path, body string) (int, string) {
+func (w *webT) json(method, path, body string, header ...string) (int, string) {
 	w.t.Helper()
 	var rd io.Reader
 	if body != "" {
@@ -23,6 +23,9 @@ func (w *webT) json(method, path, body string) (int, string) {
 	}
 	req, _ := http.NewRequest(method, w.url+path, rd)
 	req.Header.Set("X-CSRF-Token", w.csrf)
+	for i := 0; i+1 < len(header); i += 2 {
+		req.Header.Set(header[i], header[i+1])
+	}
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}

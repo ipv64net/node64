@@ -1,5 +1,10 @@
 # VPN64 – Changelog
 
+## 0.17.0 – unreleased
+
+- Export and import of the node (*Settings → Data & backup*): the local VPN servers and their devices are now included – with the public endpoint, configured home networks and the networks behind a device. With an export password the keys are included in encrypted form: after the import the devices keep working without a new QR code. Without a password the keys are missing; on a new node new ones are created and the devices need a new QR code. Everything tied to the CloudRouter64 (cloud connection, cloud profiles, local routes) is not part of the export – the node is reconnected afterwards with one button.
+- When the node is reset, the CloudRouter64 at ipv64 stays as it is (including the node's peer).
+
 ## 0.16.0 – unreleased
 
 - AI interface (MCP): new area *VPN64* with three read-only tools – `vpn64_overview` (VPN servers, devices, cloud connection), `vpn64_routing` (routing table, routes for the home router) and `vpn64_cloud` (CloudRouter64 with gateways, peers, routes, jobs). Keys and device configurations are never available there. Existing MCP keys do not get the area automatically.
