@@ -215,7 +215,7 @@ func TestV64Mode1(t *testing.T) {
 	}
 	st := s.stats.of("m1.test")
 	host("block")
-	if code := rawHTTP(t, ec.ListenHTTP, "m1.test", "/", "x"); code != 503 {
+	if code := rawHTTP(t, ec.ListenHTTP, "m1.test", "/", "x"); code != 403 {
 		t.Fatalf("blocked: %d", code)
 	}
 	waitFor(t, "counted as blocklist", func() bool { return st.BlockedList.Load() == 1 && st.V64Hits.Load() == 1 })

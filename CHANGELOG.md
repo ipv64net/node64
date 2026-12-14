@@ -4,6 +4,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- CDN64: Die Fehlerseiten der CDN64-Server zeigen jetzt den Weg der Anfrage als Schaubild (Du → CDN64-Server → Node64 → Dienst) und markieren, wo es hängt – mit einer kurzen Erklärung, was passiert ist und was Besucher und Betreiber tun können (cdn64-edge 0.24.0). Wer über eine Zugriffs- oder Sperrliste abgewiesen wird, bekommt in Modus 1 auf Port 80 jetzt 403 statt 503.
 ## 1.7.23 – 2026-12-10
 
 - DynDNS: „Ziel hinzufügen“ – bei Accounts mit sehr vielen Domains endete die Auswahl aus dem Account mit „Too many requests (429)“; sie kommt jetzt mit einer einzigen Anfrage.

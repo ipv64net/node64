@@ -175,7 +175,7 @@ func (s *Server) directInit() *httputil.ReverseProxy {
 		MaxResponseHeaderBytes: 1 << 20, ExpectContinueTimeout: time.Second, ForceAttemptHTTP2: false}
 	return &httputil.ReverseProxy{Transport: tr, FlushInterval: -1, ErrorLog: log.New(io.Discard, "", 0), ErrorHandler: s.directError,
 		ModifyResponse: func(resp *http.Response) error { // 5xx des Ziels: Fehlerseite fuer Browser; Cache: nur ganz gelesene Antworten
-			_ = originErrorPage(resp)
+			_ = s.originErrorPage(resp)
 			httpcompress.TrackBody(resp)
 			return nil
 		},
@@ -252,12 +252,14 @@ func (s *Server) directError(w http.ResponseWriter, r *http.Request, err error) 
 	if errors.Is(err, context.Canceled) {
 		return
 	}
+	pc := pageCtx{cause: pcTarget, direct: true}
+	var cert *tls.CertificateVerificationError
 	if errors.Is(err, errBadTarget) {
-		termPage(w, r, http.StatusBadGateway, hostOnly(r.Host), "Das eingetragene Ziel ist keine öffentliche Adresse.", "The configured target is not a public address.")
-		return
+		pc.cause = pcBadTarget
+	} else if errors.As(err, &cert) {
+		pc.cause = pcTargetCert
 	}
-	termPage(w, r, http.StatusBadGateway, hostOnly(r.Host), "Der Server hinter dieser Adresse ist gerade nicht erreichbar. Bitte später noch einmal versuchen.",
-		"The server behind this address is not reachable right now. Please try again later.")
+	s.causePage(w, r, http.StatusBadGateway, pc)
 }
 
 // frontendHTTP: Port 80 eines Modus-3-Namens - nur HTTP (Stufe 1, oder solange das Zertifikat fehlt) bedienen,
@@ -275,5 +277,5 @@ func frontendPlain(t *target, haveCert bool) string {
 }
 
 func (s *Server) refuseHTTP(w http.ResponseWriter, r *http.Request) {
-	termPage(w, r, http.StatusForbidden, hostOnly(r.Host), "Diese Adresse ist nur über HTTPS erreichbar.", "This address is only available via HTTPS.")
+	s.causePage(w, r, http.StatusForbidden, pageCtx{cause: pcHTTPS, direct: true})
 }

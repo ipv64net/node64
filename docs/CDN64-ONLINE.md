@@ -538,6 +538,14 @@ im Tunnel-Client (`SetEdges` passt die Verbindungen bleibender Server an). Tests
   in `internal/cdnedge/server.go`), davon höchstens 8 s für laufende Tunnel-Streams, der Rest für die Verbindungen
   der Modi 2/3. Bleibt unter `TimeoutStopSec=30` des Dienstes; vorher 10 s + 20 s, volle Server wurden von systemd
   hart beendet.
+- Fehlerseiten mit Ursache (cdn64-edge ab 0.24.0, `internal/cdnedge/errorcause.go`): Schaubild mit dem Weg der Anfrage
+  (Du → CDN64-Server → Node64 → Dienst, Modus 3 ohne Node64) und dem Zustand je Station, darunter „Was ist passiert?“
+  und „Was kannst du tun?“ für Besucher und Betreiber. Ursachen: Node nicht verbunden bzw. ohne Antwort (502), Ziel
+  nicht erreichbar / Zertifikat ungültig / keine öffentliche Adresse (Modus 3, 502), 5xx des Dienstes, Zugriffs- bzw.
+  Sperrliste und WAF (403), nur HTTPS (403), Name pausiert / Traffic aufgebraucht / gesperrt (503). Listen antworten
+  in Modus 1 auf Port 80 seitdem mit 403 statt 503. Antwort-Header `CDN64-Error-Page`: `off` = 5xx nicht ersetzen
+  (Ziel, Node, Nachbar), `node` = Seite des Nachbarn, dessen Node auch nicht verbunden ist. Modus 1 auf 443 bleibt
+  ohne Seite (TLS endet beim Kunden); 404, 421 und 429 bleiben schlicht.
 - Logs auf den Servern ohne Inhalte, IPs nur für Limits/Statistik, kurze Aufbewahrung.
 - Modus 3: Ziele nur öffentlich erreichbare Adressen (Prüfung nach jeder Namensauflösung), keine Server-eigenen
   Adressen und Ports; Portmapper nur auf freigegebenen Port-Bereichen.

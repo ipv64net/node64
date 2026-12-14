@@ -509,7 +509,7 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 		return
 	}
 	if re.Blocked != "" {
-		blockedReply(c, kind, host, data)
+		s.blockedReply(c, kind, host, data, http.StatusServiceUnavailable, pageCtx{cause: pcBlocked, reason: re.Blocked})
 		return
 	}
 	var ip netip.Addr
@@ -519,11 +519,11 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 	st := s.stats.of(re.Name)
 	if ip.IsValid() && !re.allows(ip) { // Listen (Modus 1: nur nach IP)
 		st.block(bACL, ip)
-		blockedReply(c, kind, host, data)
+		s.blockedReply(c, kind, host, data, http.StatusForbidden, pageCtx{cause: pcACL})
 		return
 	}
 	if !fromPeer && s.v64Hit(re, st, ip) { // v64 Blocklist; vom Nachbarn kommt nur, was der schon geprueft und gezaehlt hat
-		blockedReply(c, kind, host, data)
+		s.blockedReply(c, kind, host, data, http.StatusForbidden, pageCtx{cause: pcACL})
 		return
 	}
 	p := s.peerFor(re.Tunnels)
@@ -532,7 +532,7 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 			return
 		}
 		st.NoTunnel.Add(1)
-		unreachableReply(c, kind, host, data) // auch fuer den Nachbarn: der Besucher haengt an dieser Verbindung
+		s.unreachableReply(c, kind, host, data) // auch fuer den Nachbarn: der Besucher haengt an dieser Verbindung
 		_ = c.Close()
 		return
 	}
@@ -541,7 +541,7 @@ func (s *Server) forward(c net.Conn, kind, host string, port int, data []byte, c
 	cancel()
 	if err != nil {
 		st.NoTunnel.Add(1)
-		unreachableReply(c, kind, host, data)
+		s.unreachableReply(c, kind, host, data)
 		_ = c.Close()
 		return
 	}
@@ -587,22 +587,21 @@ func (m *meter) CloseWrite() error {
 	return m.Conn.Close()
 }
 
-// blockedReply: gesperrter Name (z. B. Traffic aufgebraucht) bzw. nicht auf der Liste - Port 80 bekommt die
-// Fehlerseite (503), 443 wird getrennt.
-func blockedReply(c net.Conn, kind, host string, data []byte) {
+// blockedReply: gesperrter Name (503, z. B. Traffic aufgebraucht) bzw. nicht auf der Liste (403) - Port 80 bekommt die
+// Fehlerseite, 443 wird getrennt.
+func (s *Server) blockedReply(c net.Conn, kind, host string, data []byte, code int, pc pageCtx) {
 	if kind == tunnel.KindHTTP80 || kind == tunnel.KindHTTP {
 		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		rawPage(c, data, http.StatusServiceUnavailable, host, "Dieser Dienst ist vorübergehend nicht verfügbar.", "This service is temporarily unavailable.")
+		s.rawCause(c, data, code, host, pc)
 	}
 	_ = c.Close()
 }
 
 // unreachableReply: Node nicht verbunden - Port 80 bekommt die Fehlerseite (502), 443 (TLS beim Kunden) nichts.
-func unreachableReply(c net.Conn, kind, host string, data []byte) {
+func (s *Server) unreachableReply(c net.Conn, kind, host string, data []byte) {
 	if kind == tunnel.KindHTTP80 || kind == tunnel.KindHTTP {
 		_ = c.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		rawPage(c, data, http.StatusBadGateway, host, "Der Server hinter dieser Adresse ist gerade nicht erreichbar. Bitte später noch einmal versuchen.",
-			"The server behind this address is not reachable right now. Please try again later.")
+		s.rawCause(c, data, http.StatusBadGateway, host, pageCtx{cause: pcNode})
 	}
 }
 

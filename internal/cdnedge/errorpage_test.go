@@ -53,6 +53,10 @@ func TestOriginErrorPage(t *testing.T) {
 			_, _ = io.WriteString(w, "own page")
 		case "/404":
 			http.NotFound(w, r)
+		case "/peer": // Seite des Nachbarn: auch dort ist die Node nicht verbunden
+			w.Header().Set(pageHeader, pageNode)
+			w.WriteHeader(502)
+			_, _ = io.WriteString(w, "page of the neighbour")
 		default:
 			w.Header().Set("Retry-After", "120")
 			w.Header().Set("Set-Cookie", "a=b")
@@ -63,7 +67,7 @@ func TestOriginErrorPage(t *testing.T) {
 	defer origin.Close()
 	u, _ := url.Parse(origin.URL)
 	rp := httputil.NewSingleHostReverseProxy(u)
-	rp.ModifyResponse = originErrorPage
+	rp.ModifyResponse = (&Server{cfg: &Config{Name: "srv10", PublicHost: "srv10.cdn64.de", Location: "nbg"}}).originErrorPage
 	front := httptest.NewServer(rp)
 	defer front.Close()
 	get := func(method, path, accept string) (*http.Response, string) {
@@ -83,6 +87,7 @@ func TestOriginErrorPage(t *testing.T) {
 	browser := "text/html,application/xhtml+xml,*/*;q=0.8"
 	resp, body := get("GET", "/down", browser)
 	if resp.StatusCode != 503 || !strings.Contains(body, "IPv64 CDN") || strings.Contains(body, "maintenance") ||
+		!strings.Contains(body, "Fehler 503") || !strings.Contains(body, `<li class="ok"><i>`) || !strings.Contains(body, "Verbunden") ||
 		resp.Header.Get("Retry-After") != "120" || resp.Header.Get("Set-Cookie") != "" || resp.Header.Get("Content-Type") != "text/html; charset=utf-8" {
 		t.Fatalf("browser 503: %d %v %s", resp.StatusCode, resp.Header, body)
 	}
@@ -94,6 +99,9 @@ func TestOriginErrorPage(t *testing.T) {
 	}
 	if resp, body = get("GET", "/off", browser); resp.StatusCode != 500 || body != "own page" {
 		t.Fatalf("abgeschaltet: %d %s", resp.StatusCode, body)
+	}
+	if resp, body = get("GET", "/peer", browser); resp.StatusCode != 502 || !strings.Contains(body, "Nicht verbunden") || strings.Contains(body, "Fehler 502") {
+		t.Fatalf("seite des nachbarn: %d %s", resp.StatusCode, body)
 	}
 	if resp, body = get("GET", "/404", browser); resp.StatusCode != 404 || strings.Contains(body, "IPv64 CDN") {
 		t.Fatalf("404 bleibt: %d %s", resp.StatusCode, body)
@@ -115,20 +123,94 @@ func TestRawPage(t *testing.T) {
 	if got := rawHeader([]byte("GET / HTTP/1.1\r\n\r\nAccept-Language: de\r\n"), "accept-language"); got != "" {
 		t.Fatalf("rawHeader nach den Headern: %q", got)
 	}
+	s := &Server{cfg: &Config{Name: "srv10", PublicHost: "srv10.cdn64.de", Location: "nbg"}}
 	var b bytes.Buffer
-	rawPage(&b, req, http.StatusBadGateway, "shop.example", "weg", "gone")
+	s.rawCause(&b, req, http.StatusBadGateway, "shop.example", pageCtx{cause: pcNode})
 	resp, err := http.ReadResponse(bufio.NewReader(&b), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != 502 || !strings.Contains(string(body), "weg") || !resp.Close || resp.ContentLength != int64(len(body)) {
+	if resp.StatusCode != 502 || !strings.Contains(string(body), "Nicht verbunden") || !resp.Close || resp.ContentLength != int64(len(body)) ||
+		resp.Header.Get(pageHeader) != pageNode {
 		t.Fatalf("raw: %d %v %s", resp.StatusCode, resp.Header, body)
 	}
 	b.Reset()
-	rawPage(&b, []byte("HEAD / HTTP/1.1\r\n\r\n"), http.StatusServiceUnavailable, "x", "a", "b")
-	if strings.Contains(b.String(), "<html") || !strings.HasPrefix(b.String(), "HTTP/1.1 503 Service Unavailable\r\n") {
+	s.rawCause(&b, []byte("HEAD / HTTP/1.1\r\n\r\n"), http.StatusServiceUnavailable, "x", pageCtx{cause: pcBlocked, reason: "traffic"})
+	if strings.Contains(b.String(), "<html") || !strings.HasPrefix(b.String(), "HTTP/1.1 503 Service Unavailable\r\n") || !strings.Contains(b.String(), "Cdn64-Error-Page: off\r\n") {
 		t.Fatalf("head raw: %s", b.String())
+	}
+}
+
+// Fehlerseiten mit Ursache: das Schaubild zeigt, an welcher Station es haengt - der CDN64-Server ist bei Fehlern des
+// Betreibers gruen, Node64 fehlt in Modus 3, und die Erklaerung nennt Besucher und Betreiber getrennt.
+func TestCausePages(t *testing.T) {
+	way := func(body string) []string { // Zustand je Station, in Reihenfolge
+		var out []string
+		for _, part := range strings.Split(body, `<li class="`)[1:] {
+			state, rest, _ := strings.Cut(part, `"`)
+			_, name, _ := strings.Cut(rest, "<b>")
+			name, _, _ = strings.Cut(name, "</b>")
+			out = append(out, name+"="+state)
+		}
+		return out
+	}
+	for _, x := range []struct {
+		name string
+		code int
+		pc   pageCtx
+		way  string
+		want []string
+	}{
+		{"node", 502, pageCtx{cause: pcNode}, "Du=ok CDN64=ok Node64=err Dienst=off", []string{"Nicht verbunden", "Am CDN liegt es nicht", "srv10 · Nürnberg", "In Ordnung", "Als Betreiber dieser Adresse:"}},
+		{"node ohne antwort", 502, pageCtx{cause: pcNodeFail}, "Du=ok CDN64=ok Node64=err Dienst=off", []string{"Antwortet nicht"}},
+		{"ziel 500", 500, pageCtx{cause: pcOrigin}, "Du=ok CDN64=ok Node64=ok Dienst=err", []string{"Fehler 500", "Verbunden", "meldet einen internen Fehler (Status 500)"}},
+		{"ziel 504 modus 3", 504, pageCtx{cause: pcOrigin, direct: true}, "Du=ok CDN64=ok Ziel=err", []string{"Fehler 504", "antwortet nicht rechtzeitig"}},
+		{"modus 3 ziel weg", 502, pageCtx{cause: pcTarget, direct: true}, "Du=ok CDN64=ok Ziel=err", []string{"Nicht erreichbar", "Portfreigabe"}},
+		{"modus 3 zertifikat", 502, pageCtx{cause: pcTargetCert, direct: true}, "Du=ok CDN64=ok Ziel=err", []string{"Zertifikat ungültig"}},
+		{"modus 3 privat", 502, pageCtx{cause: pcBadTarget, direct: true}, "Du=ok CDN64=ok Ziel=err", []string{"Keine öffentliche Adresse"}},
+		{"liste", 403, pageCtx{cause: pcACL}, "Du=ok CDN64=stop Node64=off Dienst=off", []string{"Abgewiesen", "Nicht gefragt", "Zugriffslisten"}},
+		{"waf", 403, pageCtx{cause: pcWAF, direct: true}, "Du=ok CDN64=stop Ziel=off", []string{"Blockiert", "CDN64-WAF"}},
+		{"nur https", 403, pageCtx{cause: pcHTTPS, direct: true}, "Du=ok CDN64=stop Ziel=off", []string{"Nur HTTPS", "https://"}},
+		{"pause", 503, pageCtx{cause: pcBlocked, reason: "paused"}, "Du=ok CDN64=stop Node64=off Dienst=off", []string{"Pausiert"}},
+		{"traffic", 503, pageCtx{cause: pcBlocked, reason: "traffic"}, "Du=ok CDN64=stop Node64=off Dienst=off", []string{"Angehalten", "Traffic-Kontingent"}},
+		{"gesperrt", 503, pageCtx{cause: pcBlocked, reason: "abuse"}, "Du=ok CDN64=stop Node64=off Dienst=off", []string{"Gesperrt"}},
+	} {
+		x.pc.server = "srv10 · Nürnberg"
+		p := causeSpec(true, x.code, "shop.example", x.pc)
+		body := string(renderPage(true, p))
+		if got := strings.Join(way(body), " "); got != x.way {
+			t.Errorf("%s: weg %q, erwartet %q", x.name, got, x.way)
+		}
+		for _, w := range x.want {
+			if !strings.Contains(body, w) {
+				t.Errorf("%s: seite ohne %q", x.name, w)
+			}
+		}
+		if p.text == "" || p.what == "" || p.visitor == "" || p.owner == "" {
+			t.Errorf("%s: erklaerung unvollstaendig: %+v", x.name, p)
+		}
+		en := causeSpec(false, x.code, "shop.example", x.pc)
+		if en.what == "" || en.what == p.what || en.owner == p.owner || en.visitor == p.visitor || en.text == p.text {
+			t.Errorf("%s: englisch fehlt", x.name)
+		}
+		if strings.Contains(body, "<script") || strings.Contains(body, "<link") || strings.Contains(body, "src=") || strings.Contains(body, "url(") {
+			t.Errorf("%s: seite laedt fremde quellen", x.name)
+		}
+	}
+	// Antwort des Servers selbst: Status, HEAD ohne Inhalt, Name wird maskiert
+	s := &Server{cfg: &Config{Name: "srv10", PublicHost: "srv10.cdn64.de", Location: "nbg"}}
+	r := httptest.NewRequest(http.MethodGet, "http://shop.example/", nil)
+	r.Header.Set("Accept-Language", "en")
+	w := httptest.NewRecorder()
+	s.causePage(w, r, http.StatusBadGateway, pageCtx{cause: pcNode})
+	if b := w.Body.String(); w.Code != 502 || !strings.Contains(b, "Not connected") || !strings.Contains(b, "srv10 · Nuremberg") || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("causePage: %d %s", w.Code, b)
+	}
+	w = httptest.NewRecorder()
+	s.causePage(w, httptest.NewRequest(http.MethodHead, "http://shop.example/", nil), http.StatusForbidden, pageCtx{cause: pcACL})
+	if w.Code != 403 || w.Body.Len() != 0 {
+		t.Fatalf("head: %d %q", w.Code, w.Body.String())
 	}
 }
 

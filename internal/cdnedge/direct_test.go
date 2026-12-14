@@ -190,7 +190,7 @@ func TestDirect(t *testing.T) {
 	_, _ = io.WriteString(c, "GET / HTTP/1.1\r\nHost: m1.test\r\n\r\n")
 	resp, err := http.ReadResponse(bufio.NewReader(c), nil)
 	c.Close()
-	if err != nil || resp.StatusCode != 503 {
+	if err != nil || resp.StatusCode != 403 { // seit 0.24.0 wie Modus 2/3: 403 statt 503
 		t.Fatalf("mode 1 acl: %v %v", err, resp)
 	}
 }

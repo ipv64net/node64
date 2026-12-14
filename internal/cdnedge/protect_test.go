@@ -151,8 +151,8 @@ func TestProtectCounters(t *testing.T) {
 	hold2.Close()
 	waitFor(t, "slots free", func() bool { return s.guard.open.Load() == 0 })
 
-	// Zugriffsliste: Modus 1 (80: 503), Modus 3 auf 80 (403) und 443 (zu)
-	if code := rawHTTP(t, cfg.ListenHTTP, "acl1.test", "/", "x"); code != 503 {
+	// Zugriffsliste: Modus 1 (80: 403), Modus 3 auf 80 (403) und 443 (zu)
+	if code := rawHTTP(t, cfg.ListenHTTP, "acl1.test", "/", "x"); code != 403 {
 		t.Fatalf("acl mode 1: %d", code)
 	}
 	if code := rawHTTP(t, cfg.ListenHTTP, "acl3.test", "/", "x"); code != 403 {

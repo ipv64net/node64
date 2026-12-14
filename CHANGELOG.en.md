@@ -4,6 +4,7 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- CDN64: the error pages of the CDN64 servers now show the path of the request as a diagram (you → CDN64 server → Node64 → service) and mark where it is stuck – with a short explanation of what happened and what visitors and operators can do (cdn64-edge 0.24.0). Requests rejected by an access or block list now get 403 instead of 503 in mode 1 on port 80.
 ## 1.7.23 – 2026-12-10
 
 - DynDNS: “Add target” – on accounts with a very large number of domains the selection from the account ended with “Too many requests (429)”; it now arrives with a single request.
