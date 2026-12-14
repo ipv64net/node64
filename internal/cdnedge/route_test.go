@@ -68,14 +68,28 @@ func startEdge(t *testing.T, cfg *Config, pool *x509.CertPool) *Server {
 	s.peerRoots = pool
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
-	go func() { _ = s.Run(ctx); close(done) }()
+	var runErr error
+	go func() { runErr = s.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
-	for i := 0; i < 100; i++ { // bereit, wenn Port 80 antwortet
-		if r, err := http.Get("http://" + cfg.ListenHTTP + "/health"); err == nil {
-			r.Body.Close()
-			break
+	// bereit, wenn alle TCP-Ports annehmen: Port 80 oeffnet zuerst, 443 und der Nachbar-Port erst danach. Endet Run
+	// vorher (Port inzwischen vergeben, freeAddr gibt ihn ja wieder frei), ist das ein klarer Fehler statt spaeter
+	// "connection refused" mitten im Test. Frist wie beim Anmelden der Node: unter Last (go test ./... -race).
+	deadline := time.Now().Add(30 * time.Second)
+	for _, a := range []string{cfg.ListenHTTP, cfg.ListenHTTPS, cfg.PeerListen} {
+		for a != "" {
+			if c, err := net.DialTimeout("tcp", a, time.Second); err == nil {
+				c.Close()
+				break
+			}
+			select {
+			case <-done:
+				t.Fatalf("edge %s stopped during start: %v", cfg.Name, runErr)
+			case <-time.After(20 * time.Millisecond):
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("edge %s: %s not listening", cfg.Name, a)
+			}
 		}
-		time.Sleep(20 * time.Millisecond)
 	}
 	return s
 }
