@@ -134,11 +134,16 @@
 					<div class="form-text">{{.T "vpn64.way.hint"}}</div>
 				</div>
 				{{end}}
-				<div>
+				<div class="mb-3">
 					<label class="form-label" for="vpn64-add-expires">{{.T "vpn64.device.expires"}}</label>
 					<input class="form-control" type="date" id="vpn64-add-expires" name="expires">
 					<div class="form-text">{{.T "vpn64.device.expires_hint"}}</div>
 				</div>
+				<details class="small">
+					<summary>{{.T "vpn64.device.public_key"}}</summary>
+					<input class="form-control form-control-sm font-monospace mt-2" id="vpn64-add-pubkey" name="public_key" maxlength="44" autocomplete="off" spellcheck="false" placeholder="…=">
+					<div class="form-text">{{.T "vpn64.device.public_key_hint"}}</div>
+				</details>
 			</div>
 			<div class="modal-footer">
 				<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{.T "common.cancel"}}</button>

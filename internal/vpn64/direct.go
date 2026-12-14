@@ -179,6 +179,7 @@ type Link struct {
 	SyncPort   int
 	Fresh      bool // laeuft noch mit dem Schluessel aus der Einladung
 	NAT        bool
+	Hide       bool // eigene Netze im Tunnel hinter der Tunnel-Adresse dieser Node (NAT): die Gegenstelle braucht keine Route zurueck
 	Enabled    bool
 	MTU        int
 	Synced     time.Time
@@ -204,19 +205,19 @@ func (l Link) Kernel() (Uplink, *UplinkRules) {
 	return up, &UplinkRules{Iface: l.IfName(), Senders: allowed, NAT: l.NAT}
 }
 
-const linkCols = `uid, name, iface, private_key, next_key, peer_key, psk, endpoint, addrs, peer_addrs, nets, secret, sync_port, fresh, nat, enabled, mtu, synced, error, created, updated`
+const linkCols = `uid, name, iface, private_key, next_key, peer_key, psk, endpoint, addrs, peer_addrs, nets, secret, sync_port, fresh, nat, enabled, mtu, synced, error, created, updated, hide`
 
 func (s *Store) scanLink(sc interface{ Scan(...any) error }) (Link, error) {
 	var l Link
 	var priv, next, psk, secret, addrs, peers, nets string
-	var fresh, nat, enabled int
+	var fresh, nat, enabled, hide int
 	var synced, created, updated int64
 	if err := sc.Scan(&l.UID, &l.Name, &l.Iface, &priv, &next, &l.PeerKey, &psk, &l.Endpoint, &addrs, &peers, &nets, &secret, &l.SyncPort, &fresh, &nat, &enabled, &l.MTU,
-		&synced, &l.Error, &created, &updated); err != nil {
+		&synced, &l.Error, &created, &updated, &hide); err != nil {
 		return l, err
 	}
 	l.Addrs, l.PeerAddrs, l.Nets = prefixList(addrs), prefixList(peers), prefixList(nets)
-	l.Fresh, l.NAT, l.Enabled = fresh == 1, nat == 1, enabled == 1
+	l.Fresh, l.NAT, l.Enabled, l.Hide = fresh == 1, nat == 1, enabled == 1, hide == 1
 	l.Synced, l.Created, l.Updated = fromUnix(synced), fromUnix(created), fromUnix(updated)
 	var err error
 	for _, f := range []struct {
@@ -272,12 +273,12 @@ func (s *Store) SaveLink(ctx context.Context, l Link) (Link, error) {
 		}
 		l.UID, l.Iface, l.Created = newUID(), NextIface(used), now
 	}
-	_, err := s.core.Writer().ExecContext(ctx, `INSERT INTO vpn64_links (`+linkCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+	_, err := s.core.Writer().ExecContext(ctx, `INSERT INTO vpn64_links (`+linkCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(uid) DO UPDATE SET name = excluded.name, private_key = excluded.private_key, next_key = excluded.next_key, peer_key = excluded.peer_key, psk = excluded.psk,
 		endpoint = excluded.endpoint, addrs = excluded.addrs, peer_addrs = excluded.peer_addrs, nets = excluded.nets, fresh = excluded.fresh, nat = excluded.nat,
-		enabled = excluded.enabled, mtu = excluded.mtu, synced = excluded.synced, error = excluded.error, updated = excluded.updated`,
+		enabled = excluded.enabled, mtu = excluded.mtu, synced = excluded.synced, error = excluded.error, updated = excluded.updated, hide = excluded.hide`,
 		l.UID, l.Name, l.Iface, s.seal(l.PrivateKey), s.seal(l.NextKey), l.PeerKey, s.seal(l.PSK), l.Endpoint, joinPrefixes(l.Addrs), joinPrefixes(l.PeerAddrs), joinPrefixes(l.Nets),
-		s.seal(l.Secret), l.SyncPort, b2i(l.Fresh), b2i(l.NAT), b2i(l.Enabled), l.MTU, toUnix(l.Synced), l.Error, toUnix(l.Created), toUnix(l.Updated))
+		s.seal(l.Secret), l.SyncPort, b2i(l.Fresh), b2i(l.NAT), b2i(l.Enabled), l.MTU, toUnix(l.Synced), l.Error, toUnix(l.Created), toUnix(l.Updated), b2i(l.Hide))
 	return l, err
 }
 
@@ -718,6 +719,11 @@ type DirectSite struct {
 	Synced    time.Time
 	Error     string
 	Nets      []SiteNet
+	Client    bool   // Client-Verbindung aus einer eingefuegten Konfiguration (VPN-Client)
+	Hide      bool   // eigene Netze im Tunnel hinter der Tunnel-Adresse (NAT)
+	Self      string // eigene Adresse im Tunnel
+	PeerKey   string // oeffentlicher Schluessel der Gegenstelle
+	Rx, Tx    int64  // Verkehr, seit die Schnittstelle steht
 }
 
 // DirectSites liefert die direkt verbundenen Standorte mit Zustand.
@@ -754,6 +760,13 @@ func (m *Module) DirectSites(ctx context.Context) ([]DirectSite, error) {
 		st := stats[l.IfName()][l.PeerKey]
 		ds := DirectSite{UID: l.UID, Name: l.Name, IfName: l.IfName(), Endpoint: l.Endpoint, Enabled: l.Enabled, Pending: l.Fresh, NAT: l.NAT,
 			Connected: l.Enabled && st.Connected(now), Last: st.LastHandshake, Synced: l.Synced, Error: l.Error, Nets: rated[l.UID]}
+		ds.Client, ds.Hide, ds.PeerKey, ds.Rx, ds.Tx = l.IsClient(), l.Hide, l.PeerKey, st.Rx, st.Tx
+		if l.IsClient() {
+			ds.Pending = false // keine Einladung, kein Schluesseltausch
+		}
+		if len(l.Addrs) > 0 {
+			ds.Self = l.Addrs[0].Addr().String()
+		}
 		if len(l.PeerAddrs) > 0 {
 			ds.Addr = l.PeerAddrs[0].Addr().String()
 		}
@@ -865,7 +878,7 @@ func (m *Module) linkSyncAll(ctx context.Context) bool {
 	}
 	ok := true
 	for _, l := range links {
-		if l.Enabled && !m.linkSync(ctx, l) {
+		if l.Enabled && !l.IsClient() && !m.linkSync(ctx, l) { // Client-Verbindungen aus einer Konfiguration gleichen nichts ab
 			ok = false
 		}
 	}

@@ -1,0 +1,123 @@
+{{define "content"}}
+{{$d := .Data}}
+{{template "vpn64-head" (dict "V" . "Tab" "client")}}
+<div data-vpn64-live="/vpn64/client" data-vpn64-shape="{{$d.Shape}}">
+{{if not $d.Ready}}
+<div class="alert alert-warning small" id="vpn64-not-ready"><i class="bi bi-exclamation-triangle"></i> {{.T "vpn64.not_ready"}} <a class="alert-link" href="/vpn64/settings#vpn64-prereq">{{.T "vpn64.not_ready_link"}}</a></div>
+{{end}}
+<div class="d-flex flex-wrap align-items-start gap-3 mb-3">
+	<p class="small text-body-secondary mb-0 me-auto vpn-min0">{{.T "vpn64.client.intro"}}</p>
+	{{if not $d.ReadOnly}}<button class="btn btn-sm btn-primary" type="button" data-bs-toggle="modal" data-bs-target="#vpn64-client-new" id="vpn64-client-add"{{if not $d.Ready}} disabled{{end}}><i class="bi bi-plus-lg"></i> {{.T "vpn64.client.add"}}</button>{{end}}
+</div>
+
+{{range $d.Clients}}
+<div class="card mb-3" id="cl-{{.UID}}">
+	<div class="card-header d-flex flex-wrap align-items-center gap-2">
+		<span class="d-inline-flex align-items-center gap-2 me-auto fw-semibold" id="vpn64-cl-head-{{.UID}}" data-live><span class="vpn-dot {{.Dot}}"></span> {{.Name}}
+			<span class="fw-normal small text-body-secondary">{{if .Error}}<span class="text-danger">{{$.T "vpn64.state.error"}}</span>{{else if eq .State "on"}}{{$.T "vpn64.state.on"}}{{else if eq .State "off"}}{{$.T "vpn64.state.disabled"}}{{else if .Last.IsZero}}{{$.T "vpn64.client.state_connecting"}}{{else}}{{$.T "vpn64.state.last" "ago" ($.Ago .Last)}}{{end}}</span></span>
+		{{if not $d.ReadOnly}}
+		<button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#vpn64-cl-edit-{{.UID}}" aria-expanded="false" aria-controls="vpn64-cl-edit-{{.UID}}"><i class="bi bi-pencil"></i> {{$.T "vpn64.client.edit"}}</button>
+		<form method="post" action="/vpn64/client/{{.UID}}/toggle" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}">{{if not .Enabled}}<input type="hidden" name="on" value="1">{{end}}<button class="btn btn-sm btn-outline-secondary" type="submit">{{if .Enabled}}<i class="bi bi-pause"></i> {{$.T "vpn64.client.disable"}}{{else}}<i class="bi bi-play"></i> {{$.T "vpn64.client.enable"}}{{end}}</button></form>
+		<form method="post" action="/vpn64/client/{{.UID}}/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{$.T "vpn64.client.delete_confirm" "name" .Name}}"><i class="bi bi-trash"></i> {{$.T "vpn64.client.delete"}}</button></form>
+		{{end}}
+	</div>
+	<div class="card-body small">
+		{{if .Error}}<div class="alert alert-danger py-2 small"><i class="bi bi-x-octagon"></i> <span class="font-monospace">{{.Error}}</span></div>{{end}}
+		<div class="row g-3" id="vpn64-cl-state-{{.UID}}" data-live>
+			<div class="col-md-6">
+				<dl class="row mb-0">
+					<dt class="col-5">{{$.T "vpn64.client.endpoint"}}</dt><dd class="col-7 font-monospace text-break">{{.Endpoint}}</dd>
+					<dt class="col-5">{{$.T "vpn64.client.self"}}</dt><dd class="col-7 font-monospace">{{.Self}}</dd>
+					<dt class="col-5">{{$.T "vpn64.client.iface"}}</dt><dd class="col-7 font-monospace mb-0">{{.IfName}}</dd>
+				</dl>
+			</div>
+			<div class="col-md-6">
+				<dl class="row mb-0">
+					<dt class="col-5">{{$.T "vpn64.servers.last"}}</dt><dd class="col-7">{{if .Connected}}{{$.T "vpn64.state.now"}}{{else if .Last.IsZero}}{{$.T "common.never"}}{{else}}{{$.Ago .Last}}{{end}}</dd>
+					<dt class="col-5">{{$.T "vpn64.servers.traffic"}}</dt><dd class="col-7 font-monospace"><span title="{{$.T "vpn64.topo.traffic_in"}}"><i class="bi bi-arrow-down"></i> {{$.Bytes .Rx}}</span> <span title="{{$.T "vpn64.topo.traffic_out"}}"><i class="bi bi-arrow-up"></i> {{$.Bytes .Tx}}</span></dd>
+					<dt class="col-5">NAT</dt><dd class="col-7 mb-0">{{if .NAT}}{{$.T "vpn64.direct.nat_on"}}{{else}}{{$.T "vpn64.direct.nat_off"}}{{end}}{{if .Hide}} · {{$.T "vpn64.client.hide_short"}}{{end}}</dd>
+				</dl>
+			</div>
+		</div>
+		<div class="fw-semibold mt-3 mb-1">{{$.T "vpn64.client.nets"}}</div>
+		{{$c := .}}
+		<div id="vpn64-cl-nets-{{.UID}}" data-live>
+			{{range .Nets}}
+			<div class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom" data-cl-net="{{.Net}}" data-cl-state="{{.State}}">
+				<span class="font-monospace">{{.Net}}</span>
+				{{if eq .State "on"}}<span class="text-success"><i class="bi bi-check-circle-fill"></i> {{$.T "vpn64.client.net_on"}}</span>
+				{{else if eq .State "off"}}<span class="text-body-secondary">{{$.T "vpn64.client.net_off"}}</span>
+				{{else if eq .State "confirm"}}<span class="text-warning-emphasis">{{$.T "vpn64.cloud.local_confirm"}}</span>
+					{{if not $d.ReadOnly}}<form method="post" action="/vpn64/client/{{$c.UID}}/confirm" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><input type="hidden" name="on" value="1"><button class="btn btn-sm btn-outline-warning py-0" type="submit" data-confirm="{{$.T "vpn64.client.confirm_ask" "net" .Net}}">{{$.T "vpn64.cloud.local_confirm_btn"}}</button></form>{{end}}
+				{{else}}<span class="text-danger">{{$.T (print "vpn64.uplink.why." .Why)}}</span>{{if eq .Why "default"}} <span class="text-body-secondary">{{$.T "vpn64.client.default_hint"}}</span>{{end}}{{end}}
+			</div>
+			{{else}}
+			<div class="text-body-secondary">{{$.T "vpn64.client.nets_none"}}</div>
+			{{end}}
+		</div>
+		{{if not $d.ReadOnly}}
+		<div class="collapse mt-3" id="vpn64-cl-edit-{{.UID}}">
+			<form method="post" action="/vpn64/client/{{.UID}}" class="border rounded p-3">
+				<input type="hidden" name="_csrf" value="{{$.CSRF}}">
+				<div class="row g-3">
+					<div class="col-md-5"><label class="form-label" for="vpn64-cl-name-{{.UID}}">{{$.T "vpn64.form.name"}}</label><input class="form-control form-control-sm" id="vpn64-cl-name-{{.UID}}" name="name" value="{{.Name}}" maxlength="64" required></div>
+					<div class="col-md-7"><label class="form-label" for="vpn64-cl-ep-{{.UID}}">{{$.T "vpn64.client.endpoint"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-cl-ep-{{.UID}}" name="endpoint" value="{{.Endpoint}}" required></div>
+					<div class="col-12"><label class="form-label" for="vpn64-cl-nets-in-{{.UID}}">{{$.T "vpn64.client.nets"}}</label><input class="form-control form-control-sm font-monospace" id="vpn64-cl-nets-in-{{.UID}}" name="nets" value="{{.NetList}}"><div class="form-text">{{$.T "vpn64.client.nets_hint"}}</div></div>
+					<div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="vpn64-cl-nat-{{.UID}}" name="nat" value="1"{{if .NAT}} checked{{end}}><label class="form-check-label" for="vpn64-cl-nat-{{.UID}}">{{$.T "vpn64.client.nat"}}</label></div><div class="form-text">{{$.T "vpn64.client.nat_hint"}}</div></div>
+					<div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="vpn64-cl-hide-{{.UID}}" name="hide" value="1"{{if .Hide}} checked{{end}}><label class="form-check-label" for="vpn64-cl-hide-{{.UID}}">{{$.T "vpn64.client.hide"}}</label></div><div class="form-text">{{$.T "vpn64.client.hide_hint"}}</div></div>
+					<div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg"></i> {{$.T "common.save"}}</button></div>
+				</div>
+			</form>
+		</div>
+		{{end}}
+	</div>
+</div>
+{{else}}
+<div class="card mb-3" id="vpn64-client-none"><div class="card-body small text-body-secondary"><i class="bi bi-info-circle"></i> {{.T "vpn64.client.none"}}</div></div>
+{{end}}
+
+<div class="card mb-3" id="vpn64-client-how">
+	<div class="card-header"><i class="bi bi-lightbulb text-primary"></i> {{.T "vpn64.client.how_title"}}</div>
+	<div class="card-body small">
+		<ol class="mb-2 ps-3">
+			<li>{{.T "vpn64.client.how_1"}}</li>
+			<li>{{.T "vpn64.client.how_2"}}</li>
+			<li>{{.T "vpn64.client.how_3"}}{{if $d.Own}} <span class="font-monospace">{{join $d.Own ", "}}</span>{{end}}</li>
+		</ol>
+		<div class="text-body-secondary">{{.T "vpn64.client.how_4"}} {{.T "vpn64.client.router_hint"}}</div>
+	</div>
+</div>
+</div>
+
+{{if not $d.ReadOnly}}
+<div class="modal fade" id="vpn64-client-new" tabindex="-1" aria-labelledby="vpn64-client-new-title" aria-hidden="true">
+	<div class="modal-dialog modal-lg">
+		<form class="modal-content" method="post" action="/vpn64/client">
+			<input type="hidden" name="_csrf" value="{{.CSRF}}">
+			<div class="modal-header"><h2 class="modal-title h5" id="vpn64-client-new-title"><i class="bi bi-plug text-primary"></i> {{.T "vpn64.client.add"}}</h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{{.T "common.close"}}"></button></div>
+			<div class="modal-body">
+				<div class="mb-3">
+					<label class="form-label" for="vpn64-client-name">{{.T "vpn64.form.name"}}</label>
+					<input class="form-control" id="vpn64-client-name" name="name" maxlength="64" placeholder="{{.T "vpn64.client.name_ph"}}">
+					<div class="form-text">{{.T "vpn64.client.name_hint"}}</div>
+				</div>
+				<div class="mb-2">
+					<label class="form-label" for="vpn64-client-config">{{.T "vpn64.client.config"}}</label>
+					<textarea class="form-control font-monospace small" id="vpn64-client-config" name="config" rows="11" spellcheck="false" autocomplete="off" required placeholder="[Interface]&#10;PrivateKey = …&#10;Address = 10.8.0.5/32&#10;&#10;[Peer]&#10;PublicKey = …&#10;PresharedKey = …&#10;Endpoint = zuhause.ipv64.net:51820&#10;AllowedIPs = 10.8.0.0/24, 192.168.178.0/24"></textarea>
+					<div class="form-text">{{.T "vpn64.client.config_hint"}}</div>
+				</div>
+				<div>
+					<label class="form-label" for="vpn64-client-file">{{.T "vpn64.client.file"}}</label>
+					<input class="form-control form-control-sm" type="file" id="vpn64-client-file" accept=".conf,text/plain" data-vpn64-conf-file="#vpn64-client-config">
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">{{.T "common.cancel"}}</button>
+				<button type="submit" class="btn btn-primary"><i class="bi bi-plug"></i> {{.T "vpn64.client.create"}}</button>
+			</div>
+		</form>
+	</div>
+</div>
+{{end}}
+{{end}}
+{{define "scripts"}}<script src="/static/js/vpn64.js?v={{.Version}}"></script>{{end}}

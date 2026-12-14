@@ -1513,3 +1513,36 @@ Ansagen von Dennis (2026-12-14):
 **Geprüft:** `TestExportImport` (mit und ohne Passwort, falsches Passwort, dieselbe Node, Konflikte, nichts vom
 CloudRouter im Export) und `TestExportImportViaNode` (über `POST /api/export` und `/api/import` mit dem echten
 Export-Passwort von einer Node auf eine andere; die Konfiguration des Geräts bleibt Zeichen für Zeichen gleich).
+
+### 19.18 VPN-Client: als Client verbinden, zwei Node64 direkt (VPN64 0.18.0)
+
+Ansage von Dennis (2026-12-14, nach dem Release 1.7.25): Zwei Node64 müssen sich direkt verbinden lassen; dafür ein
+neuer Reiter *VPN-Client* (Site-to-Site und mehrere Standorte zwischen Node64-Knoten).
+
+**Umsetzung:** Der Unterbau der früher ausgeblendeten direkten Verbindungen (`Link`, Schnittstellen `n64s2s<n>`,
+Regeln, `directNets`) bleibt, nur ohne Einladung und ohne Abgleich durch den Tunnel: `client.go` legt einen `Link` aus
+einer eingefügten WireGuard-Konfiguration an (`ParseWGConf`), `Secret` bleibt leer (`IsClient`), `linkSyncAll`
+überspringt solche Verbindungen. Die AllowedIPs werden die Netze hinter der Gegenstelle und laufen durch `directNets`
+(nie Standardroute, nichts Eigenes, nichts mit der Adresse der Gegenstelle, Öffentliches erst nach Bestätigung).
+Neu an der Verbindung: `hide` (Migration `0006_client.sql`, Vorgabe an) – eigene Netze gehen mit der Tunnel-Adresse
+in den Tunnel (`UplinkRules.Hidden`), damit die Gegenstelle keine Route zurück braucht. Die eigene Adresse im Tunnel
+muss auf der Node frei sein: dasselbe VPN-Netz auf beiden Seiten (Vorschlag ist überall 10.8.0.0/24) wird mit
+`network_overlap` und Hinweis abgelehnt.
+
+Dazu: Reiter und Seite (`clientui.go`, `client.html`, Datei wählen liest im Browser ins Textfeld), Art `client` in
+der Routing-Tabelle, Karten in der Übersicht (mit Verkehr), `GET/POST /api/vpn64/clients`, `PUT/DELETE …/{uid}`,
+API-Beschreibung, `vpn64_overview` (`client_connections`), `node64_vpn64_client_*`, Export nur mit Passwort
+(`exportClient`), Feld *Das Gerät hat ein eigenes Schlüsselpaar* beim Hinzufügen eines Geräts.
+
+**Geprüft:** `TestClientConnection`, `TestClientPages`, `TestClientAPIMetricsExport`; ganze Testreihe und
+Race-Detektor unter Linux. Echter Durchlauf mit zwei Testnodes und Paketen (`/root/vpn64/e2e_s2s.py`, ohne ipv64-Key):
+47 von 47 – gleiches VPN-Netz wird abgelehnt; nach dem Einfügen der Konfiguration erreichen Node B, ein Rechner im
+Heimnetz von B und ein Handy am VPN-Server von B das Heimnetz von A; nach der Route zum Gerät auf A auch umgekehrt;
+echte Adressen ohne NAT in den Tunnel; Netze nie blind (auch im Kernel); aus und an; Neustart beider Nodes; Verkehr,
+Routing-Tabelle, Kennzahlen, Seiten; keine Fehler im Log. Der erste Lauf hatte eine falsche Erwartung im Skript
+(Geräte an einem VPN-Server mit NAT treten immer mit der Adresse der Node auf, unabhängig vom Schalter) – Skript und
+Doku berichtigt.
+
+Nicht geprüft: IPv6 durch die Client-Verbindung mit Paketen, eine FRITZ!Box oder ein fremder WireGuard-Server als
+Gegenstelle (nur Node64 ↔ Node64), drei und mehr Standorte mit Paketen, ein Name statt einer Adresse als Gegenstelle
+im echten Lauf (im Test ja), die Datei-Auswahl im Browser von Hand.

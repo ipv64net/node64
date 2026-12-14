@@ -42,6 +42,7 @@
 					{{if eq .Kind "home"}}<i class="bi bi-house text-body-secondary"></i> {{$.T "vpn64.routing.via_home"}}
 					{{else if eq .Kind "vpn"}}<i class="bi bi-hdd-network text-body-secondary"></i> <a class="text-reset text-decoration-none" href="/vpn64/servers#srv-{{.UID}}">{{$.T "vpn64.routing.via_vpn" "name" .Via}}</a>
 					{{else if eq .Kind "device"}}<i class="bi bi-phone text-body-secondary"></i> <a class="text-reset text-decoration-none" href="/vpn64/devices/{{.UID}}">{{.Via}}</a> <span class="text-body-secondary font-monospace">{{.ViaSub}}</span>
+					{{else if eq .Kind "client"}}<i class="bi bi-plug text-body-secondary"></i> <a class="text-reset text-decoration-none" href="/vpn64/client#cl-{{.UID}}">{{$.T "vpn64.routing.via_client" "name" .Via}}</a> <span class="text-body-secondary font-monospace">{{.ViaSub}}</span>
 					{{else if eq .Kind "gateway"}}<i class="bi bi-cloud text-body-secondary"></i> {{$.T "vpn64.routing.via_gateway" "name" .Via}}
 					{{else if eq .Kind "peer"}}<i class="bi bi-cloud-arrow-up text-body-secondary"></i> <a class="text-reset text-decoration-none" href="/vpn64/cloud/peers/{{.Peer}}">{{$.T "vpn64.routing.via_peer" "name" .Via}}</a> <span class="text-body-secondary font-monospace">{{.ViaSub}}</span>
 					{{else}}<i class="bi bi-cloud-arrow-up text-body-secondary"></i> {{$.T "vpn64.uplink.title_short"}}{{if not .Routed}} <span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{$.T "vpn64.cloud.local_unrouted"}}</span>{{end}}{{end}}

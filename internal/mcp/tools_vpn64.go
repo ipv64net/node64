@@ -17,11 +17,11 @@ import (
 func vpn64Tools() []Tool {
 	return []Tool{
 		{Name: "vpn64_overview", Area: AreaVPN64, Title: "VPN64 overview",
-			Desc:   "VPN64 (WireGuard): prerequisites, public endpoint, home networks, the VPN servers with their devices (address, access, enabled, connected directly or via the CloudRouter, last handshake, traffic in bytes since the server started) and the cloud connection of this node to the CloudRouter64 of ipv64.net (state, announced and accepted networks, traffic). Never returns keys or device configurations. Cloud routers, gateways and peers are given by name; their ids are in GET /api/vpn64/cloud of the REST API.",
+			Desc:   "VPN64 (WireGuard): prerequisites, public endpoint, home networks, the VPN servers with their devices (address, access, enabled, connected directly or via the CloudRouter, last handshake, traffic in bytes since the server started) the client connections of this node to other WireGuard servers such as a second Node64 (tab VPN client: endpoint, state, traffic, the networks behind the other side and what the node does with them) and the cloud connection of this node to the CloudRouter64 of ipv64.net (state, announced and accepted networks, traffic). Never returns keys or device configurations. Cloud routers, gateways and peers are given by name; their ids are in GET /api/vpn64/cloud of the REST API.",
 			Schema: schema(nil, pStr("server", "Only this VPN server (name or uid).", 64), pBool("connected_only", "Only devices that are connected right now.")),
 			Run:    vpn64Overview},
 		{Name: "vpn64_routing", Area: AreaVPN64, Title: "VPN64 routing",
-			Desc:   "Routing table of this node for VPN64: where it sends which network (home network, VPN networks, networks behind a device, the gateway network and networks behind peers of the CloudRouter, routes set by hand) with state and reason, what this node does with the routes of the CloudRouter, and the routes the home router needs with the result of the last check.",
+			Desc:   "Routing table of this node for VPN64: where it sends which network (home network, VPN networks, networks behind a device, networks behind a client connection, the gateway network and networks behind peers of the CloudRouter, routes set by hand) with state and reason, what this node does with the routes of the CloudRouter, and the routes the home router needs with the result of the last check.",
 			Schema: noArgs, Run: vpn64Routing},
 		{Name: "vpn64_cloud", Area: AreaVPN64, Title: "CloudRouter64",
 			Desc:   "CloudRouter64 of the ipv64.net account as Node64 last read it: account limits and traffic, cloud routers with their VPN gateways, peers (address, connected, last handshake, traffic, whether their AllowedIPs follow the routing), routes and public IPs, and the jobs Node64 runs on the CloudRouter (queued, running, failed). No keys, no peer configurations. Objects are given by name; a change through the REST API needs their ids from GET /api/vpn64/cloud.",
@@ -114,6 +114,17 @@ func vpn64Overview(c *call, a map[string]any) (map[string]any, error) {
 		servers = append(servers, so)
 	}
 	out["servers"], out["devices_total"], out["devices_connected"] = servers, devices, connected
+	if co, err := c.getObj("/api/vpn64/clients", nil); err == nil { // Reiter VPN-Client
+		clients := []any{}
+		for _, e := range asArr(co["clients"]) {
+			x := asObj(e)
+			o := pick(x, "uid", "interface", "endpoint", "address", "enabled", "nat", "hide_own_networks", "connected", "last_handshake", "rx_bytes", "tx_bytes", "error")
+			o["name"] = clean(str(x, "name"), 64)
+			o["networks"] = pickList(x["networks"], 50, "network", "state", "reason")
+			clients = append(clients, o)
+		}
+		out["client_connections"] = clients
+	}
 	if u, err := c.getObj("/api/vpn64/uplink", nil); err == nil {
 		var names map[string]string
 		if boolean(u, "configured") {

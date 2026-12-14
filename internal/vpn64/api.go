@@ -35,6 +35,10 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("DELETE /api/vpn64/devices/{uid}", api(m.apiDeviceDelete))
 	mux.Handle("POST /api/vpn64/devices/{uid}/rotate-keys", api(m.apiDeviceRotate))
 	mux.Handle("GET /api/vpn64/devices/{uid}/config", admin(m.apiDeviceConfig))
+	mux.Handle("GET /api/vpn64/clients", api(m.apiClients))
+	mux.Handle("POST /api/vpn64/clients", api(m.apiClientAdd))
+	mux.Handle("PUT /api/vpn64/clients/{uid}", api(m.apiClientSave))
+	mux.Handle("DELETE /api/vpn64/clients/{uid}", api(m.apiClientDelete))
 	mux.Handle("GET /api/vpn64/cloud", api(m.apiCloud))
 	mux.Handle("POST /api/vpn64/cloud/jobs/{id}/{action}", api(m.apiCloudJob))
 	mux.Handle("POST /api/vpn64/cloud/peers/{id}/follow", api(m.apiCloudPeerFollow))
@@ -85,6 +89,14 @@ func errCode(err error) (int, string) {
 		return http.StatusGone, "invite_expired"
 	case errors.Is(err, errBody):
 		return http.StatusBadRequest, "invalid_body"
+	case errors.Is(err, ErrConfig):
+		return http.StatusBadRequest, "invalid_config"
+	case errors.Is(err, ErrClientOwn):
+		return http.StatusConflict, "client_own"
+	case errors.Is(err, ErrClientDup):
+		return http.StatusConflict, "client_dup"
+	case errors.Is(err, ErrClientMax):
+		return http.StatusConflict, "client_max"
 	}
 	for code, e := range map[string]error{"invalid_name": ErrName, "invalid_port": ErrPort, "invalid_net4": ErrNet4, "invalid_net6": ErrNet6, "invalid_mtu": ErrMTU,
 		"invalid_endpoint": ErrEndpoint, "invalid_access": ErrAccess, "invalid_dns": ErrDNS, "invalid_key": ErrKey, "invalid_host": ErrHost, "invalid_home_nets": ErrHomeNets, "invalid_invite": ErrInvite, "invalid_site_nets": ErrSiteNets} {
@@ -1060,4 +1072,128 @@ func (m *Module) wayFail(w http.ResponseWriter, err error) {
 		return
 	}
 	m.apiFail(w, err)
+}
+
+// ---------------------------------------------------------------- VPN-Client
+
+// clientOut ist eine Client-Verbindung fuer die API (ohne Schluessel).
+func clientOut(s DirectSite) map[string]any {
+	nets := make([]map[string]string, 0, len(s.Nets))
+	for _, n := range s.Nets {
+		e := map[string]string{"network": n.Prefix.String(), "state": n.State}
+		if n.Why != "" {
+			e["reason"] = n.Why
+		}
+		nets = append(nets, e)
+	}
+	out := map[string]any{"uid": s.UID, "name": s.Name, "interface": s.IfName, "endpoint": s.Endpoint, "address": s.Self, "peer_public_key": s.PeerKey, "enabled": s.Enabled,
+		"nat": s.NAT, "hide_own_networks": s.Hide, "connected": s.Connected, "last_handshake": rfc(s.Last), "rx_bytes": s.Rx, "tx_bytes": s.Tx, "networks": nets}
+	if s.Error != "" {
+		out["error"] = s.Error
+	}
+	return out
+}
+
+func (m *Module) clientByUID(ctx context.Context, uid string) (map[string]any, error) {
+	list, err := m.Clients(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range list {
+		if s.UID == uid {
+			return clientOut(s), nil
+		}
+	}
+	return nil, ErrNotFound
+}
+
+// apiClients liefert die Client-Verbindungen dieser Node (Reiter VPN-Client) mit Zustand und den Netzen dahinter.
+func (m *Module) apiClients(w http.ResponseWriter, r *http.Request) {
+	list, err := m.Clients(r.Context())
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(list))
+	for _, s := range list {
+		out = append(out, clientOut(s))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"clients": out})
+}
+
+// apiClientAdd legt eine Client-Verbindung aus einer WireGuard-Konfiguration an: {"name": "...", "config": "[Interface]..."}.
+func (m *Module) apiClientAdd(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name   string `json:"name"`
+		Config string `json:"config"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	l, err := m.ClientAdd(r.Context(), in.Name, in.Config)
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.client_add", l.Name, l.Endpoint)
+	out, err := m.clientByUID(r.Context(), l.UID)
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, out)
+}
+
+// apiClientSave aendert eine Client-Verbindung; was fehlt, bleibt. "confirm" nimmt ein Netz mit oeffentlichen Adressen
+// an ({"confirm": "198.51.100.0/24"}), "unconfirm" nimmt das zurueck.
+func (m *Module) apiClientSave(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name      *string `json:"name"`
+		Endpoint  *string `json:"endpoint"`
+		Networks  *string `json:"networks"`
+		Enabled   *bool   `json:"enabled"`
+		NAT       *bool   `json:"nat"`
+		Hide      *bool   `json:"hide_own_networks"`
+		Confirm   string  `json:"confirm"`
+		Unconfirm string  `json:"unconfirm"`
+	}
+	if !m.decode(w, r, &in) {
+		return
+	}
+	uid := r.PathValue("uid")
+	l, err := m.ClientSave(r.Context(), uid, ClientEdit{Name: in.Name, Endpoint: in.Endpoint, Nets: in.Networks, Enabled: in.Enabled, NAT: in.NAT, Hide: in.Hide})
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	for net, on := range map[string]bool{in.Confirm: true, in.Unconfirm: false} {
+		if net == "" {
+			continue
+		}
+		if err := m.ConfirmNet(r.Context(), net, on); err != nil {
+			m.cloudFail(w, err)
+			return
+		}
+	}
+	m.audit(r, "vpn64.client_save", l.Name, "")
+	out, err := m.clientByUID(r.Context(), uid)
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+func (m *Module) apiClientDelete(w http.ResponseWriter, r *http.Request) {
+	uid := r.PathValue("uid")
+	l, err := m.st.Link(r.Context(), uid)
+	if err == nil {
+		err = m.DeleteLink(r.Context(), uid)
+	}
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.client_delete", l.Name, l.Endpoint)
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -11233,7 +11233,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kurzcode, z. B. `not_found`, `invalid_body`, `invalid_name`, `invalid_port`, `invalid_net4`, `invalid_net6`, `invalid_access`, `invalid_key`, `invalid_home_nets`, `network_overlap`, `port_in_use`, `key_in_use`, `network_full`, `no_endpoint`, `no_api_key`, `uplink_exists`, `limit_reached`, `home_network_clash`, `invalid_way`, `no_cloud_connection`, `cloud_way_not_for_guests`, `cloud_profile_pending`, `job_state`, `invalid_action`, `ipv64_<code>` (Fehler der API von ipv64, Status 502), `internal`."
+            "description": "Kurzcode, z. B. `not_found`, `invalid_body`, `invalid_name`, `invalid_port`, `invalid_net4`, `invalid_net6`, `invalid_access`, `invalid_key`, `invalid_home_nets`, `network_overlap`, `port_in_use`, `key_in_use`, `network_full`, `no_endpoint`, `no_api_key`, `uplink_exists`, `limit_reached`, `home_network_clash`, `invalid_way`, `no_cloud_connection`, `cloud_way_not_for_guests`, `cloud_profile_pending`, `invalid_config`, `client_own`, `client_dup`, `client_max`, `job_state`, `invalid_action`, `ipv64_<code>` (Fehler der API von ipv64, Status 502), `internal`."
           },
           "network": {
             "type": "string",
@@ -11407,7 +11407,7 @@
           },
           "public_key": {
             "type": "string",
-            "description": "nur beim Anlegen: öffentlicher Schlüssel des Geräts – dann bleibt der private Schlüssel auf dem Gerät"
+            "description": "nur beim Anlegen: öffentlicher Schlüssel des Geräts – dann bleibt der private Schlüssel auf dem Gerät (in der Oberfläche: „Das Gerät hat ein eigenes Schlüsselpaar“)"
           },
           "way": {
             "type": "string",
@@ -12102,14 +12102,15 @@
                 },
                 "kind": {
                   "type": "string",
-                  "description": "`home` Heimnetz, `vpn` Netz eines VPN-Servers, `device` Netz hinter einem Gerät (von Hand), `gateway` Netz des Gateways am CloudRouter, `peer` Netz hinter einem Peer am CloudRouter, `cloud` von Hand in die Cloud-Verbindung",
+                  "description": "`home` Heimnetz, `vpn` Netz eines VPN-Servers, `device` Netz hinter einem Gerät (von Hand), `gateway` Netz des Gateways am CloudRouter, `peer` Netz hinter einem Peer am CloudRouter, `cloud` von Hand in die Cloud-Verbindung, `client` Netz hinter einer Client-Verbindung (Reiter VPN-Client)",
                   "enum": [
                     "home",
                     "vpn",
                     "device",
                     "gateway",
                     "peer",
-                    "cloud"
+                    "cloud",
+                    "client"
                   ]
                 },
                 "state": {
@@ -12277,6 +12278,88 @@
           }
         },
         "description": "Routen, die der Router zu Hause braucht"
+      },
+      "VPN64Client": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string",
+            "description": "Schnittstelle im Kernel, z. B. `n64s2s0`"
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "Gegenstelle als `host:port`"
+          },
+          "address": {
+            "type": "string",
+            "description": "eigene Adresse im Tunnel"
+          },
+          "peer_public_key": {
+            "type": "string",
+            "description": "öffentlicher Schlüssel der Gegenstelle"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "nat": {
+            "type": "boolean",
+            "description": "Verkehr von der Gegenstelle tritt im Heimnetz mit der Adresse der Node auf"
+          },
+          "hide_own_networks": {
+            "type": "boolean",
+            "description": "eigene Netze gehen mit der Tunnel-Adresse der Node in den Tunnel (NAT): die Gegenstelle braucht keine Route zurück"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "last_handshake": {
+            "type": "string",
+            "description": "ISO 8601, leer = noch nie"
+          },
+          "rx_bytes": {
+            "type": "integer"
+          },
+          "tx_bytes": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string",
+            "description": "Fehler der Schnittstelle"
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "network": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "description": "`on` wird geroutet, `off` Verbindung aus, `confirm` öffentliche Adressen: erst nach Bestätigung, `rejected` nie",
+                  "enum": [
+                    "on",
+                    "off",
+                    "confirm",
+                    "rejected"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "bei `rejected`/`confirm`: `default` (Standardroute), `own` (gehört dieser Node), `endpoint` (enthält die Adresse der Gegenstelle), `public`"
+                }
+              }
+            },
+            "description": "Netze hinter der Gegenstelle (aus den AllowedIPs der Konfiguration bzw. eingetragen) und was die Node damit macht"
+          }
+        },
+        "description": "Client-Verbindung: diese Node verbindet sich als WireGuard-Client mit einem anderen WireGuard-Server (ohne Schlüssel)"
       }
     }
   },
@@ -39008,6 +39091,222 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/VPN64HomeRoutes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/clients": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Client-Verbindungen dieser Node",
+        "description": "Reiter *VPN-Client*: Verbindungen zu anderen WireGuard-Servern (z. B. einer zweiten Node64) mit Zustand, Verkehr und den Netzen dahinter.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "clients": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/VPN64Client"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Client-Verbindung aus einer WireGuard-Konfiguration anlegen",
+        "description": "`config` ist der Inhalt einer WireGuard-Konfiguration mit `[Interface]` (PrivateKey, Address) und genau einem `[Peer]` (PublicKey, Endpoint mit Port, AllowedIPs, optional PresharedKey). Der private Schlüssel wird verschlüsselt gespeichert und nie wieder ausgegeben. Die AllowedIPs werden die Netze hinter der Gegenstelle; eine Standardroute (`0.0.0.0/0`) übernimmt die Node nicht. 400 `invalid_config`; 409 `client_own` (gehört zu einem VPN-Server dieser Node), `client_dup`, `client_max`, `network_overlap` (die eigene Adresse im Tunnel liegt in einem Netz dieser Node).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "leer = Name der Gegenstelle"
+                  },
+                  "config": {
+                    "type": "string",
+                    "description": "WireGuard-Konfiguration"
+                  }
+                },
+                "required": [
+                  "config"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Client"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/clients/{uid}": {
+      "put": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Client-Verbindung ändern",
+        "description": "Was fehlt, bleibt. `confirm` nimmt ein Netz mit öffentlichen Adressen an, `unconfirm` nimmt das zurück.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung der Client-Verbindung"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "endpoint": {
+                    "type": "string",
+                    "description": "`host:port`"
+                  },
+                  "networks": {
+                    "type": "string",
+                    "description": "Netze hinter der Gegenstelle in CIDR, durch Komma oder Leerzeichen getrennt (höchstens 16, keine Standardroute)"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "nat": {
+                    "type": "boolean"
+                  },
+                  "hide_own_networks": {
+                    "type": "boolean"
+                  },
+                  "confirm": {
+                    "type": "string",
+                    "description": "Netz in CIDR"
+                  },
+                  "unconfirm": {
+                    "type": "string",
+                    "description": "Netz in CIDR"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Client"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Client-Verbindung entfernen",
+        "description": "Der Eintrag auf der Gegenstelle bleibt dort stehen.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung der Client-Verbindung"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gelöscht"
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
                 }
               }
             }

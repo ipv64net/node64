@@ -260,9 +260,9 @@ func TestOverviewLinks(t *testing.T) {
 		}
 	}
 	// ohne VPN-Server: Standort links, Verbindung in der Mitte, Linie ins Heimnetz; der Assistent bleibt darunter
-	body := wb.page("/vpn64", `id="vpn64-topo"`, `id="vpn64-s-`+uid+`"`, `id="vpn64-l-`+uid+`"`, "Standort-Verbindung", "a.example.org:51820", "verbindet sich mit", "Direkt verbunden",
+	body := wb.page("/vpn64", `id="vpn64-topo"`, `id="vpn64-s-`+uid+`"`, `id="vpn64-l-`+uid+`"`, `<span class="vpn-cn">VPN-Client</span>`, "a.example.org:51820", "verbindet sich mit", "Direkt verbunden",
 		`id="vpn64-setup"`, `{&#34;a&#34;:&#34;vpn64-s-`+uid+`&#34;,&#34;b&#34;:&#34;vpn64-l-`+uid+`&#34;,&#34;st&#34;:&#34;idle&#34;}`,
-		`{&#34;a&#34;:&#34;vpn64-l-`+uid+`&#34;,&#34;b&#34;:&#34;vpn64-t-home&#34;,&#34;st&#34;:&#34;idle&#34;}`, `<span class="vpn-cs font-monospace">10.8.0.0/24 &#43;2</span>`)
+		`{&#34;a&#34;:&#34;vpn64-l-`+uid+`&#34;,&#34;b&#34;:&#34;vpn64-t-home&#34;,&#34;st&#34;:&#34;idle&#34;}`, `<i class="bi bi-signpost-2"></i> 10.8.0.0/24 &#43;2</span>`)
 	if strings.Contains(body, `id="vpn64-stats"`) || strings.Index(body, `id="vpn64-topo"`) > strings.Index(body, `id="vpn64-setup"`) {
 		t.Fatal("ohne VPN-Server: Zahlen gezeigt bzw. der Assistent steht vor den Karten")
 	}
@@ -292,7 +292,7 @@ func TestOverviewLinks(t *testing.T) {
 	a.running = false // newWeb startet das Modul selbst
 	a.mu.Unlock()
 	wa := newWeb(t, a)
-	if body = wa.page("/vpn64", `id="vpn64-n-`+site.UID+`"`, "Standort B"); strings.Contains(body, "Standort-Verbindung") {
+	if body = wa.page("/vpn64", `id="vpn64-n-`+site.UID+`"`, "Standort B"); strings.Contains(body, `id="vpn64-l-`) {
 		t.Fatal("erreichbare Seite zeigt eine Verbindungskarte")
 	}
 }

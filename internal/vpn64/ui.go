@@ -732,6 +732,13 @@ func backOf(r *http.Request, d Device) string {
 func (m *Module) postDeviceAdd(w http.ResponseWriter, r *http.Request) {
 	const back = "/vpn64/servers"
 	d := Device{Server: r.PathValue("uid"), Name: r.PostFormValue("name"), Access: r.PostFormValue("access"), Way: r.PostFormValue("way"), Enabled: true}
+	if pub := strings.TrimSpace(r.PostFormValue("public_key")); pub != "" { // das Geraet hat sein Schluesselpaar selbst: der private Schluessel bleibt dort
+		if !ValidKey(pub) {
+			m.fail(w, r, ErrKey, back)
+			return
+		}
+		d.PublicKey = pub
+	}
 	exp, err := formExpires(r.PostFormValue("expires"), m.location(r))
 	if err != nil {
 		m.fail(w, r, err, back)

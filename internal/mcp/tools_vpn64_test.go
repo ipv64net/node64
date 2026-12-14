@@ -18,6 +18,9 @@ var vpn64Fixtures = map[string]string{
 		"cloud":{"peer":"pE5uI1oP7aS3dF9gH2jK6lZ8xC4vB0nM","address4":"10.7.0.3","address6":"fd64::3","pending":false,"lost":false,"connected":false,"last_handshake_age":"3h","rx_bytes":10,"tx_bytes":20}},
 		{"uid":"0ba8d7887c131360","server":"3218cd6c11eb2c1d","name":"Fernseher","address4":"10.8.0.3","address6":"fded:c953:434f::3","access":"home","public_key":"x","has_private_key":false,
 		"enabled":true,"expired":false,"connected":false,"rx_bytes":0,"tx_bytes":0,"way":"direct","direct_connected":false}]}]}`,
+	"/api/vpn64/clients": `{"clients":[{"uid":"aa11bb22cc33dd44","name":"B\u00fcro\u001b[0m","interface":"n64s2s0","endpoint":"buero.home64.de:51820","address":"10.9.0.5",
+		"peer_public_key":"ClientPeerKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0=","enabled":true,"nat":true,"hide_own_networks":true,"connected":true,"last_handshake":"2026-12-14T08:00:05Z",
+		"rx_bytes":7000,"tx_bytes":9000,"networks":[{"network":"192.168.60.0/24","state":"on"},{"network":"0.0.0.0/0","state":"rejected","reason":"default"}]}]}`,
 	"/api/vpn64/uplink": `{"configured":true,"interface":"n64cr0","router":"rQ7xK2mZ9pLcV4nB8sT1wY6hJ3dF5gAa","gateway":"gH4tR8kL2mN6pQ9sV1xZ3bC5dF7jW0yE","peer":"pM0nB4vC8xZ6lK2jH9gF3dS7aP1oI5uE","nat":true,"portmap":false,"mtu":1420,
 		"running":true,"connected":true,"lost":false,"addresses":["10.7.0.2/24","fd64::2/64"],"endpoint":"vpn-test1.ipv64.net:51820","allowed_ips":["10.7.0.0/24","192.168.50.0/24"],
 		"announced":["192.168.178.0/24","10.8.0.0/24"],"missing":[],"not_announced":[{"network":"172.17.0.0/16","reason":"docker"}],"rejected":[],"current_endpoint":"198.51.100.7:51820",
@@ -68,7 +71,8 @@ func TestVPN64Tools(t *testing.T) {
 	ov := get("vpn64_overview", nil)
 	for _, want := range []string{`"name":"Familie"`, `"net4":"10.8.0.0/24"`, `"name":"Laptop[31m Dennis"`, `"access":"all"`, `"rx_bytes":2048`, `"tx_bytes":4096`, `"direct_connected":true`,
 		`"devices_total":2`, `"devices_connected":1`, `"last_handshake_age":"3h"`, `"cloud_router":"Zuhause"`, `"vpn_gateway":"VPN Gateway"`, `"peer_of_this_node":"Node64 pi"`,
-		`"announced":["192.168.178.0/24","10.8.0.0/24"]`, `"reason":"docker"`, `"key":"forward6"`, `"portmap":false`} {
+		`"announced":["192.168.178.0/24","10.8.0.0/24"]`, `"reason":"docker"`, `"key":"forward6"`, `"portmap":false`,
+		`"client_connections":[{`, `"name":"Büro[0m"`, `"endpoint":"buero.home64.de:51820"`, `"hide_own_networks":true`, `"network":"192.168.60.0/24"`, `"reason":"default"`, `"rx_bytes":7000`} {
 		if !strings.Contains(ov, want) {
 			t.Fatalf("vpn64_overview without %s: %s", want, ov)
 		}

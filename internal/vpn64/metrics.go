@@ -50,6 +50,28 @@ func (m *Module) Metrics(ctx context.Context, w *metrics.Writer) {
 		w.Gauge("node64_vpn64_server_connected", "Direkt verbundene Geraete am VPN-Server.", float64(direct), l...)
 	}
 
+	// Client-Verbindungen dieser Node zu anderen WireGuard-Servern (Reiter VPN-Client)
+	if clients, err := m.Clients(ctx); err == nil {
+		w.Gauge("node64_vpn64_clients", "Zahl der Client-Verbindungen.", float64(len(clients)))
+		for _, c := range clients {
+			cl := []string{"client", c.Name, "interface", c.IfName}
+			w.Gauge("node64_vpn64_client_enabled", "Client-Verbindung eingeschaltet.", metrics.Bool(c.Enabled), cl...)
+			w.Gauge("node64_vpn64_client_connected", "Client-Verbindung verbunden (Handshake aktuell).", metrics.Bool(c.Connected), cl...)
+			w.Counter("node64_vpn64_client_receive_bytes_total", "Ueber die Client-Verbindung empfangene Bytes.", float64(c.Rx), cl...)
+			w.Counter("node64_vpn64_client_transmit_bytes_total", "Ueber die Client-Verbindung gesendete Bytes.", float64(c.Tx), cl...)
+			if !c.Last.IsZero() {
+				w.Gauge("node64_vpn64_client_last_handshake_seconds", "Letzter Handshake der Client-Verbindung (Unix-Zeit).", float64(c.Last.Unix()), cl...)
+			}
+			routed := 0
+			for _, n := range c.Nets {
+				if n.State == "on" {
+					routed++
+				}
+			}
+			w.Gauge("node64_vpn64_client_networks", "Netze, die die Node in die Client-Verbindung schickt.", float64(routed), cl...)
+		}
+	}
+
 	// Cloud-Verbindung dieser Node zum CloudRouter64
 	up, ok, err := m.Uplink(ctx)
 	w.Gauge("node64_vpn64_uplink_configured", "Cloud-Verbindung zum CloudRouter64 eingerichtet.", metrics.Bool(err == nil && ok))
