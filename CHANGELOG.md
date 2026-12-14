@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+## 1.7.25 – 2026-12-14
+
 - VPN64 (neues Modul, Standard aus): eigene VPN-Server auf Basis von WireGuard – Server anlegen, Gerät hinzufügen, QR-Code scannen. Mehrere Server mit eigenem Netz (IPv4 und IPv6) und Port, Zugriff je Gerät (Heimnetz, alles über Zuhause, nur Internet für Gäste, nur VPN-Netz), Ablaufdatum, Übersicht mit verbundenen Karten und Zustand in Echtzeit. Braucht Linux mit WireGuard im Kernel und das Recht `NET_ADMIN`.
 - VPN64: Reiter *CloudRouter64* – den CloudRouter von ipv64.net in Node64 verwalten (VPN Gateways, Peers mit QR-Code, Routen, öffentliche IPs). Änderungen laufen als Aufträge mit Fortschritt; Grenzen der Account-Klasse werden angezeigt und eingehalten.
 - VPN64: VPN-Server und Geräte sind im Export und Import der Node enthalten (mit Export-Passwort samt Schlüsseln; der CloudRouter64 bleibt außen vor).
