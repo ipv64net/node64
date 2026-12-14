@@ -41,7 +41,8 @@ Priority: optional
 Homepage: https://node64.de
 Description: Node64 von ipv64.net fuer das Heimnetz
  Healthchecks, DNS64 (DNS-Filter, DHCP, lokaler DNS), PROXY64 (Reverse Proxy mit
- CDN64), Monitor64, IPAM64, DynDNS, Zertifikate und Honeypot64 in einem Programm,
+ CDN64), Monitor64, IPAM64, VPN64 (WireGuard), DynDNS, Zertifikate und Honeypot64 in
+ einem Programm,
  mit Weboberflaeche auf Port 8080. Laeuft als Dienst "node64" unter einem eigenen
  Systembenutzer; Daten in /var/lib/node64, Einstellungen in /etc/default/node64.
 EOF

@@ -383,6 +383,8 @@ Das Modul *VPN64* (in den Einstellungen einschalten, standardmäßig aus) macht 
 - **CloudRouter64 verwalten:** VPN Gateways, Peers (mit QR-Code), Routen und öffentliche IPs des CloudRouters von ipv64.net direkt in Node64 – Änderungen laufen als Aufträge mit Fortschritt, die Grenzen der Account-Klasse werden angezeigt.
 - **Hybrid:** Node64 verbindet sich von innen mit dem CloudRouter und meldet Heimnetz und VPN-Netze – ohne Portweiterleitung, auch hinter DS-Lite oder CGNAT. Geräte bekommen wahlweise zwei Wege nach Hause (direkt und über den CloudRouter), mit je einem QR-Code.
 - **Routen in beide Richtungen:** Zu Netzen hinter einem Peer des CloudRouters schickt Node64 Verkehr selbst in die Cloud-Verbindung (lokale Routen); welche Routen der Router zu Hause dafür braucht, zeigt und prüft Node64.
+- **Routing auf einen Blick:** Der Reiter *Routing* zeigt, wohin die Node welches Netz schickt, und setzt Routen zu Geräten und Peers; die Übersicht zeigt Netze und Verkehr an den Karten.
+- **API, KI-Schnittstelle und Prometheus:** alles unter `/api/vpn64/…` (beschrieben auf der Seite *API*), lesend im MCP (Bereich *VPN64*) und als `node64_vpn64_*` in `/api/metrics`.
 - **Voraussetzung:** Linux mit WireGuard im Kernel und das Recht `NET_ADMIN` (`cap_add: [NET_ADMIN]`); im Bridge-Netz je VPN-Server ein UDP-Port (`-p 51820:51820/udp`).
 
 Einzelheiten: [docs/VPN64.md](docs/VPN64.md).
