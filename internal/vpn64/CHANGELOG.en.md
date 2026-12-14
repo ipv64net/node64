@@ -1,5 +1,11 @@
 # VPN64 – Changelog
 
+## 0.16.0 – unreleased
+
+- AI interface (MCP): new area *VPN64* with three read-only tools – `vpn64_overview` (VPN servers, devices, cloud connection), `vpn64_routing` (routing table, routes for the home router) and `vpn64_cloud` (CloudRouter64 with gateways, peers, routes, jobs). Keys and device configurations are never available there. Existing MCP keys do not get the area automatically.
+- Prometheus at `/api/metrics`: `node64_vpn64_*` – VPN servers and devices (connected, traffic, last handshake), cloud connection, routes, jobs and the last state read from the CloudRouter64. A scrape never triggers a request to ipv64.
+- Local API: all routes under `/api/vpn64/…` are now part of the API description (page *API*, tag VPN64). New: `portmap` on `PUT /api/vpn64/uplink` (let port mappings through), `POST /api/vpn64/cloud/jobs/{id}/{retry|cancel|dismiss}` (jobs) and `POST /api/vpn64/cloud/peers/{id}/follow` (let the AllowedIPs follow the routing); `GET /api/vpn64/cloud` lists under `peer_follow` which peers follow the routing.
+
 ## 0.15.0 – unreleased
 
 - Overview: the cards show the traffic transferred at the bottom right as soon as something has flowed – on a device and a peer from its point of view (to it, from it), on the VPN server and the cloud connection from the node's point of view (received, sent), on the VPN gateway as reported by the CloudRouter. The counters of a VPN server start again when it starts.

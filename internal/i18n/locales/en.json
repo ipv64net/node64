@@ -5426,6 +5426,7 @@
   },
   "mcp": {
     "area_ipam64": "IPAM64",
+    "area_vpn64": "VPN64",
     "title": "AI interface (MCP)",
     "intro": "AI apps like Claude Code or Cursor query this node’s state via MCP. Read-only – the AI cannot change anything.",
     "lan_only": "Home network only: requests from public addresses (also via PROXY64 or a reverse proxy) are rejected with 403. Private networks, VPN (e.g. 100.64.0.0/10) and localhost are allowed.",

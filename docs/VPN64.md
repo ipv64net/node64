@@ -288,9 +288,47 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `POST /api/vpn64/servers/{uid}/devices`, `PUT` / `DELETE /api/vpn64/devices/{uid}` | Geräte |
 | `POST /api/vpn64/devices/{uid}/rotate-keys` | Schlüssel des Geräts erneuern |
 | `GET /api/vpn64/devices/{uid}/config` | Konfiguration (nur Administratoren; `Accept: text/plain` liefert die Datei) |
-| `GET` / `POST` / `PUT` / `DELETE /api/vpn64/uplink` | Cloud-Verbindung: Zustand; verbinden (`{"new_router": "Name"}`, `{"gateway": "Kennung"}` oder `{"peer": "Kennung"}` – einen vorhandenen Peer übernehmen); `{"nat": false}`; trennen |
+| `GET` / `POST` / `PUT` / `DELETE /api/vpn64/uplink` | Cloud-Verbindung: Zustand; verbinden (`{"new_router": "Name"}`, `{"gateway": "Kennung"}` oder `{"peer": "Kennung"}` – einen vorhandenen Peer übernehmen); `{"nat": false}` bzw. `{"portmap": true}` (Portmapping durchlassen); trennen |
 | `GET` / `POST` / `DELETE /api/vpn64/routing` | Routing-Tabelle dieser Node (`network`, `kind`: `home`, `vpn`, `device`, `gateway`, `peer`, `cloud`; `via`, `state`, `manual`); Route von Hand setzen bzw. entfernen: `{"network": "192.168.100.0/24", "device": "UID"}` zu einem Gerät, `{"network": "…", "peer": "Kennung"}` über einen Peer am CloudRouter (legt dort die Route an), ohne beides in die Cloud-Verbindung |
 | `GET` / `PUT /api/vpn64/uplink/networks` | lokale Routen: je Route des CloudRouters `network`, `peer` und `local` (`self`, `always`, `on`, `off`, `paused`, `confirm`, `rejected` mit `reason`); `{"network": "192.168.50.0/24", "enabled": false}` schaltet eine lokale Route ab, `{"network": "203.0.113.0/24", "confirmed": true}` bestätigt ein öffentliches Netz, `{"network": "172.20.5.0/24", "manual": true}` setzt eine lokale Route von Hand (`false` entfernt sie; in der Liste mit `manual` und `routed`), `{"network": "192.168.99.0/24", "announce": true}` meldet ein Netz am CloudRouter über den Peer dieser Node (`false` nimmt es zurück; in der Liste mit `"announced": "manual"`) |
 | `GET /api/vpn64/routes`, `POST /api/vpn64/routes/check` | Routen, die der Router im Heimnetz braucht (`network`, `gateway`, bei VPN-Netzen `server`), mit dem Ergebnis der letzten Prüfung (`state`: `ok`, `missing` oder `unknown` mit `reason`; dazu `checked`, `router`, `port`); `check` prüft neu und liefert dieselbe Liste |
 | Geräte: Feld `way` | `direct`, `both` oder `cloud`; `GET /api/vpn64/devices/{uid}/config?way=cloud` liefert das Cloud-Profil |
 | `GET /api/vpn64/cloud` | CloudRouter64: Konto, CloudRouter mit Gateways, Peers, Routen und die Aufträge (nur lesen; `?fresh=1` liest neu bei ipv64). Ändern geht über die Oberfläche oder die API von ipv64. |
+| `POST /api/vpn64/cloud/jobs/{id}/{action}` | Auftrag fortsetzen (`retry`), abbrechen (`cancel`) oder aus der Liste nehmen (`dismiss`) |
+| `POST /api/vpn64/cloud/peers/{id}/follow` | AllowedIPs eines Peers dem Routing folgen lassen; `GET /api/vpn64/cloud` nennt unter `peer_follow` je Peer `auto` oder `manual` |
+
+Alle Wege stehen mit Feldern und Fehlercodes in der API-Beschreibung (Seite *API* der Node, `/api/openapi.json`, Tag
+*VPN64*). CloudRouter, VPN Gateways, Peers und Portmappings selbst legt die lokale API nicht an: Das macht die
+Oberfläche bzw. die API von ipv64.net (v2).
+
+## KI-Schnittstelle (MCP)
+
+Bereich *VPN64* eines MCP-Schlüssels (*Einstellungen → KI-Schnittstelle*), nur lesen:
+
+| Werkzeug | liefert |
+|---|---|
+| `vpn64_overview` | Voraussetzungen, Adresse von außen, Heimnetze, VPN-Server mit Geräten (Adresse, Zugriff, verbunden, letzter Handshake, Verkehr) und die Cloud-Verbindung; Filter `server`, `connected_only` |
+| `vpn64_routing` | Routing-Tabelle dieser Node, was sie mit den Routen des CloudRouters macht, Routen für den Router zu Hause mit dem Ergebnis der Prüfung |
+| `vpn64_cloud` | CloudRouter64: Konto und Grenzen, CloudRouter mit Gateways, Peers (verbunden, Verkehr, ob ihre AllowedIPs dem Routing folgen), Routen, öffentliche IPs, Aufträge; `fresh` liest neu bei ipv64 |
+
+Schlüssel und die Konfiguration eines Geräts gibt es über MCP nie. CloudRouter, Gateways und Peers nennt die
+KI-Schnittstelle beim Namen; ihre Kennungen (32 Zeichen) lässt der Filter für Geheimnisse nicht durch – wer sie für
+eine Änderung braucht, liest sie über `GET /api/vpn64/cloud`. Vorhandene MCP-Schlüssel bekommen den Bereich nicht von
+selbst: neuen Schlüssel mit dem Bereich *VPN64* anlegen.
+
+## Prometheus
+
+Unter `/api/metrics` (siehe [PROMETHEUS.md](PROMETHEUS.md)) liefert VPN64 `node64_vpn64_*`: je VPN-Server und Gerät
+Zustand, Verkehr und letzter Handshake, dazu die Cloud-Verbindung, Routen, Aufträge und der zuletzt gelesene Stand des
+CloudRouter64. Eine Abfrage löst nie einen Aufruf bei ipv64 aus. Die Zähler des Verkehrs beginnen neu, wenn eine
+Schnittstelle neu entsteht (Start der Node, VPN-Server aus und an).
+
+## Oberfläche der Node über das VPN
+
+Node64 lauscht auf allen Adressen der Node (solange `NODE64_BIND_ADDR` nicht gesetzt ist) – also auch auf der Adresse
+eines VPN-Servers. Ein verbundenes Gerät erreicht die Oberfläche unter der Adresse der Node im VPN-Netz und dem Port
+der Oberfläche, z. B. `https://10.8.0.1:8443`. Das gilt für Geräte mit *Heimnetz*, *Heimnetz und Netze am CloudRouter*,
+*alles* und *nur VPN-Netz*; Gäste (*nur Internet*) erreichen auf der Node nur DNS. Über die Cloud-Verbindung erreichen
+Peers aus dem Netz des Gateways und aus angenommenen Netzen die Oberfläche unter der Tunnel-Adresse der Node. Ist
+*Portmapping durchlassen* eingeschaltet und zeigt am CloudRouter ein Portmapping auf diesen Port, ist die Anmeldeseite
+aus dem Internet erreichbar.

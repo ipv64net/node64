@@ -1454,3 +1454,41 @@ Der erste Anlauf war ungültig und ist verworfen: Dem Test-Client fehlte `ip6tab
 8091). Seitdem haben die Test-Clients keine Standardroute mehr – was nicht in den Tunnel geht, geht nirgends hin.
 
 Nicht geprüft: IPv6 mit Paketen, DNS über die Node, eine Node ohne jeden Weg ins Internet, echte Handys.
+
+### 19.16 MCP, Prometheus, API-Beschreibung (VPN64 0.16.0)
+
+Ansage von Dennis (2026-12-14): nachsehen, ob VPN64 vollständig im lesenden MCP, in der lokalen API und in Prometheus
+ist. Befund: MCP und Prometheus fehlten ganz (im Plan als V5 „bei Bedarf“ vorgesehen), die 24 Wege der lokalen API
+standen nicht in `openapi.json`, und drei Dinge konnte nur die Oberfläche. Nachgezogen:
+
+- **Lokale API:** `portmap` an `PUT /api/vpn64/uplink` (und in `GET`), `POST /api/vpn64/cloud/jobs/{id}/{action}`
+  (`retry`, `cancel`, `dismiss`), `POST /api/vpn64/cloud/peers/{id}/follow`; `GET /api/vpn64/cloud` nennt
+  `peer_follow`. Bewusst weiter nicht in der lokalen API (Entscheidung aus 19.5): CloudRouter, Gateways, Peers,
+  öffentliche IPs anlegen und ändern – das macht die Oberfläche bzw. die API von ipv64.
+- **API-Beschreibung:** Tag *VPN64* mit 17 Pfaden, 26 Operationen, 13 Schemas (`u2_openapi.py` schreibt die Datei
+  verlustfrei, nur Ergänzungen). `openapi_test.go` gleicht Routen im Code und Beschreibung in beide Richtungen ab.
+- **MCP:** Bereich `vpn64` (`mcp.AreaVPN64`), Werkzeuge `vpn64_overview`, `vpn64_routing`, `vpn64_cloud`
+  (`internal/mcp/tools_vpn64.go`). Die Kennungen des CloudRouters (32 Zeichen, gemischt) schwärzt der zentrale Filter
+  als Token – die Werkzeuge geben deshalb Namen aus (auch an Routen und der Cloud-Verbindung) und verweisen für
+  Kennungen auf `GET /api/vpn64/cloud`. Öffentliche Schlüssel bleiben weg; die Konfiguration eines Geräts steht in
+  `notCovered` und in der Liste der Wege, die kein Werkzeug aufrufen darf. Vorhandene MCP-Schlüssel bekommen den
+  Bereich nicht von selbst. 51 Werkzeuge.
+- **Prometheus:** `internal/vpn64/metrics.go` (`module.MetricsProvider`, wird nur für das laufende Modul gefragt):
+  `node64_vpn64_*` für VPN-Server, Geräte, Cloud-Verbindung, Routen, Aufträge und den zuletzt gelesenen Stand des
+  CloudRouters (`cloudCached` – nie ein Aufruf bei ipv64 durch eine Abfrage).
+
+**Geprüft:** `TestAPICloudExtrasAndMetrics`, `TestOpenAPIVPN64`, `TestVPN64Tools` und die allgemeinen MCP-Tests (jede
+GET-Route gelesen oder begründet ausgenommen, keine Geheimnisse); ganze Testreihe und Race-Detektor (VPN64, MCP) unter
+Linux. Echter Durchlauf ohne ipv64-Key (`e2e_local.py`, jetzt mit Abfrage von `/api/metrics`, `/api/openapi.json` und
+den neuen Wegen): 67 von 68 in Ordnung; die eine Abweichung war eine falsche Erwartung im Skript (`follow` ohne
+ipv64-Key antwortet richtig mit 409 `no_api_key`, das Skript erwartete 404) und ist dort berichtigt.
+
+**Oberfläche über die VPN-Adresse (Frage von Dennis):** Node64 lauscht ohne `NODE64_BIND_ADDR` auf allen Adressen, also
+auch auf der Adresse des VPN-Servers (z. B. `10.8.0.1`) und der Cloud-Verbindung. Mit Paketen geprüft: Geräte mit
+„alles“ und „Heimnetz“ erreichen den Port der Oberfläche über die VPN-Adresse, Gäste („nur Internet“) nicht. Über die
+Cloud-Verbindung erreichen ihn Peers aus dem Netz des Gateways und aus angenommenen Netzen; mit „Portmapping
+durchlassen“ auch Verkehr aus dem Internet, wenn am CloudRouter ein Portmapping dorthin zeigt. Einen Schalter, der die
+Oberfläche für VPN bzw. Cloud-Verbindung sperrt, gibt es nicht – offen, ob Dennis ihn will.
+
+Nicht geprüft: MCP gegen eine laufende Node (nur über die Tests des MCP-Servers), Prometheus mit Cloud-Verbindung an
+einem echten CloudRouter (nur im Nachbau), Grafana-Dashboard für VPN64 (gibt es nicht).

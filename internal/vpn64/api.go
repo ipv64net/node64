@@ -14,7 +14,7 @@ import (
 	"github.com/ipv64net/node64/internal/module"
 )
 
-// Lokale JSON-API des Moduls. Ist das Modul aus: 404. Rolle "Nur lesen": aendernde Anfragen beantwortet der Kern mit
+// Lokale JSON-API des Moduls (Doku: internal/web/static/openapi.json, Tag "VPN64"). Ist das Modul aus: 404. Rolle "Nur lesen": aendernde Anfragen beantwortet der Kern mit
 // 403. Eingaben werden streng gelesen (unbekannte Felder = Fehler, hoechstens 64 KiB). Schluessel gibt die API nie
 // aus - ausser in der Konfiguration eines Geraets, und die nur an Administratoren, mit Eintrag im Audit-Log.
 
@@ -36,6 +36,8 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("POST /api/vpn64/devices/{uid}/rotate-keys", api(m.apiDeviceRotate))
 	mux.Handle("GET /api/vpn64/devices/{uid}/config", admin(m.apiDeviceConfig))
 	mux.Handle("GET /api/vpn64/cloud", api(m.apiCloud))
+	mux.Handle("POST /api/vpn64/cloud/jobs/{id}/{action}", api(m.apiCloudJob))
+	mux.Handle("POST /api/vpn64/cloud/peers/{id}/follow", api(m.apiCloudPeerFollow))
 	mux.Handle("GET /api/vpn64/uplink", api(m.apiUplink))
 	mux.Handle("POST /api/vpn64/uplink", api(m.apiUplinkConnect))
 	mux.Handle("PUT /api/vpn64/uplink", api(m.apiUplinkSave))
@@ -608,10 +610,69 @@ func (m *Module) apiCloud(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"linked": s.Linked, "read_at": rfc(s.At), "jobs": jobs, "routers": routers,
 		"account": map[string]any{"plan": s.Account.Plan, "cloud_routers": count(s.Account.Routers), "vpn_gateways": count(s.Account.Gateways), "vpn_peers": count(s.Account.Peers),
 			"traffic_gb": map[string]any{"used": s.Account.TrafficUsedGB, "limit": s.Account.TrafficLimitGB, "throttled": s.Account.Throttled}, "bandwidth_mbit": s.BandwidthMbit}}
+	follow := map[string]string{} // Peers am CloudRouter der Cloud-Verbindung: auto = AllowedIPs folgen dem Routing, manual = von Hand
+	for _, cr := range routers {
+		for _, g := range cr.Gateways {
+			for _, p := range g.Peers {
+				if f := m.PeerFollow(r.Context(), cr.ID, p.ID); f != "" {
+					follow[p.ID] = f
+				}
+			}
+		}
+	}
+	out["peer_follow"] = follow
 	if s.Err != "" {
 		out["error"] = s.Err
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// apiCloudJob setzt einen stehenden Auftrag fort (retry), bricht ihn ab (cancel) oder nimmt einen beendeten aus der
+// Liste (dismiss).
+func (m *Module) apiCloudJob(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	action := r.PathValue("action")
+	var err error
+	switch action {
+	case "retry":
+		err = m.RetryJob(r.Context(), id)
+	case "cancel":
+		err = m.CancelJob(r.Context(), id)
+	case "dismiss":
+		err = m.DismissJob(r.Context(), id)
+	default:
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unknown action", "code": "invalid_action"})
+		return
+	}
+	switch {
+	case errors.Is(err, ErrJobState):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "job_state"})
+		return
+	case err != nil:
+		m.apiFail(w, err)
+		return
+	}
+	if action != "dismiss" {
+		m.audit(r, "vpn64.cloud_change", strconv.FormatInt(id, 10), "job_"+action)
+	}
+	m.apiCloud(w, r)
+}
+
+// apiCloudPeerFollow stellt einen Peer am CloudRouter der Cloud-Verbindung auf "AllowedIPs folgen dem Routing" um.
+// Stimmt die Liste schon: 200 mit {"follow": "auto"}; sonst 202 mit dem Auftrag, der sie setzt.
+func (m *Module) apiCloudPeerFollow(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	j, err := m.CloudFollowPeer(r.Context(), m.actor(r), id)
+	if err != nil {
+		m.cloudFail(w, err)
+		return
+	}
+	m.audit(r, "vpn64.cloud_change", id, "peer_follow")
+	if j.ID == 0 {
+		writeJSON(w, http.StatusOK, map[string]any{"peer": id, "follow": "auto"})
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID, "kind": j.Kind, "steps": j.Total()})
 }
 
 // nodeName ist der Name dieser Node (Einstellungen > Allgemein), fuer den Peer am Cloud Router.
@@ -642,7 +703,7 @@ func (m *Module) uplinkOut(ctx context.Context) (map[string]any, error) {
 	if !ok {
 		return map[string]any{"connected": false, "configured": false}, nil
 	}
-	out := map[string]any{"configured": true, "interface": UplinkIface, "router": st.Router, "gateway": st.Gateway, "peer": st.Peer, "nat": st.NAT, "mtu": st.MTU,
+	out := map[string]any{"configured": true, "interface": UplinkIface, "router": st.Router, "gateway": st.Gateway, "peer": st.Peer, "nat": st.NAT, "portmap": m.UplinkPortmap(ctx), "mtu": st.MTU,
 		"running": st.Running, "connected": st.Connected, "lost": st.Lost, "addresses": prefixStrings(st.Conf.Addrs), "endpoint": st.Conf.Endpoint,
 		"allowed_ips": prefixStrings(st.Conf.Allowed), "announced": prefixStrings(st.Routes), "missing": prefixStrings(st.Missing), "not_announced": skippedOut(st.Unsent),
 		"rejected": skippedOut(st.Rejected), "current_endpoint": st.Stat.Endpoint, "last_handshake": rfc(st.Stat.LastHandshake), "rx_bytes": st.Stat.Rx, "tx_bytes": st.Stat.Tx,
@@ -709,7 +770,8 @@ func (m *Module) apiUplinkConnect(w http.ResponseWriter, r *http.Request) {
 
 func (m *Module) apiUplinkSave(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		NAT *bool `json:"nat"`
+		NAT     *bool `json:"nat"`
+		Portmap *bool `json:"portmap"` // Verkehr ueber ein Portmapping des CloudRouters durchlassen
 	}
 	if !m.decode(w, r, &in) {
 		return
@@ -720,6 +782,13 @@ func (m *Module) apiUplinkSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		m.audit(r, "vpn64.uplink_save", UplinkName, "nat="+onOff(*in.NAT))
+	}
+	if in.Portmap != nil {
+		if err := m.UplinkSetPortmap(r.Context(), *in.Portmap); err != nil {
+			m.cloudFail(w, err)
+			return
+		}
+		m.audit(r, "vpn64.uplink_save", UplinkName, "portmap="+onOff(*in.Portmap))
 	}
 	m.apiUplink(w, r)
 }

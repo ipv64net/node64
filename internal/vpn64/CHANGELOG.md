@@ -1,5 +1,11 @@
 # VPN64 – Änderungen
 
+## 0.16.0 – unveröffentlicht
+
+- KI-Schnittstelle (MCP): neuer Bereich *VPN64* mit drei lesenden Werkzeugen – `vpn64_overview` (VPN-Server, Geräte, Cloud-Verbindung), `vpn64_routing` (Routing-Tabelle, Routen für den Router zu Hause) und `vpn64_cloud` (CloudRouter64 mit Gateways, Peers, Routen, Aufträgen). Schlüssel und Konfigurationen von Geräten gibt es dort nie. Vorhandene MCP-Schlüssel bekommen den Bereich nicht von selbst.
+- Prometheus unter `/api/metrics`: `node64_vpn64_*` – VPN-Server und Geräte (verbunden, Verkehr, letzter Handshake), Cloud-Verbindung, Routen, Aufträge und der zuletzt gelesene Stand des CloudRouter64. Eine Abfrage löst nie einen Aufruf bei ipv64 aus.
+- Lokale API: Alle Wege unter `/api/vpn64/…` stehen jetzt in der API-Beschreibung (Seite *API*, Tag VPN64). Neu: `portmap` an `PUT /api/vpn64/uplink` (Portmapping durchlassen), `POST /api/vpn64/cloud/jobs/{id}/{retry|cancel|dismiss}` (Aufträge) und `POST /api/vpn64/cloud/peers/{id}/follow` (AllowedIPs dem Routing folgen lassen); `GET /api/vpn64/cloud` nennt unter `peer_follow`, welche Peers dem Routing folgen.
+
 ## 0.15.0 – unveröffentlicht
 
 - Übersicht: An den Karten steht rechts unten der übertragene Verkehr, sobald etwas geflossen ist – am Gerät und am Peer aus seiner Sicht (zu ihm, von ihm), am VPN-Server und an der Cloud-Verbindung aus Sicht der Node (empfangen, gesendet), am VPN Gateway laut CloudRouter. Die Zähler eines VPN-Servers beginnen mit seinem Start neu.

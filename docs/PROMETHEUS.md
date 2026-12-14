@@ -183,6 +183,40 @@ sich in den Einstellungen von Monitor64 abschalten.
 | `node64_monitor_value` | Host, `service`, `key`, `metric`, `unit` | Messwert eines Dienstes |
 | `node64_monitor_problems_open`, `node64_monitor_problems_unacked` | | offene Probleme, die diese Node führt, davon nicht quittiert |
 
+## VPN64
+
+Labels: `server` und `interface` je VPN-Server, `server` und `device` je Gerät, `router`, `gateway` und `peer` für den
+CloudRouter64. Vom CloudRouter kommt nur der Stand, den Node64 zuletzt ohnehin gelesen hat – eine Abfrage löst nie
+einen Aufruf bei ipv64 aus. Die Zähler des Verkehrs stammen aus WireGuard und beginnen neu, wenn eine Schnittstelle
+neu entsteht.
+
+| Metrik | Labels | Bedeutung |
+|---|---|---|
+| `node64_vpn64_ready` | | 1 Voraussetzungen erfüllt (NET_ADMIN, WireGuard, Weiterleitung) |
+| `node64_vpn64_rules_ok` | | 1 Regeln gesetzt, 0 Fehler beim letzten Abgleich |
+| `node64_vpn64_servers` | | Zahl der VPN-Server |
+| `node64_vpn64_server_enabled`, `node64_vpn64_server_up` | `server`, `interface` | eingeschaltet; Schnittstelle steht |
+| `node64_vpn64_server_port`, `node64_vpn64_server_devices`, `node64_vpn64_server_connected` | `server`, `interface` | UDP-Port; Geräte; direkt verbundene Geräte |
+| `node64_vpn64_device_enabled`, `node64_vpn64_device_connected`, `node64_vpn64_device_direct` | `server`, `device` | eingeschaltet und nicht abgelaufen; verbunden (direkt oder über den CloudRouter); direkt verbunden |
+| `node64_vpn64_device_receive_bytes_total`, `node64_vpn64_device_transmit_bytes_total` | `server`, `device` | vom Gerät empfangen, zum Gerät gesendet (direkter Weg) |
+| `node64_vpn64_device_last_handshake_seconds` | `server`, `device` | letzter Handshake (Unix-Zeit); fehlt, wenn noch nie |
+| `node64_vpn64_device_cloud_connected` | `server`, `device` | Cloud-Profil über den CloudRouter verbunden; fehlt ohne Cloud-Profil |
+| `node64_vpn64_uplink_configured` | | 1 Cloud-Verbindung eingerichtet |
+| `node64_vpn64_uplink_up`, `node64_vpn64_uplink_connected`, `node64_vpn64_uplink_lost` | | Schnittstelle steht; verbunden; Gegenstelle gibt es bei ipv64 nicht mehr |
+| `node64_vpn64_uplink_receive_bytes_total`, `node64_vpn64_uplink_transmit_bytes_total` | | Verkehr der Cloud-Verbindung |
+| `node64_vpn64_uplink_last_handshake_seconds` | | letzter Handshake (Unix-Zeit) |
+| `node64_vpn64_uplink_announced_networks`, `node64_vpn64_uplink_missing_networks`, `node64_vpn64_uplink_accepted_networks` | | gemeldete Netze; davon am CloudRouter (noch) fehlend; Netze, die die Node in die Cloud-Verbindung schickt |
+| `node64_vpn64_routes` | `kind`, `state` | Routen der Routing-Tabelle je Art (`home`, `vpn`, `device`, `gateway`, `peer`, `cloud`) und Zustand |
+| `node64_vpn64_jobs` | `state` | Aufträge am CloudRouter: `queued`, `running`, `failed` |
+| `node64_vpn64_cloud_linked`, `node64_vpn64_cloud_read_seconds` | | 1 CloudRouter64 zuletzt ohne Fehler gelesen; wann (Unix-Zeit) |
+| `node64_vpn64_cloud_routers` | | CloudRouter im Konto |
+| `node64_vpn64_cloud_router_traffic_limited` | `router` | 1 Traffic-Kontingent aufgebraucht |
+| `node64_vpn64_cloud_gateway_ready`, `node64_vpn64_cloud_gateway_peers` | `router`, `gateway` | Gateway bereit; Zahl der Peers |
+| `node64_vpn64_cloud_gateway_in_bytes_total`, `node64_vpn64_cloud_gateway_out_bytes_total` | `router`, `gateway` | Verkehr des Gateways laut CloudRouter |
+| `node64_vpn64_cloud_peer_connected` | `router`, `gateway`, `peer` | 1 Peer verbunden |
+| `node64_vpn64_cloud_peer_in_bytes_total`, `node64_vpn64_cloud_peer_out_bytes_total` | `router`, `gateway`, `peer` | Verkehr des Peers laut CloudRouter (vom Peer, zum Peer) |
+| `node64_vpn64_cloud_traffic_used_gb`, `node64_vpn64_cloud_traffic_limit_gb` | | Traffic des Kontos am CloudRouter64 |
+
 ## Zertifikate
 
 | Metrik | Labels | Bedeutung |

@@ -63,6 +63,10 @@
     {
       "name": "IPAM64",
       "description": "IP-Adressverwaltung für IPv4 und IPv6 (Modul IPAM64): Präfixe mit Hierarchie, Adressbereiche und feste Adressen, zusammengeführt mit DHCP und lokalem DNS von DNS64, Monitor64, Healthchecks, PROXY64 und der Nachbartabelle. Ist das Modul aus: 404. Rolle „Nur lesen“: Änderungen 403. Körper werden streng gelesen (unbekanntes Feld: 400). Fehler als `{\"error\": \"<Text>\"}`. Jede Änderung steht im Audit-Log (Bereich IPAM64) und wird im Cluster abgeglichen."
+    },
+    {
+      "name": "VPN64",
+      "description": "VPN-Server auf Basis von WireGuard und CloudRouter64 (Modul VPN64): VPN-Server und Geräte, Cloud-Verbindung dieser Node zum CloudRouter von ipv64.net, Routing-Tabelle. Ist das Modul aus: 404. Rolle „Nur lesen“: Änderungen 403. Körper werden streng gelesen (unbekanntes Feld: 400, höchstens 64 KiB). Fehler als `{\"error\": \"<Text>\", \"code\": \"<Kurzcode>\"}`. Private Schlüssel gibt die API nie aus – außer in der Konfiguration eines Geräts, und die nur an Administratoren, mit Eintrag im Audit-Log. CloudRouter, VPN Gateways, Peers und Portmappings selbst verwaltet die Oberfläche bzw. die API von ipv64.net (v2); hier steht der Stand zum Lesen. Jede Änderung steht im Audit-Log (Bereich VPN64)."
     }
   ],
   "security": [
@@ -11220,6 +11224,1059 @@
             "readOnly": true
           }
         }
+      },
+      "VPN64Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "Kurzcode, z. B. `not_found`, `invalid_body`, `invalid_name`, `invalid_port`, `invalid_net4`, `invalid_net6`, `invalid_access`, `invalid_key`, `invalid_home_nets`, `network_overlap`, `port_in_use`, `key_in_use`, `network_full`, `no_endpoint`, `no_api_key`, `uplink_exists`, `limit_reached`, `home_network_clash`, `invalid_way`, `no_cloud_connection`, `cloud_way_not_for_guests`, `cloud_profile_pending`, `job_state`, `invalid_action`, `ipv64_<code>` (Fehler der API von ipv64, Status 502), `internal`."
+          },
+          "network": {
+            "type": "string",
+            "description": "bei `network_overlap` und `home_network_clash`: das betroffene Netz"
+          },
+          "overlaps": {
+            "type": "string",
+            "description": "bei `network_overlap`: das Netz, mit dem es sich überschneidet"
+          },
+          "with": {
+            "type": "string",
+            "description": "bei `network_overlap`: wem dieses Netz gehört"
+          },
+          "limit": {
+            "type": "string",
+            "description": "bei `limit_reached`: welche Grenze der Account-Klasse erreicht ist"
+          }
+        }
+      },
+      "VPN64CloudProfile": {
+        "type": "object",
+        "properties": {
+          "peer": {
+            "type": "string",
+            "description": "Kennung des Peers am CloudRouter"
+          },
+          "address4": {
+            "type": "string"
+          },
+          "address6": {
+            "type": "string"
+          },
+          "pending": {
+            "type": "boolean",
+            "description": "der Peer wird am CloudRouter noch eingerichtet"
+          },
+          "lost": {
+            "type": "boolean",
+            "description": "den Peer gibt es am CloudRouter nicht mehr"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "last_handshake_age": {
+            "type": "string",
+            "description": "Angabe des CloudRouters, z. B. `22s`"
+          },
+          "rx_bytes": {
+            "type": "integer",
+            "description": "laut CloudRouter eingehend (vom Gerät)"
+          },
+          "tx_bytes": {
+            "type": "integer",
+            "description": "laut CloudRouter ausgehend (zum Gerät)"
+          }
+        },
+        "description": "Cloud-Profil eines Geräts (Peer am CloudRouter)"
+      },
+      "VPN64Device": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string",
+            "description": "Kennung des VPN-Servers"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address4": {
+            "type": "string",
+            "description": "Adresse im VPN-Netz"
+          },
+          "address6": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string",
+            "description": "Darf erreichen: `home` VPN-Netz und Heimnetze, `sites` dazu die Netze am CloudRouter, `all` alles über Zuhause (auch Internet), `inet` nur Internet (Gast; Heimnetz, andere Geräte und die Node gesperrt), `vpn` nur das VPN-Netz.",
+            "enum": [
+              "home",
+              "sites",
+              "all",
+              "inet",
+              "vpn"
+            ]
+          },
+          "public_key": {
+            "type": "string",
+            "description": "öffentlicher Schlüssel (WireGuard)"
+          },
+          "has_private_key": {
+            "type": "boolean",
+            "description": "false: der Schlüssel bleibt auf dem Gerät, Node64 kann keine Konfiguration und keinen QR-Code erzeugen"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expires": {
+            "type": "string",
+            "description": "Ablauf (ISO 8601), fehlt = läuft nicht ab"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "connected": {
+            "type": "boolean",
+            "description": "verbunden – direkt oder über den CloudRouter"
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "Adresse, von der das Gerät zuletzt kam"
+          },
+          "last_handshake": {
+            "type": "string",
+            "description": "letzter Handshake am VPN-Server (ISO 8601), fehlt = noch nie"
+          },
+          "rx_bytes": {
+            "type": "integer",
+            "description": "vom Gerät empfangen (direkter Weg); beginnt mit dem Start des VPN-Servers neu"
+          },
+          "tx_bytes": {
+            "type": "integer",
+            "description": "zum Gerät gesendet (direkter Weg)"
+          },
+          "way": {
+            "type": "string",
+            "description": "Wege des Geräts: `direct` nur direkt zum VPN-Server, `cloud` nur über den CloudRouter, `both` beide Profile. `cloud` und `both` brauchen die Cloud-Verbindung.",
+            "enum": [
+              "direct",
+              "cloud",
+              "both"
+            ]
+          },
+          "direct_connected": {
+            "type": "boolean",
+            "description": "gerade direkt am VPN-Server verbunden"
+          },
+          "cloud": {
+            "$ref": "#/components/schemas/VPN64CloudProfile"
+          }
+        },
+        "description": "Gerät an einem VPN-Server. Private Schlüssel und Preshared Keys stehen nie in dieser Ausgabe."
+      },
+      "VPN64DeviceInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Pflicht beim Anlegen, höchstens 64 Zeichen"
+          },
+          "access": {
+            "type": "string",
+            "description": "Darf erreichen: `home` VPN-Netz und Heimnetze, `sites` dazu die Netze am CloudRouter, `all` alles über Zuhause (auch Internet), `inet` nur Internet (Gast; Heimnetz, andere Geräte und die Node gesperrt), `vpn` nur das VPN-Netz.",
+            "enum": [
+              "home",
+              "sites",
+              "all",
+              "inet",
+              "vpn"
+            ]
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "expires": {
+            "type": "string",
+            "description": "Ablauf als ISO 8601; leer = läuft nicht ab"
+          },
+          "public_key": {
+            "type": "string",
+            "description": "nur beim Anlegen: öffentlicher Schlüssel des Geräts – dann bleibt der private Schlüssel auf dem Gerät"
+          },
+          "way": {
+            "type": "string",
+            "description": "Wege des Geräts: `direct` nur direkt zum VPN-Server, `cloud` nur über den CloudRouter, `both` beide Profile. `cloud` und `both` brauchen die Cloud-Verbindung.",
+            "enum": [
+              "direct",
+              "cloud",
+              "both"
+            ]
+          }
+        },
+        "description": "Alle Felder optional; beim Ändern bleibt, was fehlt. Ohne `access` gilt die Vorgabe des VPN-Servers."
+      },
+      "VPN64Server": {
+        "type": "object",
+        "properties": {
+          "uid": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "interface": {
+            "type": "string",
+            "description": "Schnittstelle im Kernel, z. B. `n64vpn0`"
+          },
+          "port": {
+            "type": "integer",
+            "description": "UDP-Port"
+          },
+          "net4": {
+            "type": "string",
+            "description": "VPN-Netz IPv4"
+          },
+          "net6": {
+            "type": "string",
+            "description": "VPN-Netz IPv6"
+          },
+          "address4": {
+            "type": "string",
+            "description": "Adresse der Node im VPN-Netz"
+          },
+          "address6": {
+            "type": "string"
+          },
+          "mtu": {
+            "type": "integer"
+          },
+          "nat": {
+            "type": "boolean",
+            "description": "Geräte treten im Heimnetz mit der Adresse der Node auf; false: der Router zu Hause braucht eine Route zum VPN-Netz"
+          },
+          "local": {
+            "type": "boolean",
+            "description": "lokaler VPN-Server dieser Node"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "eigene Adresse von außen für diesen Server; leer = die der Node"
+          },
+          "dns": {
+            "type": "string",
+            "description": "DNS-Server für die Geräte; leer = selbsttätig"
+          },
+          "access": {
+            "type": "string",
+            "description": "Vorgabe für neue Geräte (siehe `access` am Gerät)"
+          },
+          "public_key": {
+            "type": "string"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "die Schnittstelle steht"
+          },
+          "error": {
+            "type": "string",
+            "description": "warum nicht"
+          },
+          "connected": {
+            "type": "integer",
+            "description": "verbundene Geräte"
+          },
+          "devices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VPN64Device"
+            }
+          }
+        },
+        "description": "VPN-Server (WireGuard) mit Zustand und Geräten"
+      },
+      "VPN64ServerInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "description": "UDP-Port; fehlt beim Anlegen = nächster freier ab 51820"
+          },
+          "net4": {
+            "type": "string",
+            "description": "VPN-Netz IPv4 in CIDR; fehlt beim Anlegen = nächstes freies"
+          },
+          "net6": {
+            "type": "string",
+            "description": "VPN-Netz IPv6 in CIDR (ULA)"
+          },
+          "mtu": {
+            "type": "integer"
+          },
+          "nat": {
+            "type": "boolean"
+          },
+          "local": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "endpoint": {
+            "type": "string"
+          },
+          "dns": {
+            "type": "string"
+          },
+          "access": {
+            "type": "string",
+            "description": "Vorgabe für neue Geräte"
+          }
+        },
+        "description": "Alle Felder optional: beim Anlegen füllt Node64 die Lücken, beim Ändern bleibt, was fehlt."
+      },
+      "VPN64Status": {
+        "type": "object",
+        "properties": {
+          "ready": {
+            "type": "boolean",
+            "description": "lokale VPN-Server können laufen"
+          },
+          "supported": {
+            "type": "boolean",
+            "description": "false: nicht Linux"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "description": "`net_admin`, `kernel`, `kernel_autoload`, `kernel_old`, `forward4`, `forward6`, `ipv6_off`, `bridge`, `hostnet`"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "ok",
+                    "warn",
+                    "fail",
+                    "info"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "description": "gemessener Wert, z. B. die Kernel-Version"
+                }
+              }
+            },
+            "description": "Voraussetzungen (Recht NET_ADMIN, WireGuard im Kernel, Weiterleitung, Art des Netzes)"
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "Adresse von außen (Name oder IP), unter der Geräte die Node erreichen"
+          },
+          "home_nets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Heimnetze"
+          },
+          "home_nets_detected": {
+            "type": "boolean",
+            "description": "true: ermittelt; false: eingestellt"
+          },
+          "docker_forward": {
+            "type": "string",
+            "description": "`set` = Freigabe in Dockers Kette DOCKER-USER gesetzt, leer = nicht nötig, sonst Fehlertext"
+          },
+          "rules_error": {
+            "type": "string",
+            "description": "Fehler beim Setzen der Regeln (nur wenn es einen gibt)"
+          },
+          "servers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VPN64Server"
+            }
+          }
+        }
+      },
+      "VPN64Uplink": {
+        "type": "object",
+        "properties": {
+          "configured": {
+            "type": "boolean",
+            "description": "false: keine Cloud-Verbindung eingerichtet (dann nur `configured` und `connected`)"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "interface": {
+            "type": "string",
+            "description": "`n64cr0`"
+          },
+          "router": {
+            "type": "string",
+            "description": "Kennung des CloudRouters"
+          },
+          "gateway": {
+            "type": "string"
+          },
+          "peer": {
+            "type": "string",
+            "description": "der Peer dieser Node"
+          },
+          "nat": {
+            "type": "boolean",
+            "description": "Verkehr aus der Cloud-Verbindung tritt im Heimnetz mit der Adresse der Node auf"
+          },
+          "portmap": {
+            "type": "boolean",
+            "description": "Verkehr durchlassen, der über ein Portmapping des CloudRouters kommt (Vorgabe aus)"
+          },
+          "mtu": {
+            "type": "integer"
+          },
+          "running": {
+            "type": "boolean",
+            "description": "die Schnittstelle steht"
+          },
+          "lost": {
+            "type": "boolean",
+            "description": "CloudRouter, Gateway oder Peer gibt es bei ipv64 nicht mehr"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Tunnel-Adressen der Node"
+          },
+          "endpoint": {
+            "type": "string",
+            "description": "Gegenstelle (VPN Gateway)"
+          },
+          "allowed_ips": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Netze, die die Node in die Cloud-Verbindung schickt"
+          },
+          "announced": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Netze, die die Node am CloudRouter meldet (Routen zu ihrem Peer)"
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "soll gemeldet sein, steht am CloudRouter aber (noch) nicht"
+          },
+          "not_announced": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "network": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "rejected": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "network": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "current_endpoint": {
+            "type": "string"
+          },
+          "last_handshake": {
+            "type": "string"
+          },
+          "rx_bytes": {
+            "type": "integer"
+          },
+          "tx_bytes": {
+            "type": "integer"
+          },
+          "config_at": {
+            "type": "string",
+            "description": "Konfiguration zuletzt vom CloudRouter geholt"
+          },
+          "error": {
+            "type": "string"
+          }
+        },
+        "description": "Cloud-Verbindung dieser Node zum CloudRouter64 (ohne Schlüssel)"
+      },
+      "VPN64Cloud": {
+        "type": "object",
+        "properties": {
+          "linked": {
+            "type": "boolean",
+            "description": "ein ipv64-Key ist hinterlegt"
+          },
+          "read_at": {
+            "type": "string",
+            "description": "wann der Stand bei ipv64 gelesen wurde"
+          },
+          "error": {
+            "type": "string",
+            "description": "Fehler beim letzten Lesen"
+          },
+          "account": {
+            "type": "object",
+            "properties": {
+              "plan": {
+                "type": "string",
+                "description": "Account-Klasse"
+              },
+              "cloud_routers": {
+                "type": "object",
+                "properties": {
+                  "used": {
+                    "type": "integer"
+                  },
+                  "limit": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "vpn_gateways": {
+                "type": "object",
+                "properties": {
+                  "used": {
+                    "type": "integer"
+                  },
+                  "limit": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "vpn_peers": {
+                "type": "object",
+                "properties": {
+                  "used": {
+                    "type": "integer"
+                  },
+                  "limit": {
+                    "type": "integer"
+                  }
+                }
+              },
+              "traffic_gb": {
+                "type": "object",
+                "properties": {
+                  "used": {
+                    "type": "number"
+                  },
+                  "limit": {
+                    "type": "number"
+                  },
+                  "throttled": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              "bandwidth_mbit": {
+                "type": "integer",
+                "description": "0 = unbekannt, -1 = unbegrenzt"
+              }
+            }
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "queued",
+                    "running",
+                    "done",
+                    "failed",
+                    "canceled"
+                  ]
+                },
+                "step": {
+                  "type": "integer"
+                },
+                "steps": {
+                  "type": "integer"
+                },
+                "error": {
+                  "type": "string"
+                },
+                "code": {
+                  "type": "string"
+                },
+                "updated": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Aufträge am CloudRouter: laufende, gescheiterte und die der letzten zehn Minuten"
+          },
+          "routers": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "traffic_limited": {
+                  "type": "boolean"
+                },
+                "gateways": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "ready",
+                          "creating",
+                          "applying",
+                          "deleting"
+                        ]
+                      },
+                      "disabled": {
+                        "type": "boolean"
+                      },
+                      "traffic_limited": {
+                        "type": "boolean"
+                      },
+                      "server": {
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "hostname": {
+                            "type": "string"
+                          },
+                          "location": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "listen_port": {
+                        "type": "integer"
+                      },
+                      "ipv4": {
+                        "type": "string",
+                        "description": "Adresse des Gateways im Tunnel in CIDR, z. B. `10.7.0.1/24`"
+                      },
+                      "ipv6": {
+                        "type": "string"
+                      },
+                      "public_key": {
+                        "type": "string"
+                      },
+                      "traffic_bytes": {
+                        "type": "object",
+                        "properties": {
+                          "in": {
+                            "type": "number"
+                          },
+                          "out": {
+                            "type": "number"
+                          }
+                        }
+                      },
+                      "created_at": {
+                        "type": "string"
+                      },
+                      "peers": {
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "state": {
+                              "type": "string"
+                            },
+                            "disabled": {
+                              "type": "boolean"
+                            },
+                            "site_to_site": {
+                              "type": "boolean"
+                            },
+                            "ipv4": {
+                              "type": "string"
+                            },
+                            "ipv6": {
+                              "type": "string"
+                            },
+                            "dns_server": {
+                              "type": "string"
+                            },
+                            "endpoint": {
+                              "type": "string"
+                            },
+                            "keepalive": {
+                              "type": "string"
+                            },
+                            "public_key": {
+                              "type": "string"
+                            },
+                            "has_preshared_key": {
+                              "type": "boolean"
+                            },
+                            "current_endpoint": {
+                              "type": "string"
+                            },
+                            "last_handshake": {
+                              "type": "string",
+                              "description": "Text des CloudRouters, z. B. `22s`"
+                            },
+                            "traffic_bytes": {
+                              "type": "object",
+                              "properties": {
+                                "in": {
+                                  "type": "number"
+                                },
+                                "out": {
+                                  "type": "number"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "port_forwards": {
+                        "type": "array",
+                        "items": {
+                          "type": "object"
+                        },
+                        "description": "Portmappings des Gateways (verwaltet im Portal von ipv64.net)"
+                      }
+                    }
+                  }
+                },
+                "routes": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "destination": {
+                        "type": "string"
+                      },
+                      "gateway": {
+                        "type": "string"
+                      },
+                      "distance": {
+                        "type": "integer"
+                      },
+                      "peer": {
+                        "type": "string",
+                        "description": "Kennung des Peers; leer = Route des Systems"
+                      },
+                      "system": {
+                        "type": "boolean"
+                      },
+                      "disabled": {
+                        "type": "boolean"
+                      },
+                      "state": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "public_ips": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "integer"
+                      },
+                      "ip": {
+                        "type": "string"
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "ipv4",
+                          "ipv6"
+                        ]
+                      },
+                      "disabled": {
+                        "type": "boolean"
+                      },
+                      "state": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "peer_follow": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "auto",
+                "manual"
+              ]
+            },
+            "description": "Peers am CloudRouter der Cloud-Verbindung: `auto` = Node64 zieht ihre AllowedIPs dem Routing nach, `manual` = von Hand gesetzt. Der eigene Peer und Cloud-Profile eigener Geräte fehlen (die verwaltet Node64 ohnehin)."
+          }
+        },
+        "description": "Stand des CloudRouter64, wie Node64 ihn zuletzt bei ipv64 gelesen hat. Enthält keine privaten Schlüssel."
+      },
+      "VPN64Routing": {
+        "type": "object",
+        "properties": {
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "network": {
+                  "type": "string",
+                  "description": "Netz in CIDR-Schreibweise, z. B. `192.168.50.0/24`"
+                },
+                "kind": {
+                  "type": "string",
+                  "description": "`home` Heimnetz, `vpn` Netz eines VPN-Servers, `device` Netz hinter einem Gerät (von Hand), `gateway` Netz des Gateways am CloudRouter, `peer` Netz hinter einem Peer am CloudRouter, `cloud` von Hand in die Cloud-Verbindung",
+                  "enum": [
+                    "home",
+                    "vpn",
+                    "device",
+                    "gateway",
+                    "peer",
+                    "cloud"
+                  ]
+                },
+                "state": {
+                  "type": "string",
+                  "description": "`on`, `off` (abgewählt), `paused` (Route am CloudRouter aus), `confirm` (öffentliche Adressen: erst nach Bestätigung), `rejected`",
+                  "enum": [
+                    "on",
+                    "off",
+                    "paused",
+                    "confirm",
+                    "rejected"
+                  ]
+                },
+                "via": {
+                  "type": "string",
+                  "description": "worüber: Name des VPN-Servers, Geräts bzw. Peers"
+                },
+                "via_detail": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "Grund bei `rejected`"
+                },
+                "peer": {
+                  "type": "string",
+                  "description": "Kennung des Peers am CloudRouter (`peer`)"
+                },
+                "device": {
+                  "type": "string",
+                  "description": "Kennung des Geräts (`device`)"
+                },
+                "manual": {
+                  "type": "boolean",
+                  "description": "von Hand gesetzt, lässt sich entfernen"
+                },
+                "routed": {
+                  "type": "boolean",
+                  "description": "nur `cloud`: der CloudRouter kennt den Weg zu einem Peer"
+                }
+              }
+            }
+          }
+        },
+        "description": "Routing-Tabelle dieser Node (Reiter Routing): wohin sie welches Netz schickt"
+      },
+      "VPN64RouteInput": {
+        "type": "object",
+        "properties": {
+          "network": {
+            "type": "string",
+            "description": "Netz in CIDR-Schreibweise, z. B. `192.168.50.0/24`"
+          },
+          "device": {
+            "type": "string",
+            "description": "Kennung eines Geräts an einem VPN-Server: die Node schickt das Netz zu diesem Gerät"
+          },
+          "peer": {
+            "type": "string",
+            "description": "Kennung eines Peers am CloudRouter der Cloud-Verbindung: legt dort die Route an (Auftrag). Der eigene Peer der Node: meldet das Netz über sie."
+          }
+        },
+        "description": "Ohne `device` und `peer`: das Netz nur von dieser Node in die Cloud-Verbindung schicken.",
+        "required": [
+          "network"
+        ]
+      },
+      "VPN64LocalNetworks": {
+        "type": "object",
+        "properties": {
+          "known": {
+            "type": "boolean",
+            "description": "false: der Stand des CloudRouters ist noch nicht gelesen"
+          },
+          "networks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "network": {
+                  "type": "string"
+                },
+                "peer": {
+                  "type": "string",
+                  "description": "Peer, zu dem die Route am CloudRouter zeigt"
+                },
+                "local": {
+                  "type": "string",
+                  "description": "was diese Node damit macht",
+                  "enum": [
+                    "self",
+                    "always",
+                    "on",
+                    "off",
+                    "paused",
+                    "confirm",
+                    "rejected"
+                  ]
+                },
+                "announced": {
+                  "type": "string",
+                  "description": "`manual` = von Hand über den Peer dieser Node gemeldet"
+                },
+                "manual": {
+                  "type": "boolean",
+                  "description": "lokale Route von Hand"
+                },
+                "routed": {
+                  "type": "boolean"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "VPN64HomeRoutes": {
+        "type": "object",
+        "properties": {
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "network": {
+                  "type": "string"
+                },
+                "gateway": {
+                  "type": "string",
+                  "description": "Adresse der Node im Heimnetz: dorthin muss der Router das Netz schicken"
+                },
+                "server": {
+                  "type": "string",
+                  "description": "Name des VPN-Servers (NAT aus); fehlt = Netz hinter der Cloud-Verbindung"
+                },
+                "state": {
+                  "type": "string",
+                  "description": "Ergebnis der letzten Prüfung",
+                  "enum": [
+                    "ok",
+                    "missing",
+                    "unknown"
+                  ]
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "bei `unknown`: `v6`, `bridge`, `gateway`, `silent`, `pending`, `unsupported`"
+                }
+              }
+            }
+          },
+          "checked": {
+            "type": "string",
+            "description": "letzte Prüfung"
+          },
+          "router": {
+            "type": "string",
+            "description": "der gefragte Router (Standard-Gateway)"
+          },
+          "port": {
+            "type": "integer",
+            "description": "Port, auf dem er antwortet"
+          }
+        },
+        "description": "Routen, die der Router zu Hause braucht"
       }
     }
   },
@@ -18309,7 +19366,7 @@
                     "items": {
                       "type": "string"
                     },
-                    "description": "Bereiche aus GET /mcp: node, healthchecks, monitor64, ipam64, dns64, proxy64, honeypot, sonar64, dyndns, certs, notifications, audit (je nur lesen)"
+                    "description": "Bereiche aus GET /mcp: node, healthchecks, monitor64, ipam64, vpn64, dns64, proxy64, honeypot, sonar64, dyndns, certs, notifications, audit (je nur lesen)"
                   }
                 },
                 "required": [
@@ -36539,6 +37596,1418 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/status": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Zustand von VPN64",
+        "description": "Voraussetzungen, Adresse von außen, Heimnetze und alle VPN-Server mit ihren Geräten.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Status"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/settings": {
+      "put": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Adresse von außen und Heimnetze setzen",
+        "description": "Geräte, die schon eingerichtet sind, behalten ihre Konfiguration, bis sie sie neu einlesen. Antwort wie `GET /vpn64/status`.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endpoint": {
+                    "type": "string",
+                    "description": "Name oder IP ohne Port, z. B. `zuhause.ipv64.net`"
+                  },
+                  "home_nets": {
+                    "type": "string",
+                    "description": "Liste in CIDR, durch Komma oder Leerzeichen getrennt; leer = wieder ermitteln"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Status"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/servers": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "VPN-Server mit Geräten",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VPN64Server"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "VPN-Server anlegen",
+        "description": "Ein leerer Körper `{}` genügt: Node64 wählt Namen, Netz und Port.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VPN64ServerInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Server"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/servers/{uid}": {
+      "put": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "VPN-Server ändern",
+        "description": "Ändert sich das Netz oder der Port, brauchen die Geräte eine neue Konfiguration.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung des VPN-Servers"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VPN64ServerInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Server"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "VPN-Server löschen",
+        "description": "Samt seinen Geräten; Cloud-Profile der Geräte werden am CloudRouter entfernt.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung des VPN-Servers"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gelöscht"
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/servers/{uid}/rotate-key": {
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Schlüssel des VPN-Servers erneuern",
+        "description": "Alle Geräte brauchen danach eine neue Konfiguration.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung des VPN-Servers"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Server"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/servers/{uid}/devices": {
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Gerät hinzufügen",
+        "description": "Node64 vergibt die nächste freie Adresse und erzeugt die Schlüssel (außer mit `public_key`). Die Konfiguration holt `GET /vpn64/devices/{uid}/config`.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung des VPN-Servers"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VPN64DeviceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Angelegt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Device"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/devices/{uid}": {
+      "put": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Gerät ändern",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung des Geräts"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VPN64DeviceInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Device"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Gerät löschen",
+        "description": "Ein Cloud-Profil des Geräts wird am CloudRouter entfernt.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung des Geräts"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gelöscht"
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/devices/{uid}/rotate-keys": {
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Schlüssel des Geräts erneuern",
+        "description": "Das Gerät braucht danach eine neue Konfiguration.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung des Geräts"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Device"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/devices/{uid}/config": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Konfiguration eines Geräts (mit privatem Schlüssel)",
+        "description": "Nur für Administratoren; jeder Abruf steht im Audit-Log. Mit `Accept: text/plain` als WireGuard-Datei, sonst als JSON. `Cache-Control: no-store`. Nicht über MCP. 400 `invalid_way`, wenn das Gerät nur den Weg über den CloudRouter hat.",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung des Geräts"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "uid": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "has_private_key": {
+                      "type": "boolean"
+                    },
+                    "config": {
+                      "type": "string",
+                      "description": "WireGuard-Konfiguration"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/cloud": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Stand des CloudRouter64 und Aufträge",
+        "description": "Nur lesen: CloudRouter, VPN Gateways, Peers, Routen und öffentliche IPs des ipv64-Accounts, wie Node64 sie zuletzt gelesen hat (Zwischenspeicher 15 s). CloudRouter, Gateways, Peers und Routen ändert die Oberfläche von Node64 oder die API von ipv64.net (v2); Routen dieser Node gehen über `/vpn64/routing`.",
+        "parameters": [
+          {
+            "name": "fresh",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            },
+            "description": "`1` = jetzt bei ipv64 neu lesen"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Cloud"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/cloud/jobs/{id}/{action}": {
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Auftrag fortsetzen, abbrechen oder aus der Liste nehmen",
+        "description": "`retry` setzt einen stehenden Auftrag (`failed`) fort, `cancel` bricht ihn ab und räumt weg, was er schon angelegt hat, `dismiss` nimmt einen beendeten aus der Liste. Antwort wie `GET /vpn64/cloud`. 409 `job_state`, wenn der Auftrag dafür nicht im passenden Zustand ist.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Nummer des Auftrags"
+          },
+          {
+            "name": "action",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "retry",
+                "cancel",
+                "dismiss"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Cloud"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/cloud/peers/{id}/follow": {
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "AllowedIPs eines Peers dem Routing folgen lassen",
+        "description": "Für Peers am CloudRouter der Cloud-Verbindung, deren Liste von Hand gesetzt ist: setzt die AllowedIPs auf das Netz des Gateways und alle Routen des CloudRouters und zieht sie künftig nach. Das Gerät muss seine Konfiguration danach neu einlesen. 200, wenn die Liste schon stimmt; sonst 202 mit dem Auftrag.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Kennung des Peers"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "peer": {
+                      "type": "string"
+                    },
+                    "follow": {
+                      "type": "string",
+                      "enum": [
+                        "auto"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Auftrag angenommen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "integer",
+                      "description": "Nummer des Auftrags"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "description": "Art des Auftrags"
+                    },
+                    "steps": {
+                      "type": "integer",
+                      "description": "Zahl der Schritte"
+                    }
+                  },
+                  "description": "Angenommener Auftrag am CloudRouter. Er läuft im Hintergrund (je Schritt typisch 10–40 s); der Fortschritt steht in `GET /vpn64/cloud` unter `jobs`."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/uplink": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Cloud-Verbindung dieser Node",
+        "description": "Zustand aus dem Kernel und – soweit zuletzt gelesen – vom CloudRouter.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Uplink"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Node64 mit dem CloudRouter verbinden",
+        "description": "Genau eines von: `new_router` (neuen CloudRouter samt Gateway anlegen), `gateway` (eigenen Peer an diesem Gateway anlegen) oder `peer` (vorhandenen Peer übernehmen: „Das ist diese Node64“). Braucht den ipv64-Key der Node. Läuft als Auftrag.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "new_router": {
+                    "type": "string",
+                    "description": "Name des neuen CloudRouters"
+                  },
+                  "gateway": {
+                    "type": "string",
+                    "description": "Kennung eines VPN Gateways"
+                  },
+                  "peer": {
+                    "type": "string",
+                    "description": "Kennung eines vorhandenen Peers"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Auftrag angenommen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "integer",
+                      "description": "Nummer des Auftrags"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "description": "Art des Auftrags"
+                    },
+                    "steps": {
+                      "type": "integer",
+                      "description": "Zahl der Schritte"
+                    }
+                  },
+                  "description": "Angenommener Auftrag am CloudRouter. Er läuft im Hintergrund (je Schritt typisch 10–40 s); der Fortschritt steht in `GET /vpn64/cloud` unter `jobs`."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Schalter der Cloud-Verbindung",
+        "description": "`nat` und `portmap`; was fehlt, bleibt. 404 ohne Cloud-Verbindung.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "nat": {
+                    "type": "boolean"
+                  },
+                  "portmap": {
+                    "type": "boolean",
+                    "description": "Verkehr über ein Portmapping des CloudRouters durchlassen"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Uplink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Cloud-Verbindung trennen",
+        "description": "Entfernt den Peer der Node und ihre Routen am CloudRouter. Läuft als Auftrag.",
+        "responses": {
+          "202": {
+            "description": "Auftrag angenommen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "integer",
+                      "description": "Nummer des Auftrags"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "description": "Art des Auftrags"
+                    },
+                    "steps": {
+                      "type": "integer",
+                      "description": "Zahl der Schritte"
+                    }
+                  },
+                  "description": "Angenommener Auftrag am CloudRouter. Er läuft im Hintergrund (je Schritt typisch 10–40 s); der Fortschritt steht in `GET /vpn64/cloud` unter `jobs`."
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/uplink/networks": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Netze am CloudRouter und was diese Node damit macht",
+        "description": "Die Routen des CloudRouters, an dem die Node hängt, und die von Hand gesetzten lokalen Routen. 404 ohne Cloud-Verbindung.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64LocalNetworks"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Lokale Route schalten, bestätigen, von Hand setzen oder ein Netz melden",
+        "description": "`enabled`: lokale Route zu diesem Netz an oder aus. `confirmed`: ein Netz mit öffentlichen Adressen annehmen. `manual`: lokale Route von Hand setzen (true) oder entfernen (false). `announce`: das Netz am CloudRouter über den Peer dieser Node melden (true) oder zurücknehmen (false).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "network": {
+                    "type": "string",
+                    "description": "Netz in CIDR-Schreibweise, z. B. `192.168.50.0/24`"
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "confirmed": {
+                    "type": "boolean"
+                  },
+                  "manual": {
+                    "type": "boolean"
+                  },
+                  "announce": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "network"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64LocalNetworks"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/routing": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Routing-Tabelle dieser Node",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Routing"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Route von Hand setzen",
+        "description": "Zu einem Gerät an einem VPN-Server (200 mit der Tabelle), über einen Peer am CloudRouter (202 mit dem Auftrag) oder nur in die Cloud-Verbindung (200 mit der Tabelle).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VPN64RouteInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Routing"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Auftrag angenommen",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "job": {
+                      "type": "integer",
+                      "description": "Nummer des Auftrags"
+                    },
+                    "kind": {
+                      "type": "string",
+                      "description": "Art des Auftrags"
+                    },
+                    "steps": {
+                      "type": "integer",
+                      "description": "Zahl der Schritte"
+                    }
+                  },
+                  "description": "Angenommener Auftrag am CloudRouter. Er läuft im Hintergrund (je Schritt typisch 10–40 s); der Fortschritt steht in `GET /vpn64/cloud` unter `jobs`."
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Route von Hand entfernen",
+        "description": "Mit `device`: die Route zu diesem Gerät; ohne: die lokale Route in die Cloud-Verbindung. Routen am CloudRouter entfernt die Oberfläche bzw. die API von ipv64.net.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "network": {
+                    "type": "string",
+                    "description": "Netz in CIDR-Schreibweise, z. B. `192.168.50.0/24`"
+                  },
+                  "device": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "network"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Routing"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Fehler",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/routes": {
+      "get": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Routen für den Router zu Hause",
+        "description": "Netze hinter der Cloud-Verbindung und VPN-Netze ohne NAT, mit dem Ergebnis der letzten Prüfung.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64HomeRoutes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/vpn64/routes/check": {
+      "post": {
+        "tags": [
+          "VPN64"
+        ],
+        "summary": "Routen im Router zu Hause prüfen",
+        "description": "Fragt den Router mit einer Absender-Adresse aus dem jeweiligen Netz (nur IPv4, nur im Host-Netz). Dauert einige Sekunden.",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VPN64HomeRoutes"
                 }
               }
             }

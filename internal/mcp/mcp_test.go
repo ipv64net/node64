@@ -198,6 +198,8 @@ var sampleArgs = map[string][]map[string]any{
 	"ipam64_available":     {{"prefix": "192.168.1.0/24"}},
 	"ipam64_addresses":     {{}, {"prefix": "192.168.1.0/24", "query": "nas"}},
 	"list_status_pages":    {{}, {"page": "main"}},
+	"vpn64_overview":       {{}, {"server": "Familie", "connected_only": true}},
+	"vpn64_cloud":          {{}, {"fresh": true}},
 }
 
 func callTool(t *testing.T, cs *sdk.ClientSession, name string, args map[string]any) (string, *sdk.CallToolResult) {
@@ -231,7 +233,7 @@ func TestToolsAndSecrets(t *testing.T) {
 			t.Errorf("%s: no input schema", tool.Name)
 		}
 	}
-	if len(names) != len(Tools()) || len(names) != 48 {
+	if len(names) != len(Tools()) || len(names) != 51 {
 		t.Fatalf("tools: %d %v", len(names), names)
 	}
 	for _, tool := range Tools() {
