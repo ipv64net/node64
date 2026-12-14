@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+## 1.7.26 – 2026-12-14
+
 - VPN64: neuer Reiter *VPN-Client* – Node64 verbindet sich als Client mit einem anderen WireGuard-Server (zweite Node64, FRITZ!Box, Server): Konfiguration einfügen, fertig. Damit lassen sich zwei oder mehr Node64 direkt verbinden (Site-to-Site). Beim Anlegen eines Geräts lässt sich jetzt auch dessen eigener öffentlicher Schlüssel eintragen.
 
 ## 1.7.25 – 2026-12-14

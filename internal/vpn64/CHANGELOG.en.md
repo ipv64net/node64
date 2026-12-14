@@ -1,6 +1,6 @@
 # VPN64 – Changelog
 
-## 0.18.0 – unreleased
+## 0.18.0 – 2026-12-14
 
 - New tab *VPN client*: this Node64 connects as a client to another WireGuard server – a second Node64, a FRITZ!Box or a server. Paste the configuration (or choose a file), done: its own interface, state, traffic and the networks behind the other side. This connects two or more Node64 directly (site-to-site): add a device on the reachable node and paste its configuration on the other one.
 - Node64 never takes over networks of the other side blindly: no default route (*everything into the tunnel* does not apply to the node itself), nothing that belongs to this node, public networks only after confirmation. They are shown on the tab *Routing*, on the cards of the overview and in *Routes on the home router*.

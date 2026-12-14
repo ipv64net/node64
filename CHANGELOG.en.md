@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+## 1.7.26 – 2026-12-14
+
 - VPN64: new tab *VPN client* – Node64 connects as a client to another WireGuard server (second Node64, FRITZ!Box, server): paste the configuration, done. This connects two or more Node64 directly (site-to-site). When adding a device its own public key can now be entered as well.
 
 ## 1.7.25 – 2026-12-14
