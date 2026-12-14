@@ -9,7 +9,7 @@ import (
 	"github.com/ipv64net/node64/internal/module"
 )
 
-// Routen im Router zu Hause (Karte unter Einstellungen): welche Routen der Router braucht - die Netze hinter der
+// Routen im Router zu Hause (Karte im Reiter Routing): welche Routen der Router braucht - die Netze hinter der
 // Cloud-Verbindung und die VPN-Netze der VPN-Server ohne NAT - und die Pruefung, ob sie sitzen. Dazu die Ansicht
 // direkt verbundener Standorte fuer die Karten der Uebersicht (das direkte Verbinden selbst hat zurzeit keine
 // Oberflaeche; direct.go ruht).
@@ -19,10 +19,7 @@ func (m *Module) routesRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("POST /vpn64/routes/check", page(m.postRoutesCheck))
 }
 
-const (
-	settingsPath = "/vpn64/settings"
-	routesPath   = settingsPath + "#vpn64-home-routes"
-)
+const routesPath = routingPath + "#vpn64-home-routes"
 
 type siteNetView struct {
 	Net   string

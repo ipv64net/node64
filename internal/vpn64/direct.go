@@ -293,6 +293,12 @@ func (s *Store) DeleteLink(ctx context.Context, uid string) error {
 	return nil
 }
 
+// SetDeviceNets speichert die Netze hinter einem Geraet (Routen zu ihm).
+func (s *Store) SetDeviceNets(ctx context.Context, uid string, nets []netip.Prefix) error {
+	_, err := s.core.Writer().ExecContext(ctx, `UPDATE vpn64_devices SET nets = ?, updated = ? WHERE uid = ?`, joinPrefixes(nets), toUnix(s.now().UTC()), uid)
+	return err
+}
+
 // SetSiteNets speichert, was der Standort an einem VPN-Server zuletzt gemeldet hat.
 func (s *Store) SetSiteNets(ctx context.Context, uid string, nets []netip.Prefix, synced time.Time) error {
 	_, err := s.core.Writer().ExecContext(ctx, `UPDATE vpn64_devices SET nets = ?, synced = ? WHERE uid = ? AND kind = ?`, joinPrefixes(nets), toUnix(synced), uid, KindSite)
@@ -363,8 +369,8 @@ func directNets(taken []netip.Prefix, devices []Device, links []Link, sel SiteSe
 		}
 	}
 	for _, d := range devices {
-		if d.IsSite() {
-			rate(d.UID, d.Nets, d.Active(now))
+		if len(d.Nets) > 0 || d.IsSite() { // Standorte und Geraete mit Netzen dahinter (Routen zu ihnen)
+			rate(d.UID, d.Nets, d.Active(now) && d.Direct())
 		}
 	}
 	for _, l := range links {
@@ -439,7 +445,7 @@ func (m *Module) sitePeers(servers []Server, devices []Device, links []Link) map
 		iface[s.UID] = s.IfName()
 	}
 	for _, d := range devices {
-		if d.IsSite() && !set(d.UID, stats[iface[d.Server]][d.PublicKey].Endpoint) {
+		if (d.IsSite() || len(d.Nets) > 0) && !set(d.UID, stats[iface[d.Server]][d.PublicKey].Endpoint) {
 			last(d.UID)
 		}
 	}
@@ -477,10 +483,8 @@ func (m *Module) directUses(ctx context.Context) []NetUse {
 	var out []NetUse
 	if devices, err := m.st.Devices(ctx, ""); err == nil {
 		for _, d := range devices {
-			if d.IsSite() {
-				for _, p := range d.Nets {
-					out = append(out, NetUse{p, "site:"})
-				}
+			for _, p := range d.Nets {
+				out = append(out, NetUse{p, "site:"})
 			}
 		}
 	}

@@ -362,14 +362,11 @@ func ClientAllowed(access string, s Server, home []netip.Prefix, sites ...netip.
 	return compact(append([]netip.Prefix{s.Net4, s.Net6}, home...))
 }
 
-// ServerAllowed: was der Server von diesem Geraet annimmt und zu ihm schickt - immer nur seine eigenen Adressen, bei
-// einem Standort dazu die angenommenen Netze dahinter.
+// ServerAllowed: was der Server von diesem Geraet annimmt und zu ihm schickt - seine eigenen Adressen und die
+// angenommenen Netze dahinter (Routen zu diesem Geraet, Reiter Routing).
 func ServerAllowed(s Server, d Device) []netip.Prefix {
 	a4, a6 := s.DeviceAddrs(d)
-	out := []netip.Prefix{a4, a6}
-	if d.IsSite() {
-		out = append(out, d.Accepted...)
-	}
+	out := append([]netip.Prefix{a4, a6}, d.Accepted...)
 	return compact(out)
 }
 

@@ -42,6 +42,9 @@ func (m *Module) apiRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("DELETE /api/vpn64/uplink", api(m.apiUplinkDisconnect))
 	mux.Handle("GET /api/vpn64/uplink/networks", api(m.apiLocalRoutes))
 	mux.Handle("PUT /api/vpn64/uplink/networks", api(m.apiLocalRouteSave))
+	mux.Handle("GET /api/vpn64/routing", api(m.apiRouting))
+	mux.Handle("POST /api/vpn64/routing", api(m.apiRoutingAdd))
+	mux.Handle("DELETE /api/vpn64/routing", api(m.apiRoutingDelete))
 	mux.Handle("GET /api/vpn64/routes", api(m.apiHomeRoutes))
 	mux.Handle("POST /api/vpn64/routes/check", api(m.apiHomeRoutesCheck))
 }
@@ -728,6 +731,103 @@ func (m *Module) apiUplinkDisconnect(w http.ResponseWriter, r *http.Request) {
 	}
 	m.audit(r, "vpn64.uplink_disconnect", UplinkName, "")
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID, "kind": j.Kind, "steps": j.Total()})
+}
+
+// apiRouting liefert die Routing-Tabelle dieser Node: je Zeile network, kind (home, vpn, device, gateway, peer, cloud),
+// via, state und - wenn von Hand gesetzt - manual.
+func (m *Module) apiRouting(w http.ResponseWriter, r *http.Request) {
+	rows, err := m.RoutingTable(r.Context())
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	out := make([]map[string]any, 0, len(rows))
+	for _, row := range rows {
+		e := map[string]any{"network": row.Net.String(), "kind": row.Kind, "state": row.State}
+		for k, v := range map[string]string{"via": row.Via, "via_detail": row.ViaSub, "reason": row.Why, "peer": row.Peer} {
+			if v != "" {
+				e[k] = v
+			}
+		}
+		if row.Kind == RouteDevice {
+			e["device"] = row.UID
+		}
+		if row.Manual {
+			e["manual"] = true
+		}
+		if row.Kind == RouteCloud {
+			e["routed"] = row.Routed
+		}
+		out = append(out, e)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"routes": out})
+}
+
+// routingIn: eine Route von Hand - zu einem Geraet an einem VPN-Server ("device"), ueber einen Peer am CloudRouter
+// ("peer": legt die Route am CloudRouter an) oder, ohne beides, in die Cloud-Verbindung.
+type routingIn struct {
+	Network string `json:"network"`
+	Device  string `json:"device"`
+	Peer    string `json:"peer"`
+}
+
+func (m *Module) apiRoutingAdd(w http.ResponseWriter, r *http.Request) {
+	var in routingIn
+	if !m.decode(w, r, &in) {
+		return
+	}
+	ctx := r.Context()
+	switch {
+	case in.Device != "":
+		d, p, err := m.AddDeviceRoute(ctx, in.Device, in.Network)
+		if err != nil {
+			m.cloudFail(w, err)
+			return
+		}
+		m.audit(r, "vpn64.device_save", d.Name, "route_add="+p.String())
+	case in.Peer != "":
+		up, ok, err := m.st.Uplink(ctx)
+		if err != nil || !ok {
+			m.cloudFail(w, ErrNoUplink)
+			return
+		}
+		j, err := m.CloudAddRoute(ctx, m.actor(r), up.Router, RouteInput{Destination: in.Network, Peer: in.Peer, Distance: 1})
+		if err != nil {
+			m.cloudFail(w, err)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{"job": j.ID, "kind": j.Kind, "steps": j.Total()})
+		return
+	default:
+		p, err := m.AddLocalRoute(ctx, in.Network)
+		if err != nil {
+			m.cloudFail(w, err)
+			return
+		}
+		m.audit(r, "vpn64.cloud_change", p.String(), "local_route_add")
+	}
+	m.apiRouting(w, r)
+}
+
+func (m *Module) apiRoutingDelete(w http.ResponseWriter, r *http.Request) {
+	var in routingIn
+	if !m.decode(w, r, &in) {
+		return
+	}
+	var err error
+	if in.Device != "" {
+		var d Device
+		if d, err = m.RemoveDeviceRoute(r.Context(), in.Device, in.Network); err == nil {
+			m.audit(r, "vpn64.device_save", d.Name, "route_delete="+in.Network)
+		}
+	} else if err = m.RemoveLocalRoute(r.Context(), in.Network); err == nil {
+		m.audit(r, "vpn64.cloud_change", in.Network, "local_route_delete")
+	}
+	if err != nil {
+		m.cloudFail(w, err)
+		return
+	}
+	m.apiRouting(w, r)
 }
 
 // apiLocalRoutes liefert die Routen des CloudRouters, an dem diese Node haengt, mit dem, was diese Node damit macht:

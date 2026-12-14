@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -115,13 +114,14 @@ func (m *Module) uplinkView(ctx context.Context) *uplinkView {
 // topoPeer ist eine Karte in der Spalte "Ueber den Cloud Router": ein eigenes Geraet mit Cloud-Profil oder ein
 // anderer Peer am Gateway.
 type topoPeer struct {
-	ID    string
-	Name  string
-	Icon  string
-	Sub   string
-	Href  string
-	Dot   string
-	State string // on, off, wait, disabled (Textschluessel vpn64.topo.peer_<state>)
+	ID     string
+	Name   string
+	Icon   string
+	Sub    string
+	Routes string // Netze hinter dem Peer (kurz)
+	Href   string
+	Dot    string
+	State  string // on, off, wait, disabled (Textschluessel vpn64.topo.peer_<state>)
 }
 
 // hybridTopo stellt die Uebersicht auf vier Spalten um, sobald es eine Cloud-Verbindung gibt: links, was direkt
@@ -129,6 +129,13 @@ type topoPeer struct {
 // ueber den Cloud Router kommt.
 func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudState) {
 	t.Hybrid, t.Uplink = true, up
+	var ann []string
+	for _, n := range up.Routes {
+		if !n.Missing {
+			ann = append(ann, n.Net)
+		}
+	}
+	t.Announced = shortNets(ann)
 	var left []deviceView
 	var right []topoPeer
 	own := map[string]bool{up.Peer: true}
@@ -172,10 +179,7 @@ func hybridTopo(t *topology, servers []serverView, up *uplinkView, cs *CloudStat
 					tp.Icon = "bi-buildings"
 				}
 				if n := siteNets[p.ID]; len(n) > 0 { // Peer mit Netzen dahinter: seine Netze zeigen
-					tp.Icon, tp.Sub = "bi-buildings", n[0]
-					if len(n) > 1 {
-						tp.Sub += " +" + strconv.Itoa(len(n)-1)
-					}
+					tp.Icon, tp.Routes = "bi-buildings", shortNets(n)
 				}
 				switch {
 				case p.Disabled:

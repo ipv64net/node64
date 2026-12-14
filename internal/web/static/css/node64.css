@@ -396,6 +396,8 @@ a.vpn-card:hover .vpn-cn, a.vpn-card:hover .vpn-cs { text-decoration: none; }
 .vpn-ct { display: flex; align-items: center; gap: .45rem; font-weight: 600; min-width: 0; }
 .vpn-cn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 auto; }
 .vpn-cs { font-size: .8rem; color: var(--bs-secondary-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vpn-rt { color: var(--bs-body-color); font-size: .75rem; }
+.vpn-rt .bi { color: var(--n64-accent, var(--bs-primary)); }
 .vpn-ln { fill: none; stroke: var(--n64-border-strong, var(--bs-border-color)); stroke-width: 1.5; stroke-dasharray: 4 5; }
 .vpn-ln.on { stroke: var(--bs-success); stroke-dasharray: none; }
 .vpn-bub { position: absolute; z-index: 2; width: 1.5rem; height: 1.5rem; margin: -.75rem 0 0 -.75rem; border-radius: 50%; border: 1px solid var(--n64-border, var(--bs-border-color)); background: var(--bs-body-bg); display: grid; place-items: center; }

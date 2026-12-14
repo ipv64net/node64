@@ -26,8 +26,6 @@
 	</div>
 </div>
 
-{{if $d.HomeRoutes.Routes}}{{template "vpn64-homeroutes" (dict "V" . "R" $d.HomeRoutes "ReadOnly" $d.ReadOnly "Bridge" $d.Bridge)}}{{end}}
-
 <div class="card mb-3" id="vpn64-prereq">
 	<div class="card-header d-flex flex-wrap align-items-center gap-2">
 		<span class="me-auto"><i class="bi bi-clipboard-check text-primary"></i> {{.T "vpn64.prereq.title"}}</span>

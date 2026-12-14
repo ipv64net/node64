@@ -98,6 +98,7 @@ type deviceView struct {
 	SiteNode     bool   // ... dessen Gegenstelle eine Node64 ist (Einladung)
 	SitePending  bool   // ... und die Einladung ist noch nicht eingeloest
 	SiteNets     string // Netze dahinter
+	Routes       string // Netze, die diese Node zu diesem Geraet schickt (Routen, kurz: erstes Netz und Anzahl)
 }
 
 // serverView ist ein VPN-Server mit seinen Geraeten fuer die Seiten (ohne Schluessel).
@@ -130,12 +131,13 @@ type topoLink struct {
 
 // topology: was die Uebersicht zeichnet.
 type topology struct {
-	Devices []deviceView // gezeigte Geraete (verbundene zuerst)
-	More    int          // weitere, nicht gezeigte
-	Home    string       // Zustand der Karte Heimnetz ("" = keine Linie dorthin)
-	Inet    string       // Zustand der Karte Internet
-	Links   string       // JSON fuer vpn64.js
-	Direct  []directView // Standorte, zu denen diese Node die Verbindung selbst aufbaut (n64s2s<n>)
+	Devices   []deviceView // gezeigte Geraete (verbundene zuerst)
+	More      int          // weitere, nicht gezeigte
+	Home      string       // Zustand der Karte Heimnetz ("" = keine Linie dorthin)
+	Inet      string       // Zustand der Karte Internet
+	Links     string       // JSON fuer vpn64.js
+	Announced string       // was diese Node am CloudRouter meldet (kurz)
+	Direct    []directView // Standorte, zu denen diese Node die Verbindung selbst aufbaut (n64s2s<n>)
 	// mit Cloud-Verbindung (hybridui.go): vier Spalten
 	Hybrid     bool
 	Uplink     *uplinkView
@@ -170,7 +172,6 @@ type pageData struct {
 	CloudBusy    bool              // am Cloud Router laeuft ein Auftrag
 	Uplink       *uplinkView       // Cloud-Verbindung dieser Node (nil = keine): dann gibt es den Weg ueber den Cloud Router
 	Ways         []string
-	HomeRoutes   homeRoutesView // Routen im Router zu Hause (nur Reiter Einstellungen)
 }
 
 // Crumb liefert die letzte Stufe der Brotkrumen.
@@ -232,6 +233,7 @@ func toDeviceView(d DeviceStatus, hasKey bool, loc *time.Location) deviceView {
 	if c := d.Cloud; c != nil {
 		v.CloudPeer, v.Cloud4, v.Cloud6, v.CloudOn, v.CloudPending, v.CloudLost, v.CloudLast = c.Peer, c.Addr4, c.Addr6, c.Connected, c.Pending, c.Lost, c.Last
 	}
+	v.Routes = shortNets(prefixStrings(d.Device.Nets))
 	if d.Device.IsSite() { // ein anderer Standort an diesem VPN-Server
 		v.Site, v.SiteNode, v.SitePending, v.SiteNets, v.Icon = true, d.Device.SyncHash != "", d.Device.Pending, joinPrefixes(d.Device.Nets), "bi-buildings"
 	}
@@ -363,6 +365,17 @@ func buildTopo(servers []serverView) topology {
 	return t
 }
 
+// shortNets: das erste Netz und, wie viele es noch gibt ("192.168.100.0/24 +1").
+func shortNets(nets []string) string {
+	if len(nets) == 0 {
+		return ""
+	}
+	if len(nets) == 1 {
+		return nets[0]
+	}
+	return nets[0] + " +" + strconv.Itoa(len(nets)-1)
+}
+
 // directTopo ergaenzt die Uebersicht um die Verbindungen, die diese Node selbst zu anderen Standorten aufbaut: links
 // der Standort, in der Mitte die Verbindung, von dort (ohne Cloud-Verbindung) die Linie ins Heimnetz - was vom
 // anderen Standort kommt, erreicht das Heimnetz. Standorte an einem VPN-Server stehen schon bei dessen Geraeten.
@@ -452,9 +465,6 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 	}
 	if direct, err := m.DirectSites(ctx); err == nil {
 		directTopo(&d.Topo, direct)
-	}
-	if tab == "settings" {
-		d.HomeRoutes = m.homeRoutesView(ctx)
 	}
 	if cs := m.CloudPeek(ctx); cs != nil {
 		for _, cr := range cs.Routers {

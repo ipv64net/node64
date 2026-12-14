@@ -394,7 +394,7 @@ func (m *Module) Sync(ctx context.Context) {
 	}
 	rated := m.rateDirect(ctx, servers, devices, links) // Netze direkt verbundener Standorte: nie blind uebernehmen
 	for i := range devices {
-		if devices[i].IsSite() {
+		if devices[i].IsSite() || len(devices[i].Nets) > 0 {
 			devices[i].Accepted = acceptedNets(rated[devices[i].UID])
 		}
 	}
@@ -431,9 +431,7 @@ func (m *Module) Sync(ctx context.Context) {
 	}
 	for _, st := range states {
 		for _, d := range st.Devices {
-			if d.IsSite() {
-				nets.Sites = append(nets.Sites, d.Accepted...)
-			}
+			nets.Sites = append(nets.Sites, d.Accepted...)
 		}
 	}
 	var own []netip.Addr // eigene Adressen in den Tunneln: nie Absender einer Probe

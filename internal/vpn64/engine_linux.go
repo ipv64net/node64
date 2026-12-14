@@ -130,9 +130,7 @@ func (e *kernelEngine) applyServer(wc *wgctrl.Client, st ServerState) error {
 	// Netze hinter Standorten an diesem Server: je Netz eine Route ueber die Schnittstelle
 	var siteNets []netip.Prefix
 	for _, d := range st.Devices {
-		if d.IsSite() {
-			siteNets = append(siteNets, d.Accepted...)
-		}
+		siteNets = append(siteNets, d.Accepted...)
 	}
 	defer func() {
 		if err := e.applyRoutes(link, siteNets, []netip.Prefix{s.Addr4(), s.Addr6()}); err != nil {

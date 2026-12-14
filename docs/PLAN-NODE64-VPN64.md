@@ -993,6 +993,7 @@ Baum teilen). Testnode: Container `node64-vpn64` auf der agentbox, Port 8094, Ho
 | 2026-11-22 | **V4 Teil 2 – Standorte direkt, per Einladung (VPN64 0.7.0).** Einladung erstellen und einfügen, eigene Schnittstelle `n64s2s<n>`, Abgleich der Netze durch den Tunnel, Router ohne Node64, Bereich *Direkt verbunden*, API `/api/vpn64/sites/direct`. Einzelheiten in 19.9. | siehe `git log` |
 | 2026-11-23 | **Reste aus V4 (VPN64 0.8.0).** Routen im Router prüfen (`routecheck.go`: Liste, Proben mit Marke und `snat`, Ergebnis je Route, Knopf im Reiter *Standorte*, API `/api/vpn64/sites/routes`), Karten für selbst aufgebaute Verbindungen in der Übersicht. Beim Prüfen gefunden und behoben: Abgleiche laufen nacheinander; ein Netz mit der Adresse der Gegenstelle wird nicht angenommen. Einzelheiten in 19.10. | siehe `git log` |
 | 2026-11-25 | **Umbau der Oberfläche nach der ersten Durchsicht von Dennis (VPN64 0.9.0).** Schreibweise CloudRouter64; Reiter *Standorte* und direktes Verbinden ohne Oberfläche und API; OSPF und Portmapping ohne Oberfläche; Cloud-Verbindung als Knopf oben rechts mit Dialog; lokale Routen (Spalte *Diese Node64*); Routen-Karte unter *Einstellungen*; neuer Hover der Karten. Einzelheiten in 19.11. | siehe `git log` |
+| 2026-12-14 | **Reiter Routing (VPN64 0.12.0).** Eigener Reiter für alles zum Routing: Routing-Tabelle der Node (`routing.go`), Routen zu einem Gerät an einem VPN-Server (Netze hinter jedem Gerät, bisher nur bei den ruhenden Standorten), Routen des CloudRouters und Routen für den Router zu Hause dorthin umgezogen, Netze an den Karten der Übersicht. Einzelheiten in 19.12. | siehe `git log` |
 
 ### 19.1 Prüfung von Teil 2 auf der Testnode (Host-Netz, echte WireGuard-Clients in Containern)
 
@@ -1323,5 +1324,36 @@ Geprüft: `TestLocalRoutesPage` (Seite, Formulare, API, Kernel-Seite der Cloud-V
 `TestOverviewLinks`, `TestCloudPages`, `TestHybridPages`; ganze Testreihe und Race-Detektor unter Linux; Seiten auf
 der Testnode angesehen.
 
-**Als Nächstes:** Dennis sieht sich den Umbau auf der Testnode 8094 an; dann nach `main` übernehmen (Ansage von
+### 19.12 Reiter Routing (VPN64 0.12.0)
+
+Dennis am 2026-12-14: Lokale VPN-Server und die Verwaltung des CloudRouters sind je für sich klar; unübersichtlich
+war nur das Routing. Deshalb ein eigener Reiter, in dem „das globale Routing dieser Instanz“ steht: eine
+Routing-Tabelle, in der sich Routen definieren lassen – ein entferntes Netz über ein Gateway weiterleiten, die
+Routen des CloudRouters bearbeiten, und vom lokalen VPN-Server aus „schick dem verbundenen Client bitte
+192.168.100.0/24“. Dazu soll die grafische Übersicht zeigen, wohin welches Netz fließt.
+
+Gebaut:
+
+- **Reiter *Routing*** (`routingui.go`, `routing.html`) mit drei Teilen: Routing-Tabelle dieser Node, Routen je
+  CloudRouter, Routen im Router zu Hause (mit *Routen prüfen*). Die Routen-Tabelle im Reiter *CloudRouter64* und die
+  Karte unter *Einstellungen* sind dorthin umgezogen; der Reiter *CloudRouter64* verweist nur noch darauf.
+- **Routing-Tabelle dieser Node** (`routing.go`, `RoutingTable`): eine Zeile je Netz mit „Über“ – Heimnetz,
+  VPN-Server, Gerät an einem VPN-Server, Netz des Gateways, Peer am CloudRouter, Cloud-Verbindung – und „von
+  selbst“ bzw. „von Hand“. Ein Formular für alle Routen von Hand (Ziel-Netz, Über).
+- **Route zu einem Gerät:** Die Netze hinter einem Eintrag (`nets` der Geräte, bisher nur für die ruhenden
+  Standorte) gelten jetzt für jedes Gerät mit direktem Weg: AllowedIPs und Route am VPN-Server, Regeln mit
+  derselben Auswahl wie das Gerät selbst, Einordnung wie bei den Standorten (nie eigene Netze, nie doppelt).
+- **Übersicht:** Zeile mit Wegweiser an den Karten – am Gerät und am Peer die Netze dahinter, an der
+  Cloud-Verbindung die gemeldeten Netze.
+
+Entscheidungen: Ein Netz läuft nur über einen Weg (kein zweites Gerät, nicht zugleich hinter der
+Cloud-Verbindung). Die Standardroute lässt sich nicht verlegen. „Über ein anderes Gateway“ heißt hier: ein Gerät
+am VPN-Server oder ein Peer am CloudRouter – **ein Gateway im Heimnetz (eine IP-Adresse im LAN als nächster
+Sprung) gibt es nicht**; das würde die Routing-Tabelle des Hosts selbst ändern und ist bewusst nicht gebaut.
+
+Geprüft: `TestDeviceRoutes`, `TestRoutingPage`; ganze Testreihe und Race-Detektor unter Linux; Seiten angesehen.
+Nicht geprüft: eine Route zu einem echten Gerät, das ein Netz dahinter weiterleitet (nur Kernel-Seite der Node im
+Nachbau).
+
+**Als Nächstes:** Dennis sieht sich den Reiter auf der Testnode 8091 an; dann nach `main` übernehmen (Ansage von
 Dennis) und der Sitzung „Node64 Webseite“ den Commit für die Doku auf node64.de nennen.

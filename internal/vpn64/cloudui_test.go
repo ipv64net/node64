@@ -192,11 +192,12 @@ func TestCloudPages(t *testing.T) {
 	// Route: Pruefung, anlegen, in der Routing-Hilfe des Peers; aus- und einschalten
 	w.post("/vpn64/cloud/routers/"+rid+"/routes", url.Values{"destination": {"10.7.0.64/26"}, "peer": {pid}, "distance": {"1"}})
 	w.page("/vpn64/cloud", "alert-danger", "überschneidet sich mit dem Netz eines Gateways")
-	if loc := w.post("/vpn64/cloud/routers/"+rid+"/routes", url.Values{"destination": {"192.168.50.0/24"}, "peer": {pid}, "distance": {"1"}}); loc != cloudPath+"#rt-"+rid {
+	if loc := w.post("/vpn64/cloud/routers/"+rid+"/routes", url.Values{"destination": {"192.168.50.0/24"}, "peer": {pid}, "distance": {"1"}}); loc != routingPath+"#rt-"+rid {
 		t.Fatalf("Route: %s", loc)
 	}
 	wait()
-	w.page("/vpn64/cloud", "192.168.50.0/24", "10.7.0.3", `id="vpn64-rt-`+rid+`"`, "Route nach 192.168.50.0/24 anlegen")
+	w.page("/vpn64/cloud", "Route nach 192.168.50.0/24 anlegen", `href="/vpn64/routing#rt-`+rid+`"`)
+	w.page("/vpn64/routing", "192.168.50.0/24", "10.7.0.3", `id="vpn64-rt-`+rid+`"`, "Routen am CloudRouter64")
 	w.post("/vpn64/cloud/routers/"+rid+"/routes", url.Values{"destination": {"192.168.50.0/24"}, "peer": {first}})
 	w.page("/vpn64/cloud", "alert-danger", "schon eine Route")
 	w.page(ppath, "192.168.50.0/24", "CloudRouter → Peer")

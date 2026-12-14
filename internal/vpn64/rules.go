@@ -133,12 +133,23 @@ func BuildRules(states []ServerState, nets HostNets, up *UplinkRules, links ...*
 				siteNets = append(siteNets, d.Accepted...)
 				continue
 			}
-			for _, fam := range []struct {
+			type famRule struct {
 				src     netip.Prefix
 				vpn     netip.Prefix
 				home    []netip.Prefix
 				blocked []netip.Prefix
-			}{{a4, s.Net4, home4, blocked4}, {a6, s.Net6, append(append([]netip.Prefix{}, home6...), global6...), blocked6}} {
+			}
+			homeAll6 := append(append([]netip.Prefix{}, home6...), global6...)
+			fams := []famRule{{a4, s.Net4, home4, blocked4}, {a6, s.Net6, homeAll6, blocked6}}
+			for _, p := range d.Accepted { // Netze hinter dem Geraet (Route zu ihm): fuer sie gilt dieselbe Auswahl
+				if p.Addr().Is4() {
+					fams = append(fams, famRule{p, s.Net4, home4, blocked4})
+				} else {
+					fams = append(fams, famRule{p, s.Net6, homeAll6, blocked6})
+				}
+			}
+			siteNets = append(siteNets, d.Accepted...)
+			for _, fam := range fams {
 				if !fam.src.IsValid() {
 					continue
 				}

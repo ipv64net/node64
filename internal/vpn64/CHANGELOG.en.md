@@ -1,5 +1,14 @@
 # VPN64 – Changelog
 
+## 0.12.0 – unreleased
+
+- New tab *Routing*: everything about routing of this Node64 in one place. At the top the routing table of the node (where it sends which network), below it the routes of each CloudRouter (where it sends which network), below that the routes the home router needs, including *Check routes*.
+- Route to a device on a VPN server: *Add route* sends a network (e.g. `192.168.100.0/24`) through the tunnel to a connected device – Node64 sets AllowedIPs and the route on the VPN server. The device's choice *May reach* applies to traffic from that network.
+- The same form sets routes via a peer on the CloudRouter (creates the route there) and routes into the cloud connection only.
+- Overview: the cards show where which network flows – on a device and on a peer the networks behind it, on the cloud connection the announced networks.
+- The *CloudRouter64* tab no longer shows the routes itself but points to the *Routing* tab; the card *Routes in the home router* moved there from the settings.
+- Local API `/api/vpn64/routing` (read the table, set and remove manual routes).
+
 ## 0.11.0 – unreleased
 
 - Announce networks freely on the CloudRouter: *Add route* with this Node64 as the peer creates a route via its tunnel address – for any network the node can reach, also outside the home network. Node64 keeps the route announced and lets traffic from the cloud connection through to it. In the list it is marked “manual” and can be withdrawn there.

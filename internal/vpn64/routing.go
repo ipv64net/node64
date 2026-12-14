@@ -1,0 +1,192 @@
+package vpn64
+
+import (
+	"context"
+	"net/netip"
+	"strings"
+)
+
+// Routing dieser Node an einer Stelle (Reiter "Routing"): wohin sie welches Netz schickt. Die Tabelle fasst zusammen,
+// was sich aus den Teilen ergibt - Heimnetze, VPN-Netze der Server, Netze hinter einem Geraet an einem VPN-Server
+// (Route zu diesem Geraet) und Netze hinter der Cloud-Verbindung (lokale Routen, sites.go). Was der CloudRouter wohin
+// schickt, ist dessen eigene Tabelle (cloud.go); welche Routen der Router im Heimnetz braucht, steht in routecheck.go.
+
+// Arten einer Zeile der Routing-Tabelle.
+const (
+	RouteHome    = "home"    // Heimnetz: liegt an der Node an
+	RouteVPN     = "vpn"     // VPN-Netz eines VPN-Servers
+	RouteDevice  = "device"  // Netz hinter einem Geraet an einem VPN-Server (von Hand)
+	RouteGateway = "gateway" // Netz des Gateways am CloudRouter
+	RoutePeer    = "peer"    // Netz hinter einem Peer am CloudRouter (aus dessen Routen)
+	RouteCloud   = "cloud"   // von Hand in die Cloud-Verbindung
+)
+
+// RouteRow ist eine Zeile der Routing-Tabelle dieser Node.
+type RouteRow struct {
+	Net    netip.Prefix
+	Kind   string
+	Via    string // Name: VPN-Server, Geraet bzw. Peer
+	ViaSub string // Zusatz: Adresse, VPN-Server des Geraets
+	UID    string // Geraet (RouteDevice) bzw. VPN-Server (RouteVPN)
+	Peer   string // Kennung des Peers (RoutePeer)
+	Router string // CloudRouter (RouteGateway, RoutePeer, RouteCloud)
+	Manual bool   // von Hand gesetzt (laesst sich entfernen)
+	State  string // LocalOn, LocalOff, LocalPaused, LocalConfirm, LocalRejected
+	Why    string
+	Routed bool // RouteCloud: der CloudRouter kennt den Weg
+}
+
+// RoutingTable liefert die Routing-Tabelle dieser Node.
+func (m *Module) RoutingTable(ctx context.Context) ([]RouteRow, error) {
+	servers, devices, _, rated, err := m.direct(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var out []RouteRow
+	nets := m.Nets(ctx)
+	for _, p := range append(append([]netip.Prefix{}, nets.Home...), nets.Global6...) {
+		out = append(out, RouteRow{Net: p, Kind: RouteHome, State: LocalOn})
+	}
+	byUID := map[string]Server{}
+	for _, s := range servers {
+		byUID[s.UID] = s
+		st := LocalOn
+		if !s.Enabled {
+			st = LocalOff
+		}
+		for _, p := range []netip.Prefix{s.Net4, s.Net6} {
+			if p.IsValid() {
+				out = append(out, RouteRow{Net: p, Kind: RouteVPN, Via: s.Name, UID: s.UID, State: st})
+			}
+		}
+	}
+	for _, d := range devices {
+		if d.IsSite() {
+			continue
+		}
+		s := byUID[d.Server]
+		a4, _ := s.DeviceAddrs(d)
+		for _, n := range rated[d.UID] {
+			row := RouteRow{Net: n.Prefix, Kind: RouteDevice, Via: d.Name, ViaSub: s.Name, UID: d.UID, Manual: true, State: n.State, Why: n.Why}
+			if a4.IsValid() {
+				row.ViaSub = a4.Addr().String() + " · " + s.Name
+			}
+			out = append(out, row)
+		}
+	}
+	row, has, err := m.st.Uplink(ctx)
+	if err != nil || !has {
+		return out, err
+	}
+	cs := m.CloudPeek(ctx)
+	if cs == nil {
+		return out, nil
+	}
+	r := cs.Router(row.Router)
+	if r == nil {
+		return out, nil
+	}
+	names, addrs := map[string]string{}, map[string]string{}
+	for _, g := range r.Gateways {
+		for _, p := range g.Peers {
+			names[p.ID], addrs[p.ID] = p.Name, bare(p.IPv4)
+		}
+		if g.ID == row.Gateway {
+			for _, n := range []string{g.IPv4, g.IPv6} {
+				if p, err := netip.ParsePrefix(n); err == nil {
+					out = append(out, RouteRow{Net: p.Masked(), Kind: RouteGateway, Via: g.Name, Router: r.ID, State: LocalOn})
+				}
+			}
+		}
+	}
+	_, local := m.LocalRoutes(ctx)
+	for _, rt := range r.Routes {
+		l, ok := local[rt.ID]
+		if !ok || l.State == LocalSelf || l.State == LocalAlways || rt.Peer == "" {
+			continue
+		}
+		out = append(out, RouteRow{Net: l.Net, Kind: RoutePeer, Via: names[rt.Peer], ViaSub: addrs[rt.Peer], Peer: rt.Peer, Router: r.ID, State: l.State, Why: l.Why})
+	}
+	for _, mr := range m.ManualRoutes(ctx) {
+		out = append(out, RouteRow{Net: mr.Net, Kind: RouteCloud, Router: r.ID, Manual: true, State: mr.State, Why: mr.Why, Routed: mr.Routed})
+	}
+	return out, nil
+}
+
+// AddDeviceRoute schickt ein Netz zu einem Geraet an einem VPN-Server: Der Server nimmt Verkehr aus diesem Netz vom
+// Geraet an und schickt Verkehr dorthin durch dessen Tunnel. Das Geraet muss das Netz selbst weiterleiten (ein Router,
+// ein Rechner mit Weiterleitung). Fuer Verkehr aus dem Netz gilt dieselbe Auswahl "Darf erreichen" wie fuer das Geraet.
+func (m *Module) AddDeviceRoute(ctx context.Context, uid, network string) (Device, netip.Prefix, error) {
+	p, err := netip.ParsePrefix(strings.TrimSpace(network))
+	if err != nil || p.Bits() == 0 {
+		return Device{}, p, ErrRouteDest
+	}
+	p = netip.PrefixFrom(p.Addr().Unmap(), p.Bits()).Masked()
+	m.write.Lock()
+	defer m.write.Unlock()
+	d, err := m.st.Device(ctx, uid)
+	if err != nil {
+		return d, p, err
+	}
+	if d.IsSite() || !d.Direct() { // nur Geraete mit einem Peer am lokalen VPN-Server
+		return d, p, ErrRouteDevice
+	}
+	servers, devices, links, _, err := m.direct(ctx)
+	if err != nil {
+		return d, p, err
+	}
+	if overlapsAny(p, ownNets(m.Nets(ctx), servers)) {
+		return d, p, ErrLocalOwn
+	}
+	// schon vergeben: Netz hinter einem anderen Geraet, hinter der Cloud-Verbindung oder einer anderen Verbindung
+	taken := m.cloudNets(ctx)
+	for _, o := range devices {
+		taken = append(taken, o.Nets...)
+	}
+	for _, l := range links {
+		taken = append(taken, l.Nets...)
+	}
+	if overlapsAny(p, taken) {
+		return d, p, ErrRouteDup
+	}
+	if len(d.Nets) >= maxSiteNets {
+		return d, p, ErrSiteNets
+	}
+	d.Nets = append(d.Nets, p)
+	sortPrefixes(d.Nets)
+	if err := m.st.SetDeviceNets(ctx, d.UID, d.Nets); err != nil {
+		return d, p, err
+	}
+	m.Sync(ctx)
+	return d, p, nil
+}
+
+// RemoveDeviceRoute nimmt die Route zu einem Geraet zurueck.
+func (m *Module) RemoveDeviceRoute(ctx context.Context, uid, network string) (Device, error) {
+	p, err := netip.ParsePrefix(strings.TrimSpace(network))
+	if err != nil {
+		return Device{}, ErrRouteDest
+	}
+	p = p.Masked()
+	m.write.Lock()
+	defer m.write.Unlock()
+	d, err := m.st.Device(ctx, uid)
+	if err != nil {
+		return d, err
+	}
+	if d.IsSite() || !containsPrefix(d.Nets, p) {
+		return d, ErrNotFound
+	}
+	var rest []netip.Prefix
+	for _, q := range d.Nets {
+		if q != p {
+			rest = append(rest, q)
+		}
+	}
+	d.Nets = rest
+	if err := m.st.SetDeviceNets(ctx, d.UID, rest); err != nil {
+		return d, err
+	}
+	m.Sync(ctx)
+	return d, nil
+}
