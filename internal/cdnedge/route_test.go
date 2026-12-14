@@ -51,15 +51,25 @@ func testCA(t *testing.T, names ...string) (certFile, keyFile string, pool *x509
 	return certFile, keyFile, pool, tls.Certificate{Certificate: [][]byte{der}, PrivateKey: k}
 }
 
+// freeAddr liefert eine Adresse, deren Port fuer TCP und UDP frei ist: der Tunnel-Port (QUIC und TCP-Rueckfall) und 443
+// (HTTP/3) oeffnen beide auf derselben Nummer. Nur per TCP gesucht, war der Port fuer UDP gelegentlich schon vergeben.
 func freeAddr(t *testing.T) string {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for i := 0; i < 20; i++ {
+		l, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a := l.Addr().String()
+		pc, err := net.ListenPacket("udp", a)
+		l.Close()
+		if err == nil {
+			pc.Close()
+			return a
+		}
 	}
-	a := l.Addr().String()
-	l.Close()
-	return a
+	t.Fatal("no port free for tcp and udp")
+	return ""
 }
 
 func startEdge(t *testing.T, cfg *Config, pool *x509.CertPool) *Server {
