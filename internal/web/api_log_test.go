@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 )
 
 // API-Log: aus schreibt nichts; "keys" nur Anfragen per API-Key, "all" auch die der Oberflaeche; unabhaengig von der
@@ -45,6 +46,15 @@ func TestAPILog(t *testing.T) {
 		}
 		return false
 	}
+	// Die Zeile entsteht erst nach der Antwort (defer im Handler) - der Aufrufer kann schneller sein
+	loggedSoon := func(want string) bool {
+		for deadline := time.Now().Add(2 * time.Second); !logged(want); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				return false
+			}
+		}
+		return true
+	}
 
 	call("GET", "/api/logging?n=1", "")
 	if logged("/api/logging") {
@@ -57,7 +67,7 @@ func TestAPILog(t *testing.T) {
 		t.Fatalf("set keys: %d", code)
 	}
 	call("GET", "/api/logging?token=geheim123&n=5", "")
-	if !logged("path=/api/logging") || !logged("status=200") || !logged("key_name=script") || !logged("user=admin") {
+	if !loggedSoon("path=/api/logging") || !logged("status=200") || !logged("key_name=script") || !logged("user=admin") {
 		t.Fatalf("key request not logged: %v", a.s.Log.Lines(5))
 	}
 	for _, l := range a.s.Log.Lines(200) {
@@ -74,7 +84,7 @@ func TestAPILog(t *testing.T) {
 			t.Fatalf("token in log: %s", l)
 		}
 	}
-	if !logged("path=/api/checks/AbCdEf…") {
+	if !loggedSoon("path=/api/checks/AbCdEf…") {
 		t.Fatalf("check path not logged shortened: %v", a.s.Log.Lines(5))
 	}
 	if got := apiLogPath("/api/push/" + tok + "/fail"); got != "/api/push/AbCdEf…/fail" {
@@ -94,7 +104,7 @@ func TestAPILog(t *testing.T) {
 		t.Fatalf("form: %d %s", resp.StatusCode, a.s.APILogMode())
 	}
 	a.get(t, "/api/status")
-	if !logged("path=/api/status") {
+	if !loggedSoon("path=/api/status") {
 		t.Fatal("session request not logged in all mode")
 	}
 	// Seiten ausserhalb von /api/ nie
