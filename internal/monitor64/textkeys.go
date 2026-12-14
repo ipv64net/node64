@@ -49,7 +49,7 @@ var collectorTexts = []string{
 	"txt.half_duplex", "txt.half_duplex_name", "txt.health_v", "txt.held", "txt.http_plain", "txt.in_pool",
 	"txt.inodes_used", "txt.input_v", "txt.kernel_newer", "txt.lacp_mismatch", "txt.lacp_other_agg",
 	"txt.lacp_other_partner", "txt.last_backup", "txt.last_backup_limit", "txt.last_parity", "txt.last_run",
-	"txt.last_scrub", "txt.last_smart_test", "txt.level_unknown", "txt.line_too_long", "txt.load_pct", "txt.lock",
+	"txt.last_scrub", "txt.last_smart_test", "txt.level_unknown", "txt.line_too_long", "txt.load_pct", "txt.local_notes", "txt.lock",
 	"txt.lock_longer", "txt.lock_since", "txt.login_no_token", "txt.lost_h", "txt.mailflow", "txt.mailq",
 	"txt.may_be_off", "txt.may_be_off_ha", "txt.may_be_off_policy", "txt.mc_ctr_down", "txt.mc_hint_auth",
 	"txt.mc_no_containers", "txt.mc_no_vmail", "txt.mc_quarantine", "txt.media_errors", "txt.mib_names",

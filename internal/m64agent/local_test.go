@@ -1,7 +1,10 @@
 package m64agent
 
 import (
+	"bytes"
 	"context"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -220,7 +223,7 @@ func TestLocalRunnerTimeout(t *testing.T) {
 	r := newLocalRunner(dir)
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*1e6)
 	defer cancel()
-	checks, notes := r.runOne(ctx, localScript{path: p, name: "slow.sh"})
+	checks, notes, _ := r.runOne(ctx, localScript{path: p, name: "slow.sh"})
 	if len(checks) != 1 || len(notes) == 0 {
 		t.Fatalf("checks %+v notes %v", checks, notes)
 	}
@@ -299,7 +302,7 @@ func TestCollectWithHangingScript(t *testing.T) {
 	if d := time.Since(start); d > 1500*time.Millisecond {
 		t.Fatalf("collect took %v", d)
 	}
-	if len(rep.Notes) == 0 || !strings.Contains(rep.Notes[0].Note, "hang.sh: running") {
+	if len(rep.Notes) == 0 || !strings.Contains(rep.Notes[0].Note, "hang.sh: running") || !m64proto.IsLocalFirstRun(rep.Notes[0]) {
 		t.Fatalf("notes %+v", rep.Notes)
 	}
 	start = time.Now()
@@ -523,5 +526,147 @@ func TestLocalInterpreter(t *testing.T) {
 		if !strings.Contains(notes, want) {
 			t.Errorf("note %q missing in:\n%s", want, notes)
 		}
+	}
+}
+
+// #328: Der Hinweis auf den noch laufenden ersten Lauf ist der Text, den die Node als harmlos erkennt
+// (m64proto.IsLocalFirstRun, Agents bis 0.1.12 schicken ihn genauso) - und keine Warnung im Protokoll.
+func TestLocalFirstRunNote(t *testing.T) {
+	r := newLocalRunner(t.TempDir())
+	defer r.close()
+	logged := 0
+	r.log = func(string, ...any) { logged++ }
+	sc := localScript{path: "x", name: "300/slow.sh"}
+	r.state[sc.name] = &localState{path: sc.path, running: true}
+	rep := &m64proto.Report{}
+	r.finish(context.Background(), &localRound{scripts: []localScript{sc}}, rep)
+	if len(rep.Notes) != 1 || !m64proto.IsLocalFirstRun(rep.Notes[0]) ||
+		rep.Notes[0].Note != "300/slow.sh: running for the first time - result follows with the next query" {
+		t.Fatalf("notes %+v", rep.Notes)
+	}
+	if logged != 0 {
+		t.Fatalf("first run logged %d warnings", logged)
+	}
+	// fertig, aber beim Start abgelehnt: Hinweis im Bericht und eine Warnung; Zeitlimit und unlesbare Zeilen nur im Bericht
+	r.state[sc.name] = &localState{path: sc.path, have: true, reject: true, notes: []string{sc.name + " ignored: not executable"}}
+	ok := localScript{path: "y", name: "ok.sh"}
+	r.state[ok.name] = &localState{path: ok.path, have: true, notes: []string{"ok.sh: 2 unreadable lines", "ok.sh: time limit of 30 s exceeded - script stopped"}}
+	rep = &m64proto.Report{}
+	r.finish(context.Background(), &localRound{scripts: []localScript{sc, ok}}, rep)
+	if len(rep.Notes) != 3 || logged != 1 {
+		t.Fatalf("notes %+v, %d warnings", rep.Notes, logged)
+	}
+	for _, n := range rep.Notes {
+		if n.Section != m64proto.SecLocal || m64proto.IsLocalFirstRun(n) {
+			t.Errorf("note %+v", n)
+		}
+	}
+}
+
+// #328: Ablehnungen stehen als Warnung im Protokoll - einmal, solange die Meldung unveraendert ansteht; erneut, wenn
+// sich der Grund aendert oder sie zwischendurch weg war. Gemerkt wird nur eine begrenzte Zahl.
+func TestLogRejects(t *testing.T) {
+	r := newLocalRunner(t.TempDir())
+	defer r.close()
+	var got []string
+	r.log = func(msg string, args ...any) {
+		if !strings.HasPrefix(msg, "monitor64-agent: ") || len(args) != 2 || args[0] != "reason" {
+			t.Errorf("log %q %v", msg, args)
+			return
+		}
+		got = append(got, fmt.Sprint(args[1]))
+	}
+	const owner, writable, dir = "a.ps1 ignored: owned by X", "a.ps1 ignored: writable by Y", "local.d ignored: owned by X"
+	step := func(what string, msgs []string, want ...string) {
+		t.Helper()
+		got = nil
+		r.logRejects(msgs)
+		if strings.Join(got, "|") != strings.Join(want, "|") {
+			t.Fatalf("%s: logged %q, want %q", what, got, want)
+		}
+	}
+	step("first", []string{owner}, owner)
+	step("unchanged", []string{owner})
+	step("unchanged again", []string{owner})
+	step("reason changed", []string{writable}, writable)
+	step("second message", []string{writable, dir}, dir)
+	step("gone", nil)
+	step("back", []string{writable}, writable)
+	step("twice in one round", []string{dir, dir}, dir)
+
+	// Obergrenze: der Rest wird weder gemerkt noch je Runde neu protokolliert
+	many := make([]string, localMaxWarned+50)
+	for i := range many {
+		many[i] = fmt.Sprintf("s%04d.txt ignored: unsupported file type", i)
+	}
+	got = nil
+	r.logRejects(many)
+	if len(got) != localMaxWarned+1 || !strings.Contains(got[localMaxWarned], "rest not logged") || len(r.warned) != localMaxWarned+1 {
+		t.Fatalf("limit: %d logged, %d remembered", len(got), len(r.warned))
+	}
+	step("limit unchanged", many)
+	r.log = nil // ohne Protokoll: kein Absturz
+	r.logRejects([]string{owner})
+}
+
+// #328: ueber den Server: ein abgelehntes local.d bzw. Skript steht im Bericht an die Node und genau einmal im
+// Protokoll des Agents (Config.Logger), solange es ansteht. Je nach Plattform und Rechten wird der Ordner abgelehnt
+// (gehoert nicht root bzw. SYSTEM/Administratoren) oder die Datei darin (nicht ausfuehrbar bzw. Endung).
+func TestLocalRejectLoggedOnce(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "local.d")
+	mk := func() {
+		t.Helper()
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "readme.txt"), []byte("0 x - y\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk()
+	var buf bytes.Buffer
+	hk, _ := testSigner(t)
+	s, err := New(Config{HostKey: hk, KeysFile: "x", LocalDir: dir, Logger: slog.New(slog.NewTextHandler(&buf, nil))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	collect := func() (notes, warned int) {
+		t.Helper()
+		buf.Reset()
+		rep, err := s.Collect(context.Background(), []string{m64proto.SecLocal})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(rep.Local) != 0 {
+			t.Fatalf("rejected script ran: %+v", rep.Local)
+		}
+		for _, n := range rep.Notes {
+			if n.Section != m64proto.SecLocal || !strings.Contains(n.Note, "ignored: ") {
+				t.Fatalf("note %+v", n)
+			}
+		}
+		if w := strings.Count(buf.String(), "level=WARN"); w != strings.Count(buf.String(), "local.d: not run") {
+			t.Fatalf("log:\n%s", buf.String())
+		}
+		return len(rep.Notes), strings.Count(buf.String(), "local.d: not run")
+	}
+	if n, w := collect(); n == 0 || w != n {
+		t.Fatalf("first query: %d notes, %d warnings\n%s", n, w, buf.String())
+	}
+	for range 3 {
+		if n, w := collect(); n == 0 || w != 0 {
+			t.Fatalf("unchanged: %d notes, %d warnings\n%s", n, w, buf.String())
+		}
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	if n, w := collect(); n != 0 || w != 0 {
+		t.Fatalf("no local.d: %d notes, %d warnings", n, w)
+	}
+	mk()
+	if n, w := collect(); n == 0 || w != n {
+		t.Fatalf("back: %d notes, %d warnings\n%s", n, w, buf.String())
 	}
 }

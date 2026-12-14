@@ -5,6 +5,10 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 ## Unveröffentlicht
 
 - CDN64: Die Fehlerseiten der CDN64-Server zeigen jetzt den Weg der Anfrage als Schaubild (Du → CDN64-Server → Node64 → Dienst) und markieren, wo es hängt – mit einer kurzen Erklärung, was passiert ist und was Besucher und Betreiber tun können (cdn64-edge 0.24.0). Wer über eine Zugriffs- oder Sperrliste abgewiesen wird, bekommt in Modus 1 auf Port 80 jetzt 403 statt 503.
+- Sicherheit: Go 1.27.5 und aktualisierte Pakete (`golang.org/x/net`, `x/crypto`, `x/sys`) – schließt sechs Schwachstellen der Go-Standardbibliothek (u. a. hohe CPU- und Speicherlast durch präparierte Anfragen an Reverse Proxy und HTTP-Server). Betrifft Node64, den Monitor64-Agenten und Sonar64.
+- Monitor64: Lehnt der Agent ein eigenes Skript in `local.d` ab (z. B. wegen des Besitzers oder der Dateiendung), steht der Grund jetzt am Zugang, bei „Verbindung testen“ und im `agent.log` – bisher ging der Hinweis verloren. Neuer Agent 0.1.13 (#328).
+- PROXY64: Blocklisten, die beim Start nicht geladen werden konnten, werden nach 30 Sekunden erneut versucht statt erst nach 30 Minuten; die Karte zeigt solange „noch nicht geladen“ (#330).
+
 ## 1.7.23 – 2026-12-10
 
 - DynDNS: „Ziel hinzufügen“ – bei Accounts mit sehr vielen Domains endete die Auswahl aus dem Account mit „Too many requests (429)“; sie kommt jetzt mit einer einzigen Anfrage.

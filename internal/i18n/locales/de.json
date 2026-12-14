@@ -1003,6 +1003,8 @@
     "bl": {
       "title": "ipv64-Blocklisten",
       "active": "aktiv",
+      "pending": "noch nicht geladen",
+      "pending_hint": "Etwas Eingeschaltetes ist noch nicht geladen und weist bis dahin niemanden ab. Node64 versucht es in kurzen Abständen erneut; den Grund nennt die betroffene Liste.",
       "off": "aus",
       "hint": "Listen schadhafter IP-Adressen von ipv64.net für alle Proxy-Hosts und Streams. Abgewiesen wird schon beim Verbindungsaufbau (HTTP auf Port 80 je Anfrage), vor jeder Zugriffsliste. Let’s-Encrypt-Prüfungen (HTTP-01 auf /.well-known/acme-challenge/) sind ausgenommen. Private Netze stehen nie darin.",
       "blocked": "{n} abgewiesen",
@@ -7560,6 +7562,7 @@
       "level_unknown": "Füllstand unbekannt",
       "line_too_long": "Zeile zu lang",
       "load_pct": "Last {v} %",
+      "local_notes": "Hinweise des Agents zu eigenen Skripten (local.d)",
       "lock": "Sperre {v}",
       "lock_longer": "Sperre {v} länger als {d}",
       "lock_since": "Sperre {v} seit {d}",

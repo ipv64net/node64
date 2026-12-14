@@ -79,7 +79,7 @@ func MapReport(prev, cur *m64proto.Report) []Service {
 	if cur == nil {
 		return nil
 	}
-	cur.Localize(hostText) // Abschnittsfehler und Hinweise (zeigt der Zugang)
+	cur.Localize(hostText) // Abschnittsfehler (zeigt der Zugang) und Hinweise (am Zugang nur die zu local: localNote)
 	for i := range cur.Errors {
 		cur.Errors[i].Section = model.Raw(cur.Errors[i].Section) // der Name des Abschnitts steht vor dem Fehlertext
 	}

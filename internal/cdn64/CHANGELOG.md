@@ -1,5 +1,11 @@
 # Änderungen – PROXY64
 
+## 1.58.7 – unveröffentlicht
+
+### Behoben
+- Blocklisten: Scheiterte das Laden einer eingeschalteten Liste beim Start (z. B. weil der Host die eigene Node als DNS-Server nutzt und DNS64 noch nicht bereit war), kam der nächste Versuch erst mit dem regulären Lauf nach 30 Minuten – bis dahin wurde niemand abgewiesen. Node64 versucht es jetzt nach 30 Sekunden, 1, 2 und dann alle 5 Minuten erneut, bis die Liste geladen ist. Das gilt auch für die Länderlisten und die Liste der KI-Bots (#330).
+- Blocklisten: Die Karte zeigt „noch nicht geladen“ statt „aktiv“, solange etwas Eingeschaltetes nicht geladen ist. API: `GET /api/cdn64/blocklists` liefert dazu `pending`.
+
 ## 1.58.6 – 2026-12-08
 
 ### Geändert

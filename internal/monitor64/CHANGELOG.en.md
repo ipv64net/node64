@@ -1,5 +1,12 @@
 # Monitor64 – Changes
 
+## 0.1.34 – unreleased
+
+Fixed:
+
+- Agent, own scripts (`local.d`): when the agent rejects a script or the folder, this was not visible anywhere so far – the script simply delivered no service. On Windows this happens e.g. when the file is not owned by SYSTEM or the Administrators group (also with an administrator account as owner), when others may change it or the extension is not `.ps1`, `.bat`, `.cmd` or `.exe`; on Linux when it is not owned by root, writable by others or not executable. The reason is now shown as a note at the access on the host page and in “Test connection”, in polling and in push mode – as are the time limit, oversized output and unreadable lines of a script. It is a note, not an error: the access does not count as failing and no notification is sent. This also works with older agents (#328).
+- **Agent 0.1.13:** rejected scripts or a rejected `local.d` are additionally written as a warning to the agent log (Windows: `agent.log`, Linux: `journalctl -u monitor64-agent`) – once per message while it stays unchanged (#328).
+
 ## 0.1.33 – 2026-12-10
 
 Fixed:

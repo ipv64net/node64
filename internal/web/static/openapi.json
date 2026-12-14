@@ -3471,6 +3471,10 @@
             "type": "boolean",
             "description": "mindestens eine Liste geladen und eingeschaltet"
           },
+          "pending": {
+            "type": "boolean",
+            "description": "etwas Eingeschaltetes ist (noch) nicht geladen und weist bis dahin niemanden ab; Node64 versucht es in kurzen Abständen erneut"
+          },
           "countries": {
             "type": "array",
             "description": "Länderlisten der Ländersperre (nur Länder, die ein eingeschalteter Host nutzt)",
@@ -7149,6 +7153,10 @@
               },
               "error": {
                 "type": "string"
+              },
+              "note": {
+                "type": "string",
+                "description": "Hinweise des Agents zu eigenen Skripten (local.d), z. B. ein abgelehntes Skript mit Grund; kein Fehler, ohne Wirkung auf den Zustand"
               },
               "known": {
                 "type": "boolean",

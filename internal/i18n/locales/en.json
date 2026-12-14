@@ -1003,6 +1003,8 @@
     "bl": {
       "title": "ipv64 blocklists",
       "active": "active",
+      "pending": "not loaded yet",
+      "pending_hint": "Something enabled is not loaded yet and rejects nobody until then. Node64 retries at short intervals; the affected list shows the reason.",
       "off": "off",
       "hint": "Lists of malicious IP addresses from ipv64.net for all proxy hosts and streams. Rejected right at connection setup (HTTP on port 80 per request), before any access list. Let’s Encrypt validations (HTTP-01 on /.well-known/acme-challenge/) are exempt. Private networks are never listed.",
       "blocked": "{n} rejected",
@@ -7560,6 +7562,7 @@
       "level_unknown": "level unknown",
       "line_too_long": "line too long",
       "load_pct": "load {v} %",
+      "local_notes": "Agent notes on own scripts (local.d)",
       "lock": "lock {v}",
       "lock_longer": "lock {v} for more than {d}",
       "lock_since": "lock {v} for {d}",

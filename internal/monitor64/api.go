@@ -906,6 +906,9 @@ func (m *Module) testAccess(ctx context.Context, h *Host, a Access) testResult {
 	} else if err != nil {
 		res.Error = err.Error()
 	}
+	if nt, ok := col.(noter); ok { // Hinweise des Agents (eigene Skripte abgelehnt ...): Warnung, kein Fehler
+		res.Warning = nt.accessNote()
+	}
 	res.OK = len(svcs) > 0 || err == nil
 	for _, s := range svcs {
 		res.Services = append(res.Services, serviceIn{Key: s.Key, Name: s.Name, Kind: s.Kind, Default: s.Default})
@@ -944,6 +947,7 @@ func (m *Module) testPush(ctx context.Context, a Access, cfg accessConfig, res *
 	if perr := sectionErrors(rep); perr != nil {
 		res.Error = perr.Error()
 	}
+	res.Warning = localNote(rep) // wie im Abfrage-Betrieb (testAccess)
 	slices.SortStableFunc(res.Services, func(x, y serviceIn) int { return kindOrder(x.Kind) - kindOrder(y.Kind) })
 }
 

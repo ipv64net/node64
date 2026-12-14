@@ -112,8 +112,14 @@ Leitlinie: **einfach und übersichtlich** – lieber wenige klare Regeln als vie
 - **Windows:** Dienst über `x/sys/windows/svc` (schon im Modul). Schnelle Werte über die Windows-API, langsame
   (SMART/Zuverlässigkeit über `Get-PhysicalDisk`/`Get-StorageReliabilityCounter`, Windows Update) über PowerShell –
   keine zusätzlichen Bibliotheken. Legt die Firewall-Regel für 6465 an.
-- **Eigene Skripte:** Dateien in `/etc/monitor64-agent/local.d/` bzw. `C:\ProgramData\monitor64-agent\local.d\`, Format
-  der CheckMK-„local checks“ (vorhandene Skripte laufen weiter). Nur lokal ablegbar, nie von der Node aus.
+- **Eigene Skripte:** Dateien in `/etc/monitor64-agent/local.d/` (FreeBSD `/usr/local/etc/monitor64-agent/local.d/`)
+  bzw. `C:\ProgramData\monitor64-agent\local.d\`, Format der CheckMK-„local checks“ (vorhandene Skripte laufen
+  weiter). Nur lokal ablegbar, nie von der Node aus. Linux/FreeBSD: ausführbare Dateien, der Interpreter steht in der
+  `#!`-Zeile. Windows: nur die Endungen `.ps1` (läuft mit `powershell.exe -File`), `.bat`/`.cmd` (`cmd.exe /c`) und
+  `.exe` (direkt); alles andere lehnt der Agent ab. Die Dienste eines neuen Skripts übernimmt die Node nicht von
+  selbst: sie stehen am Host unter den neuen Diensten und werden dort übernommen (wie alle erkannten Dienste). Läuft
+  ein Skript bei der ersten Abfrage noch, kommt sein Ergebnis mit der nächsten. Rechte und Ablehnungen: Abschnitt
+  „Sicherheit“.
 - **Installation:** Der Assistent zeigt einen Befehl mit dem öffentlichen Schlüssel der Node, z. B.
   `curl -fsSL https://node64.de/agent/install.sh | sh -s -- --key "ssh-ed25519 AAAA… node64@nas"`; Windows als
   PowerShell-Einzeiler. Das Skript legt Datei, Schlüssel und Dienst an und zeigt den Fingerabdruck zum Vergleich.
@@ -443,10 +449,26 @@ Monitor64 liest nur, führt nichts aus und gibt keine Geheimnisse heraus.
   haben einen eigenen Topf (8 je IP, 32 gesamt). Abweisen wegen voller Plätze zählt nicht als Fehlversuch.
 - `from=` in `authorized_keys`: IPv4/IPv6/CIDR, `::ffff:a.b.c.d/n` ab /96, Joker `*` nur für IPv4; Zone nur bei
   Link-Local (`fe80::1%eth0`), sonst wird die Zeile abgelehnt.
-- **Eigene Skripte** (`local.d`): nur root-eigene Dateien, nicht für andere schreibbar (sonst ignoriert und als
-  Warnung gemeldet), Zeitlimit und Größengrenze je Skript. Der Interpreter aus der `#!`-Zeile wird genauso geprüft
-  (absoluter Pfad, root-eigen samt Ordnern, bis 4 Ebenen); `#!/usr/bin/env name` nur mit einem Namen ohne Optionen
-  im festen PATH der Skripte.
+- **Eigene Skripte** (`local.d`): nur root-eigene Dateien, nicht für andere schreibbar – das gilt auch für `local.d`
+  und alle Ordner darüber –, Zeitlimit (30 s) und Größengrenze (64 KB) je Skript. Der Interpreter aus der `#!`-Zeile
+  wird genauso geprüft (absoluter Pfad, root-eigen samt Ordnern, bis 4 Ebenen); `#!/usr/bin/env name` nur mit einem
+  Namen ohne Optionen im festen PATH der Skripte.
+  **Windows:** Eigentümer von Skript, `local.d` und allen Ordnern darüber muss SYSTEM oder die Gruppe
+  Administratoren sein (auch TrustedInstaller), kein einzelnes Benutzerkonto – auch kein Administrator-Konto: eine
+  im eigenen Profil angelegte und nach `local.d` verschobene Datei behält ihr Benutzerkonto als Eigentümer und wird
+  abgelehnt („owned by …“). Außer SYSTEM und Administratoren darf niemand Skript, `local.d` und den Ordner des
+  Skripts ändern („writable by …“); in den Ordnern darüber dürfen andere Neues anlegen, aber nichts ersetzen.
+  Verweise (Symlink, Junction) werden aufgelöst, geprüft wird das Ziel samt seinem Ordner; Pfade von `.bat`/`.cmd`
+  dürfen keine Zeichen enthalten, die cmd.exe auswertet (`&|<>^%!"()`).
+  **Ablehnungen sind sichtbar (#328):** Ein abgelehntes Skript bzw. `local.d` läuft nicht und liefert keinen Dienst.
+  Der Grund steht als Hinweis im Bericht (Abschnitt `local`, wie Zeitlimit, zu große Ausgabe und unlesbare Zeilen);
+  die Node zeigt ihn beim Zugang auf der Host-Seite und bei „Verbindung testen“ (Abfrage- und Push-Betrieb) – als
+  Hinweis, nicht als Fehler: der Zugang gilt nicht als gestört, es gibt keine Meldung, die Dienste bleiben unberührt
+  (ein schon übernommener Dienst eines jetzt abgelehnten Skripts gilt wie jeder nicht mehr gelieferte Dienst nach drei
+  Runden als verschwunden). Der Hinweis „running for the first time“ (erster Lauf noch nicht fertig) wird nicht
+  gezeigt. Der Agent schreibt Ablehnungen ab 0.1.13 zusätzlich als Warnung in sein Protokoll (Windows
+  `C:\ProgramData\monitor64-agent\agent.log`, Linux `journalctl -u monitor64-agent`) – je Meldung einmal, solange
+  sie unverändert ansteht, beim ersten Abfragen durch die Node.
 - Update-Rückfall: Die neue Version zählt ihren Start, bevor sie irgendetwas prüft (scheitert sie an Flags oder
   Schlüsseln, startet beim nächsten Mal die alte); Versionen mit/ohne „v“ gelten als gleich.
 - **Updates:** ed25519-Signatur über Datei, Version und Plattform; Release-Schlüssel im Agent eingebaut, privater

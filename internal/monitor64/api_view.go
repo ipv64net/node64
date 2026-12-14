@@ -406,7 +406,8 @@ type accessState struct {
 	OK       bool   `json:"ok"`
 	Failures int    `json:"failures"`
 	Error    string `json:"error,omitempty"`
-	Known    bool   `json:"known"` // schon abgefragt
+	Note     string `json:"note,omitempty"` // Hinweise des Agents (AccessView.Note)
+	Known    bool   `json:"known"`          // schon abgefragt
 	// Agent: Version und Update-Stand eines Agent-Zugangs (agentdist.go; nil bei anderen Zugaengen)
 	Agent *agentHostOut `json:"agent,omitempty"`
 }
@@ -465,7 +466,7 @@ func (m *Module) hostDetail(ctx context.Context, uid string) (*hostDetail, error
 		if v != nil {
 			for _, av := range v.Accesses {
 				if av.UID == a.UID {
-					as.OK, as.Failures, as.Error, as.Known = av.OK, av.Failures, av.Error, true
+					as.OK, as.Failures, as.Error, as.Note, as.Known = av.OK, av.Failures, av.Error, av.Note, true
 				}
 			}
 		}

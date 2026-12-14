@@ -13,7 +13,7 @@
 	<input type="hidden" name="_csrf" value="{{.CSRF}}">{{if $d.BL.V64}}<input type="hidden" name="v64" value="1">{{end}}
 	<div class="card-header d-flex flex-wrap align-items-center gap-2">
 		<span><img src="/static/img/ipv64_logo.svg" alt="" height="16" class="logo logo-light me-1 align-text-bottom"><img src="/static/img/ipv64_logo_white.svg" alt="" height="16" class="logo logo-dark me-1 align-text-bottom"> {{.T "cdn64.bl.title"}}{{$.Doc "cdn64#blocklisten"}}</span>
-		{{if $d.BL.Active}}<span class="badge text-bg-success"><i class="bi bi-shield-check"></i> {{.T "cdn64.bl.active"}}</span>{{else}}<span class="badge text-bg-light">{{.T "cdn64.bl.off"}}</span>{{end}}
+		{{if $d.BL.Pending}}<span class="badge text-bg-warning" title="{{.T "cdn64.bl.pending_hint"}}"><i class="bi bi-hourglass-split"></i> {{.T "cdn64.bl.pending"}}</span>{{else if $d.BL.Active}}<span class="badge text-bg-success"><i class="bi bi-shield-check"></i> {{.T "cdn64.bl.active"}}</span>{{else}}<span class="badge text-bg-light">{{.T "cdn64.bl.off"}}</span>{{end}}
 		<span class="ms-auto small text-body-secondary" title="{{.T "cdn64.bl.blocked_hint"}}"><i class="bi bi-slash-circle"></i> {{.T "cdn64.bl.blocked" "n" ($.Int $d.BL.Blocked)}}</span>
 	</div>
 	<div class="card-body small">

@@ -1,5 +1,11 @@
 # Changes – PROXY64
 
+## 1.58.7 – unreleased
+
+### Fixed
+- Blocklists: if loading an enabled list failed at start (e.g. because the host uses its own node as DNS server and DNS64 was not ready yet), the next attempt only came with the regular run after 30 minutes – until then nobody was rejected. Node64 now retries after 30 seconds, 1, 2 and then every 5 minutes until the list is loaded. This also applies to the country lists and the AI bot list (#330).
+- Blocklists: the card shows “not loaded yet” instead of “active” while something enabled is not loaded. API: `GET /api/cdn64/blocklists` returns `pending` for this.
+
 ## 1.58.6 – 2026-12-08
 
 ### Changed

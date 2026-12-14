@@ -122,7 +122,8 @@ type blocklists struct {
 	deny    atomic.Pointer[shield.Set] // eigene Sperrliste (ohne Freigabeliste; nil = leer)
 	denied  atomic.Int64               // davon abgewiesen seit dem Start
 	kick    chan struct{}
-	base    string // Basis-URL (Tests setzen einen eigenen Server)
+	base    string          // Basis-URL (Tests setzen einen eigenen Server)
+	retry   []time.Duration // Tests: eigene Wartezeiten statt blRetry
 	client  *http.Client
 
 	// index.json und Laendersperre
@@ -366,18 +367,70 @@ func (m *Module) blRefresh(ctx context.Context) {
 	m.blRebuild(ctx)
 }
 
-// blLoop: beim Start aus dem Zwischenspeicher, dann laden, danach alle 30 Minuten oder nach einer Aenderung.
+// blRetry: Wartezeiten bis zum naechsten Versuch, solange etwas Eingeschaltetes gar nicht geladen ist (z. B. weil
+// die Namensaufloesung beim Start noch nicht bereit war, #330); die letzte gilt, bis es klappt. Ohne das kaeme der
+// naechste Versuch erst mit dem regulaeren Lauf (blocklistEvery) und bis dahin wuerde niemand abgewiesen.
+var blRetry = []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
+
+// blPending: etwas Eingeschaltetes ist nicht geladen - eine Liste mit Ladefehler und ohne Eintraege (auch nicht aus
+// dem Zwischenspeicher), ein Land der Laendersperre oder die Liste der KI-Bots. Eine Liste, die der Account nicht
+// bekommt (v64 ohne Berechtigung), zaehlt nicht: dort hilft kein neuer Versuch.
+func (m *Module) blPending(ctx context.Context) bool {
+	on := m.blEnabled(ctx)
+	m.bl.mu.Lock()
+	for _, id := range on {
+		if st := m.bl.stateOf(id); st.Error != "" && len(m.bl.nets[id]) == 0 {
+			m.bl.mu.Unlock()
+			return true
+		}
+	}
+	m.bl.mu.Unlock()
+	g := &m.bl.geo
+	g.mu.RLock()
+	for _, c := range g.need {
+		if g.sets[c] == nil {
+			g.mu.RUnlock()
+			return true
+		}
+	}
+	g.mu.RUnlock()
+	return m.bl.ai.need.Load() && m.bl.ai.cur.Load() == nil
+}
+
+// blLoop: beim Start aus dem Zwischenspeicher, dann laden, danach alle 30 Minuten oder nach einer Aenderung; ist
+// danach etwas Eingeschaltetes nicht geladen, in kurzen Abstaenden erneut (blRetry).
 func (m *Module) blLoop(ctx context.Context) {
 	m.blLoadCache(ctx)
 	m.blRefresh(ctx)
 	t := time.NewTicker(blocklistEvery)
 	defer t.Stop()
+	try := 0
 	for {
+		var again *time.Timer
+		var retry <-chan time.Time
+		if m.blPending(ctx) {
+			wait := blRetry
+			if m.bl.retry != nil { // nur Tests
+				wait = m.bl.retry
+			}
+			again = time.NewTimer(wait[min(try, len(wait)-1)])
+			retry = again.C
+			try++
+		} else {
+			try = 0
+		}
 		select {
 		case <-ctx.Done():
+			if again != nil {
+				again.Stop()
+			}
 			return
 		case <-t.C:
 		case <-m.bl.kick:
+		case <-retry:
+		}
+		if again != nil {
+			again.Stop()
 		}
 		m.blRefresh(ctx)
 	}

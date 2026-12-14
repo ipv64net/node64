@@ -255,6 +255,8 @@ type AccessView struct {
 	OK       bool   `json:"ok"`
 	Failures int    `json:"failures"`
 	Error    string `json:"error,omitempty"`
+	// Note: Hinweise des Agents zu eigenen Skripten (localNote) - nur Anzeige, kein Fehler
+	Note string `json:"note,omitempty"`
 }
 
 // foundSvc ist ein in der Runde gelieferter Dienst mit seinem Zugang (bei mehreren der mit dem besten Rang).
@@ -510,6 +512,9 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			}
 		}
 		av.Failures = rt.Failures[a.row.UID]
+		if nt, ok := a.col.(noter); ok { // Hinweise des Agents (eigene Skripte): nur Anzeige am Zugang
+			av.Note = nt.accessNote()
+		}
 		accViews = append(accViews, av)
 		accInputs = append(accInputs, eval.Access{Name: a.row.UID, Failures: av.Failures})
 		rank := accessRank(a.row.Type)
