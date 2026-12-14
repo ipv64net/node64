@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+## 1.7.24 – 2026-12-14
+
 - PROXY64: when the target of a proxy host is not reachable (502) or busy (503), the error page now shows the path of the request as a diagram (you → CDN64 → Node64 → service) with a short explanation for visitors and operators – in CDN64 mode 1 as well. A proxy host's own error page still takes precedence.
 - CDN64: the error pages of the CDN64 servers now show the path of the request as a diagram (you → CDN64 server → Node64 → service) and mark where it is stuck – with a short explanation of what happened and what visitors and operators can do (cdn64-edge 0.24.0). Requests rejected by an access or block list now get 403 instead of 503 in mode 1 on port 80. From cdn64-edge 0.24.2 the page tells apart whether the Node64 is not connected at all or connected and not answering.
 - Security: Go 1.27.4 → 1.27.5 and updated packages (`golang.org/x/net` 0.63.0 → 0.64.0, `x/crypto` 0.60.0 → 0.61.0, `x/sys` 0.50.0 → 0.51.0, `x/text` 0.44.0 → 0.45.0) – fixes six vulnerabilities in the Go standard library (GO-2026-7037, -7038, -7039, -7049, -7051, -7052; among them high CPU and memory load from crafted requests to the reverse proxy and HTTP server). Affects Node64, the Monitor64 agent (from 0.1.13), Sonar64, the CDN64 servers (from cdn64-edge 0.24.1) and the hubs.

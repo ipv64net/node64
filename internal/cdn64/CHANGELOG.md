@@ -1,6 +1,6 @@
 # Änderungen – PROXY64
 
-## 1.59.0 – unveröffentlicht
+## 1.59.0 – 2026-12-14
 
 ### Neu
 - Fehlerseite mit Ursache: Erreicht PROXY64 das Ziel eines Proxy-Hosts nicht (502) oder ist es ausgelastet (503), zeigt die Seite jetzt den Weg der Anfrage als Schaubild – Du → CDN64 → Node64 → Dienst, ohne CDN64, wenn die Anfrage nicht über die CDN64-Server kam – und markiert den Dienst als Fehlerstelle. Darunter steht, was passiert ist und was Besucher und Betreiber tun können (Deutsch/Englisch nach dem Browser, hell/dunkel). So sehen Besucher auch in CDN64 Modus 1 sofort, dass es nicht am CDN liegt. Passend zu den neuen Fehlerseiten der CDN64-Server.
@@ -8,7 +8,7 @@
 ### Geändert
 - Die bisherige neutrale 502/503-Seite nannte Node64 nicht; die neue Seite tut das. Wer das nicht möchte, trägt am Proxy-Host eine eigene Fehlerseite ein (Erweitert → Eigene Fehlerseite) – sie geht wie bisher vor. Andere Fehlerseiten (403, 404, 429 …) bleiben neutral.
 
-## 1.58.7 – unveröffentlicht
+## 1.58.7 – 2026-12-14
 
 ### Sicherheit
 - Gebaut mit Go 1.27.5 und `golang.org/x/net` 0.64.0: schließt Schwachstellen in Reverse Proxy und HTTP/2 der Go-Standardbibliothek (GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7037), über die präparierte Anfragen hohe CPU- und Speicherlast auslösen konnten.
