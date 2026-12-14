@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
 	"regexp"
 	"strings"
@@ -33,6 +34,7 @@ type exportData struct {
 	Endpoint string         `json:"endpoint,omitempty"`
 	HomeNets string         `json:"home_nets,omitempty"` // nur eingestellte; ermittelte gehoeren zur Node
 	Servers  []exportServer `json:"servers"`
+	Clients  []exportClient `json:"clients,omitempty"` // Client-Verbindungen (Reiter VPN-Client); nur mit Export-Passwort
 }
 
 type exportServer struct {
@@ -51,6 +53,23 @@ type exportServer struct {
 	PublicKey  string         `json:"public_key"`
 	PrivateKey string         `json:"private_key,omitempty"` // mit Export-Passwort verschluesselt
 	Devices    []exportDevice `json:"devices"`
+}
+
+// exportClient ist eine Client-Verbindung zu einem anderen WireGuard-Server. Ohne ihren privaten Schluessel ist sie
+// nichts wert - sie steht deshalb nur in einem Export mit Passwort.
+type exportClient struct {
+	UID        string   `json:"uid"`
+	Name       string   `json:"name"`
+	Endpoint   string   `json:"endpoint"`
+	Addrs      []string `json:"addresses"`
+	Nets       []string `json:"networks,omitempty"`
+	PeerKey    string   `json:"peer_public_key"`
+	NAT        bool     `json:"nat"`
+	Hide       bool     `json:"hide_own_networks"`
+	Enabled    bool     `json:"enabled"`
+	MTU        int      `json:"mtu,omitempty"`
+	PrivateKey string   `json:"private_key"`   // mit Export-Passwort verschluesselt
+	PSK        string   `json:"psk,omitempty"` // mit Export-Passwort verschluesselt
 }
 
 type exportDevice struct {
@@ -101,6 +120,19 @@ func (m *Module) Export(ctx context.Context) (any, error) {
 		}
 		out.Servers = append(out.Servers, es)
 	}
+	if seal != nil {
+		links, err := m.st.Links(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, l := range links {
+			if !l.IsClient() {
+				continue
+			}
+			out.Clients = append(out.Clients, exportClient{UID: l.UID, Name: l.Name, Endpoint: l.Endpoint, Addrs: prefixStrings(l.Addrs), Nets: prefixStrings(l.Nets), PeerKey: l.PeerKey,
+				NAT: l.NAT, Hide: l.Hide, Enabled: l.Enabled, MTU: l.MTU, PrivateKey: enc(l.PrivateKey), PSK: enc(l.PSK)})
+		}
+	}
 	return out, nil
 }
 
@@ -145,6 +177,16 @@ func (m *Module) Import(ctx context.Context, raw json.RawMessage) (int, error) {
 				}
 			}
 		}
+		for _, ec := range d.Clients {
+			for _, v := range []string{ec.PrivateKey, ec.PSK} {
+				if v == "" {
+					continue
+				}
+				if _, err := seal.Decrypt(v); err != nil {
+					return 0, errImportPassword
+				}
+			}
+		}
 	}
 	var problems []string
 	fail := func(what string, err error) { problems = append(problems, what+": "+err.Error()) }
@@ -178,6 +220,13 @@ func (m *Module) Import(ctx context.Context, raw json.RawMessage) (int, error) {
 			}
 			n++
 		}
+	}
+	for _, ec := range d.Clients {
+		if err := m.importClient(ctx, ec, dec(ec.PrivateKey), dec(ec.PSK)); err != nil {
+			fail("client connection "+ec.Name, err)
+			continue
+		}
+		n++
 	}
 	m.write.Unlock()
 	m.Sync(ctx)
@@ -381,5 +430,73 @@ func (s *Store) importDevice(ctx context.Context, srv Server, ed exportDevice, p
 	_, err = s.core.Writer().ExecContext(ctx, `UPDATE vpn64_devices SET name = ?, host = ?, access = ?, private_key = ?, public_key = ?, psk = ?, enabled = ?, expires = ?,
 		nets = ?, updated = ? WHERE uid = ?`,
 		d.Name, d.Host, d.Access, s.seal(d.PrivateKey), d.PublicKey, s.seal(d.PSK), b2i(d.Enabled), toUnix(d.Expires), joinPrefixes(d.Nets), toUnix(now), d.UID)
+	return err
+}
+
+// importClient legt eine Client-Verbindung aus dem Export an bzw. ersetzt die mit derselben Kennung. Ohne privaten
+// Schluessel (Export ohne Passwort) gibt es nichts zu uebernehmen.
+func (m *Module) importClient(ctx context.Context, ec exportClient, priv, psk string) error {
+	if priv == "" || !ValidKey(ec.PeerKey) || strings.TrimSpace(ec.Name) == "" || len(ec.Name) > maxName {
+		return ErrConfig
+	}
+	if host, port, err := net.SplitHostPort(ec.Endpoint); err != nil || host == "" || port == "" {
+		return ErrEndpoint
+	}
+	l := Link{UID: ec.UID, Name: strings.TrimSpace(ec.Name), PrivateKey: priv, PeerKey: ec.PeerKey, PSK: psk, Endpoint: ec.Endpoint, NAT: ec.NAT, Hide: ec.Hide, Enabled: ec.Enabled, MTU: ec.MTU}
+	for _, a := range ec.Addrs {
+		p, err := netip.ParsePrefix(a)
+		if err != nil {
+			return ErrConfig
+		}
+		l.Addrs = append(l.Addrs, p)
+	}
+	if l.Addrs = hostPrefixes(l.Addrs); len(l.Addrs) == 0 {
+		return ErrConfig
+	}
+	for _, n := range ec.Nets {
+		if p, err := netip.ParsePrefix(n); err == nil && len(l.Nets) < maxSiteNets {
+			l.Nets = append(l.Nets, p)
+		}
+	}
+	l.Nets = compactKeep(l.Nets)
+	if l.MTU == 0 {
+		l.MTU = DefaultMTU
+	}
+	links, err := m.st.Links(ctx)
+	if err != nil {
+		return err
+	}
+	var old *Link
+	for i, o := range links {
+		if (o.UID == l.UID && exportUIDRe.MatchString(l.UID)) || o.PrivateKey == l.PrivateKey { // dieselbe Verbindung: ersetzen
+			old = &links[i]
+		}
+	}
+	known, servers, err := m.known(ctx, "")
+	if err != nil {
+		return err
+	}
+	pub, _ := PublicKey(priv)
+	for _, s := range servers {
+		if s.PublicKey == l.PeerKey || s.PublicKey == pub {
+			return ErrClientOwn
+		}
+	}
+	for _, a := range l.Addrs {
+		for _, k := range known {
+			if k.Prefix.IsValid() && k.Prefix.Overlaps(a) {
+				return &OverlapError{Net: a, With: k}
+			}
+		}
+	}
+	if old != nil {
+		l.UID, l.Iface, l.Created = old.UID, old.Iface, old.Created
+	} else {
+		if len(links) >= maxClients {
+			return ErrClientMax
+		}
+		l.UID = "" // SaveLink vergibt Kennung und Schnittstelle
+	}
+	_, err = m.st.SaveLink(ctx, l)
 	return err
 }

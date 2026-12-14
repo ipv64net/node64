@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/ipv64net/node64/internal/module"
@@ -48,6 +49,13 @@ type directView struct {
 	Error     string
 	Nets      []siteNetView
 	Connected bool
+	Client    bool   // Client-Verbindung aus einer eingefuegten Konfiguration
+	Hide      bool   // eigene Netze hinter der Tunnel-Adresse (NAT in den Tunnel)
+	Self      string // eigene Adresse im Tunnel
+	PeerKey   string
+	NetList   string // Netze hinter der Gegenstelle, wie eingetragen (fuer das Formular)
+	Routes    string // angenommene Netze, kurz (Karte der Uebersicht)
+	Rx, Tx    int64
 }
 
 func toDirectView(s DirectSite) directView {
@@ -65,6 +73,14 @@ func toDirectView(s DirectSite) directView {
 	case s.Pending:
 		v.State, v.Dot = "fresh", dotWait
 	}
+	v.Client, v.Hide, v.Self, v.PeerKey, v.Rx, v.Tx = s.Client, s.Hide, s.Self, s.PeerKey, s.Rx, s.Tx
+	var all []string
+	for _, n := range s.Nets {
+		if n.Prefix.Bits() > 0 {
+			all = append(all, n.Prefix.String())
+		}
+	}
+	v.NetList = strings.Join(all, ", ")
 	on := 0
 	for _, n := range s.Nets {
 		v.Nets = append(v.Nets, siteNetView{n.Prefix.String(), n.State, n.Why})
@@ -76,6 +92,9 @@ func toDirectView(s DirectSite) directView {
 	}
 	if on > 1 {
 		v.Sub += " +" + strconv.Itoa(on-1)
+	}
+	if on > 0 {
+		v.Routes = v.Sub
 	}
 	switch {
 	case !s.Enabled:

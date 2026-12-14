@@ -140,3 +140,14 @@
 		if (card) { card.classList.add("vpn-hit"); setTimeout(function () { card.classList.remove("vpn-hit"); }, 1600); }
 	}
 })();
+
+// VPN-Client: gewaehlte .conf-Datei in das Textfeld lesen (im Browser; hochgeladen wird nur das Formular).
+document.addEventListener('change', function (ev) {
+  var input = ev.target;
+  if (!input || !input.matches || !input.matches('input[type=file][data-vpn64-conf-file]') || !input.files || !input.files[0]) return;
+  var target = document.querySelector(input.getAttribute('data-vpn64-conf-file'));
+  if (!target || input.files[0].size > 65536) return;
+  var reader = new FileReader();
+  reader.onload = function () { target.value = String(reader.result || ''); };
+  reader.readAsText(input.files[0]);
+});

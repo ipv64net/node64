@@ -432,6 +432,9 @@ func (m *Module) Sync(ctx context.Context) {
 		}
 		l.Accepted = acceptedNets(rated[l.UID])
 		lu, lr := l.Kernel()
+		if l.Hide { // eigene Netze gehen mit der Tunnel-Adresse der Node hinaus: die Gegenstelle braucht keine Route zurueck
+			lr.Hidden = ownNets(nets, servers)
+		}
 		ups, linkRules = append(ups, lu), append(linkRules, lr)
 		nets.Sites = append(nets.Sites, lu.Allowed...)
 	}

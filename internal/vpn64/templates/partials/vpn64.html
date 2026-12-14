@@ -18,6 +18,7 @@
 <ul class="nav nav-tabs mb-3" id="vpn64-tabs">
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "overview"}} active{{end}}" href="/vpn64"><i class="bi bi-diagram-3"></i> {{.V.T "vpn64.tabs.overview"}}</a></li>
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "servers"}} active{{end}}" href="/vpn64/servers"><i class="bi bi-hdd-network"></i> {{.V.T "vpn64.tabs.servers"}}</a></li>
+	<li class="nav-item"><a class="nav-link{{if eq .Tab "client"}} active{{end}}" href="/vpn64/client"><i class="bi bi-plug"></i> {{.V.T "vpn64.tabs.client"}}</a></li>
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "cloud"}} active{{end}}" href="/vpn64/cloud"><i class="bi bi-cloud"></i> {{.V.T "vpn64.tabs.cloud"}}</a></li>
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "routing"}} active{{end}}" href="/vpn64/routing"><i class="bi bi-signpost-split"></i> {{.V.T "vpn64.tabs.routing"}}</a></li>
 	<li class="nav-item"><a class="nav-link{{if eq .Tab "settings"}} active{{end}}" href="/vpn64/settings"><i class="bi bi-sliders"></i> {{.V.T "vpn64.tabs.settings"}}</a></li>
@@ -222,16 +223,17 @@
 
 {{/* Uebersicht: ein Standort, zu dem diese Node die Verbindung selbst aufbaut - links der Standort, in der Mitte die Verbindung. D = directView. */}}
 {{define "vpn64-sitecard"}}
-<a class="vpn-card" id="vpn64-s-{{.D.UID}}" href="/vpn64">
+<a class="vpn-card" id="vpn64-s-{{.D.UID}}" href="/vpn64/client#cl-{{.D.UID}}">
 	<span class="vpn-ct"><i class="bi bi-buildings text-body-secondary"></i><span class="vpn-cn">{{.D.Name}}</span><span class="vpn-dot {{.D.Dot}}"></span></span>
-	<span class="vpn-cs font-monospace">{{.D.Sub}}</span>
+	<span class="vpn-cs font-monospace">{{.D.Endpoint}}</span>
+	{{if .D.Routes}}<span class="vpn-cs vpn-rt font-monospace" title="{{.V.T "vpn64.topo.routes_to"}}"><i class="bi bi-signpost-2"></i> {{.D.Routes}}</span>{{end}}
 	<span class="vpn-cs">{{template "vpn64-directstate" (dict "V" .V "D" .D)}}</span>
 </a>
 {{end}}
 {{define "vpn64-linkcard"}}
-<a class="vpn-card node" id="vpn64-l-{{.D.UID}}" href="/vpn64">
-	<span class="vpn-ct"><i class="bi bi-arrow-left-right text-body-secondary"></i><span class="vpn-cn">{{.V.T "vpn64.topo.link_title"}}</span><span class="vpn-dot {{.D.Dot}}"></span></span>
-	<span class="vpn-cs font-monospace">{{.D.Endpoint}}</span>
-	<span class="vpn-cs">{{if .D.Error}}{{.V.T "vpn64.state.error"}}{{else if .D.Connected}}{{.V.T "vpn64.topo.link_on" "name" .D.Name}}{{else}}{{.V.T "vpn64.topo.link_to" "name" .D.Name}}{{end}}</span>
+<a class="vpn-card node" id="vpn64-l-{{.D.UID}}" href="/vpn64/client#cl-{{.D.UID}}">
+	<span class="vpn-ct"><i class="bi bi-plug text-body-secondary"></i><span class="vpn-cn">{{.V.T "vpn64.topo.link_title"}}</span><span class="vpn-dot {{.D.Dot}}"></span></span>
+	<span class="vpn-cs font-monospace">{{if .D.Self}}{{.D.Self}} · {{end}}{{.D.IfName}}</span>
+	<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{if .D.Error}}{{.V.T "vpn64.state.error"}}{{else if .D.Connected}}{{.V.T "vpn64.topo.link_on" "name" .D.Name}}{{else}}{{.V.T "vpn64.topo.link_to" "name" .D.Name}}{{end}}</span>{{template "vpn64-traf" (dict "V" .V "Down" .D.Rx "Up" .D.Tx "TD" "vpn64.topo.traffic_in" "TU" "vpn64.topo.traffic_out")}}</span>
 </a>
 {{end}}

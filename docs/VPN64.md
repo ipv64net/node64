@@ -166,6 +166,67 @@ Sobald die Cloud-Verbindung steht, hat jedes Gerät die Auswahl **Wege nach Haus
   Bandbreite.
 - Die Übersicht zeigt links, was direkt verbunden ist, und rechts, was über den CloudRouter kommt.
 
+## VPN-Client: mit einem anderen WireGuard-Server verbinden
+
+Im Reiter *VPN-Client* verbindet sich diese Node64 als Client mit einem anderen WireGuard-Server – einer zweiten
+Node64, einer FRITZ!Box, einem Server im Rechenzentrum. *Verbindung hinzufügen* nimmt eine WireGuard-Konfiguration
+(Text einfügen oder Datei wählen) mit `[Interface]` (PrivateKey, Address) und genau einem `[Peer]` (PublicKey,
+Endpoint mit Port, AllowedIPs, optional PresharedKey). Node64 legt dafür eine eigene Schnittstelle an (`n64s2s0`,
+`n64s2s1` …), baut die Verbindung von innen auf und hält sie offen. Der private Schlüssel aus der Konfiguration wird
+verschlüsselt gespeichert und nie wieder angezeigt. Braucht wie die VPN-Server das Recht `NET_ADMIN`, aber keine
+Portweiterleitung auf dieser Seite.
+
+**Netze hinter der Gegenstelle** sind die `AllowedIPs` der Konfiguration; sie lassen sich an der Verbindung ändern.
+Node64 übernimmt sie nie blind:
+
+- eine Standardroute (`0.0.0.0/0`, „alles in den Tunnel“) nie – die Node und dein Heimnetz gehen weiter direkt ins Internet,
+- nichts, was dieser Node selbst gehört (Heimnetz, eigene VPN-Netze),
+- kein Netz, in dem die Adresse der Gegenstelle liegt (der Tunnel liefe durch sich selbst),
+- Netze mit öffentlichen Adressen erst nach Bestätigung.
+
+Was angenommen ist, steht an der Verbindung, im Reiter *Routing* (Art *VPN-Client*), an den Karten der Übersicht und –
+für Geräte in deinem Heimnetz – unter *Routen im Router zu Hause*.
+
+**Schalter je Verbindung**
+
+- *NAT ins Heimnetz* (Standard an): Verkehr von der Gegenstelle tritt im Heimnetz mit der Adresse der Node auf. Aus:
+  Der Router zu Hause braucht die Routen.
+- *Eigene Netze hinter der Tunnel-Adresse* (Standard an): Geräte aus deinem Heimnetz und deinen VPN-Netzen treten bei
+  der Gegenstelle mit der Tunnel-Adresse der Node auf – die Gegenstelle braucht keine Route zurück, so wie bei einem
+  Handy. Ausschalten, wenn die Gegenstelle eine Route zu deinem Netz hat und die echten Adressen sehen soll. Geräte an
+  einem VPN-Server mit NAT treten unabhängig davon immer mit der Adresse der Node auf.
+
+Was aus dem Tunnel kommt, darf nur von den angenommenen Netzen stammen und nur ins Heimnetz, in die eigenen VPN-Netze
+und auf die Node selbst; alles andere verwirft Node64.
+
+### Zwei Node64 verbinden (Site-to-Site)
+
+Eine der beiden Nodes muss von außen erreichbar sein (Portweiterleitung UDP, Name per DynDNS) – sie ist der Server.
+
+1. **Node A (erreichbar):** *VPN-Server* → Gerät hinzufügen, z. B. „Node64 Büro“, *Darf erreichen: Heimnetz*.
+   Konfiguration herunterladen.
+2. **Node B:** *VPN-Client* → *Verbindung hinzufügen*, Konfiguration einfügen. B erreicht jetzt das Heimnetz von A.
+3. **Auch A soll das Heimnetz von B erreichen:** auf Node A im Reiter *Routing* eine Route zum Gerät „Node64 Büro“
+   setzen, mit dem Heimnetz von B (die Seite *VPN-Client* auf B nennt die Netze). Sollen bei A die echten Adressen aus
+   dem Netz von B ankommen, auf B *Eigene Netze hinter der Tunnel-Adresse* ausschalten.
+4. **Geräte in den Heimnetzen** (nicht nur die Nodes) erreichen die andere Seite, wenn ihr Router das fremde Netz zur
+   jeweiligen Node schickt – *Routing* → *Routen im Router zu Hause* nennt und prüft die Routen.
+
+**Mehrere Standorte:** Jede weitere Node bekommt auf A ein eigenes Gerät und fügt dessen Konfiguration ein (Stern über
+A). Mit *Darf erreichen: Heimnetz und Netze am CloudRouter* enthält die Konfiguration eines Geräts auch die Netze
+hinter den anderen Geräten; kommt später ein Standort dazu, trägst du sein Netz an den vorhandenen Client-Verbindungen
+nach. Eine Node kann auch mehrere Client-Verbindungen haben (höchstens 16).
+
+**Verschiedene Netze:** Jede Seite braucht ein eigenes Heimnetz und ein eigenes VPN-Netz. Node64 schlägt überall
+`10.8.0.0/24` vor – haben beide Nodes einen VPN-Server mit demselben Netz, lehnt *Verbindung hinzufügen* ab; dann auf
+einer Seite das Netz des VPN-Servers ändern und die Konfiguration neu erzeugen. Hat keine der beiden Seiten eine
+Portweiterleitung (DS-Lite, CGNAT), bleibt der Weg über den CloudRouter64.
+
+**Gerät mit eigenem Schlüsselpaar:** Beim Hinzufügen eines Geräts lässt sich unter *Das Gerät hat ein eigenes
+Schlüsselpaar* dessen öffentlicher Schlüssel eintragen – für Gegenstellen, die ihren privaten Schlüssel nicht
+herausgeben (Router, Firewalls). Node64 zeigt dann keinen QR-Code; in der Konfiguration des Geräts steht ein
+Platzhalter, an dessen Stelle die Gegenstelle ihren privaten Schlüssel einsetzt.
+
 ## Routing
 
 Der Reiter **Routing** fasst alles zum Routing dieser Node64 zusammen – drei Tabellen, von oben nach unten.
@@ -264,7 +325,7 @@ VPN Gateway die Werte des CloudRouters. Die Zähler eines VPN-Servers beginnen m
 Die Übersicht zeigt, wohin welches Netz fließt: An der Karte eines Geräts und eines Peers am CloudRouter stehen die
 Netze, die die Node dorthin schickt; an der Cloud-Verbindung steht, was die Node am CloudRouter meldet.
 
-Das direkte Verbinden zweier Node64 ohne CloudRouter (per Einladung) ist vorerst nicht Teil der Oberfläche.
+Zwei Node64 verbindest du direkt über den Reiter *VPN-Client* (siehe oben); das frühere Verbinden per Einladung ist nicht Teil der Oberfläche.
 
 ## Sicherheit
 
@@ -294,6 +355,7 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | `GET /api/vpn64/routes`, `POST /api/vpn64/routes/check` | Routen, die der Router im Heimnetz braucht (`network`, `gateway`, bei VPN-Netzen `server`), mit dem Ergebnis der letzten Prüfung (`state`: `ok`, `missing` oder `unknown` mit `reason`; dazu `checked`, `router`, `port`); `check` prüft neu und liefert dieselbe Liste |
 | Geräte: Feld `way` | `direct`, `both` oder `cloud`; `GET /api/vpn64/devices/{uid}/config?way=cloud` liefert das Cloud-Profil |
 | `GET /api/vpn64/cloud` | CloudRouter64: Konto, CloudRouter mit Gateways, Peers, Routen und die Aufträge (nur lesen; `?fresh=1` liest neu bei ipv64). Ändern geht über die Oberfläche oder die API von ipv64. |
+| `GET` / `POST /api/vpn64/clients`, `PUT` / `DELETE /api/vpn64/clients/{uid}` | Client-Verbindungen (Reiter *VPN-Client*): Liste mit Zustand, Verkehr und Netzen; anlegen mit `{"name": "…", "config": "[Interface]…"}`; ändern (`name`, `endpoint`, `networks`, `enabled`, `nat`, `hide_own_networks`, `confirm`); entfernen |
 | `POST /api/vpn64/cloud/jobs/{id}/{action}` | Auftrag fortsetzen (`retry`), abbrechen (`cancel`) oder aus der Liste nehmen (`dismiss`) |
 | `POST /api/vpn64/cloud/peers/{id}/follow` | AllowedIPs eines Peers dem Routing folgen lassen; `GET /api/vpn64/cloud` nennt unter `peer_follow` je Peer `auto` oder `manual` |
 
@@ -346,6 +408,8 @@ außen, eingestellte Heimnetze, die VPN-Server und ihre Geräte samt den Netzen 
   öffentlichen Schlüssel, bekommen aber einen neuen Preshared Key). Auf derselben Node bleiben die Schlüssel, wie sie sind.
 - **Gleiche Kennung ersetzt**, alles andere wird angelegt. Was nicht passt – Port belegt, Netz überschneidet sich mit
   einem anderen – lässt der Import aus und nennt es in der Meldung; der Rest kommt an.
+- **Client-Verbindungen** (Reiter *VPN-Client*) stehen nur in einem Export mit Passwort – ohne ihren privaten Schlüssel
+  sind sie nichts wert.
 - **Nicht im Export:** alles, was am CloudRouter64 hängt – die Cloud-Verbindung dieser Node, Cloud-Profile von Geräten,
   lokale Routen, von Hand gemeldete Netze. Der CloudRouter liegt bei ipv64; nach einem Import verbindet man die Node
   dort neu (*Node64 verbinden* bzw. am alten Peer *Das ist diese Node64*). Importierte Geräte haben den direkten Weg.

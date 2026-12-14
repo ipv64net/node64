@@ -293,3 +293,6 @@ Fehler eines Werkzeugs (z. B. Check nicht gefunden, Modul gestoppt) kommen als W
   den Werkzeugen `vpn64_overview`, `vpn64_routing` und `vpn64_cloud`. CloudRouter, Gateways und Peers stehen dort mit
   Namen statt Kennung: Die Kennungen (32 Zeichen) hielte der Filter für Tokens. Die Konfiguration eines Geräts ruft
   kein Werkzeug auf. `api_reference` kennt das Modul VPN64, `audit_log` den Bereich `vpn64`. 51 Werkzeuge.
+- **VPN64 0.18.0:** `vpn64_overview` nennt unter `client_connections` die Client-Verbindungen der Node (Reiter
+  *VPN-Client*: Gegenstelle, Zustand, Verkehr, Netze dahinter mit Zustand und Grund), `vpn64_routing` Routen der Art
+  `client`. Schlüssel und die eingefügte Konfiguration nie.

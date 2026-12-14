@@ -19,6 +19,7 @@ const (
 	RouteGateway = "gateway" // Netz des Gateways am CloudRouter
 	RoutePeer    = "peer"    // Netz hinter einem Peer am CloudRouter (aus dessen Routen)
 	RouteCloud   = "cloud"   // von Hand in die Cloud-Verbindung
+	RouteClient  = "client"  // Netz hinter einer Client-Verbindung (Reiter VPN-Client)
 )
 
 // RouteRow ist eine Zeile der Routing-Tabelle dieser Node.
@@ -39,7 +40,7 @@ type RouteRow struct {
 
 // RoutingTable liefert die Routing-Tabelle dieser Node.
 func (m *Module) RoutingTable(ctx context.Context) ([]RouteRow, error) {
-	servers, devices, _, rated, err := m.direct(ctx)
+	servers, devices, links, rated, err := m.direct(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -73,6 +74,11 @@ func (m *Module) RoutingTable(ctx context.Context) ([]RouteRow, error) {
 				row.ViaSub = a4.Addr().String() + " · " + s.Name
 			}
 			out = append(out, row)
+		}
+	}
+	for _, l := range links { // Netze hinter den Client-Verbindungen (aus deren Konfiguration)
+		for _, n := range rated[l.UID] {
+			out = append(out, RouteRow{Net: n.Prefix, Kind: RouteClient, Via: l.Name, ViaSub: l.Endpoint, UID: l.UID, State: n.State, Why: n.Why})
 		}
 	}
 	row, has, err := m.st.Uplink(ctx)

@@ -201,12 +201,17 @@ neu entsteht.
 | `node64_vpn64_device_receive_bytes_total`, `node64_vpn64_device_transmit_bytes_total` | `server`, `device` | vom Gerät empfangen, zum Gerät gesendet (direkter Weg) |
 | `node64_vpn64_device_last_handshake_seconds` | `server`, `device` | letzter Handshake (Unix-Zeit); fehlt, wenn noch nie |
 | `node64_vpn64_device_cloud_connected` | `server`, `device` | Cloud-Profil über den CloudRouter verbunden; fehlt ohne Cloud-Profil |
+| `node64_vpn64_clients` | | Zahl der Client-Verbindungen (Reiter *VPN-Client*) |
+| `node64_vpn64_client_enabled`, `node64_vpn64_client_connected` | `client`, `interface` | eingeschaltet; verbunden |
+| `node64_vpn64_client_receive_bytes_total`, `node64_vpn64_client_transmit_bytes_total` | `client`, `interface` | Verkehr der Client-Verbindung |
+| `node64_vpn64_client_last_handshake_seconds` | `client`, `interface` | letzter Handshake (Unix-Zeit); fehlt, wenn noch nie |
+| `node64_vpn64_client_networks` | `client`, `interface` | Netze, die die Node in diese Verbindung schickt |
 | `node64_vpn64_uplink_configured` | | 1 Cloud-Verbindung eingerichtet |
 | `node64_vpn64_uplink_up`, `node64_vpn64_uplink_connected`, `node64_vpn64_uplink_lost` | | Schnittstelle steht; verbunden; Gegenstelle gibt es bei ipv64 nicht mehr |
 | `node64_vpn64_uplink_receive_bytes_total`, `node64_vpn64_uplink_transmit_bytes_total` | | Verkehr der Cloud-Verbindung |
 | `node64_vpn64_uplink_last_handshake_seconds` | | letzter Handshake (Unix-Zeit) |
 | `node64_vpn64_uplink_announced_networks`, `node64_vpn64_uplink_missing_networks`, `node64_vpn64_uplink_accepted_networks` | | gemeldete Netze; davon am CloudRouter (noch) fehlend; Netze, die die Node in die Cloud-Verbindung schickt |
-| `node64_vpn64_routes` | `kind`, `state` | Routen der Routing-Tabelle je Art (`home`, `vpn`, `device`, `gateway`, `peer`, `cloud`) und Zustand |
+| `node64_vpn64_routes` | `kind`, `state` | Routen der Routing-Tabelle je Art (`home`, `vpn`, `device`, `client`, `gateway`, `peer`, `cloud`) und Zustand |
 | `node64_vpn64_jobs` | `state` | Aufträge am CloudRouter: `queued`, `running`, `failed` |
 | `node64_vpn64_cloud_linked`, `node64_vpn64_cloud_read_seconds` | | 1 CloudRouter64 zuletzt ohne Fehler gelesen; wann (Unix-Zeit) |
 | `node64_vpn64_cloud_routers` | | CloudRouter im Konto |

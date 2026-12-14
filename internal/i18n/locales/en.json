@@ -5505,6 +5505,7 @@
       "settings": "Settings",
       "cloud": "CloudRouter64",
       "routing": "Routing",
+      "client": "VPN client",
       "sites": "Sites"
     },
     "state": {
@@ -5612,7 +5613,7 @@
       "peer_off": "not connected",
       "peer_wait": "being set up",
       "peer_disabled": "disabled",
-      "link_title": "Site connection",
+      "link_title": "VPN client",
       "routes_to": "Networks this Node64 sends here",
       "routes_announced": "Networks this Node64 announces on the CloudRouter",
       "traffic_in": "received by this Node64",
@@ -5699,7 +5700,9 @@
       "cloud_only": "This device connects via the CloudRouter only; there is no direct profile.",
       "cloud_busy": "The cloud profile is being set up at ipv64. The QR code appears by itself as soon as it is ready.",
       "cloud_lost": "The peer of this device no longer exists on the CloudRouter. Setting the way to “Direct” and back creates it again.",
-      "cloud_hint": "Add it as a second tunnel in the WireGuard app and switch it on when the direct way does not work. With this profile internet traffic keeps going directly from the device."
+      "cloud_hint": "Add it as a second tunnel in the WireGuard app and switch it on when the direct way does not work. With this profile internet traffic keeps going directly from the device.",
+      "public_key": "The device has its own key pair (optional)",
+      "public_key_hint": "Enter the public key of the device. The private key then stays on the device; Node64 shows no QR code, and you put the private key into the configuration yourself."
     },
     "settings": {
       "title": "Reachability and home network",
@@ -5723,7 +5726,13 @@
       "device_on": "Device “{name}” may connect again.",
       "device_off": "Device “{name}” disabled and disconnected.",
       "device_rotated": "New keys for “{name}”. Please scan the QR code again.",
-      "device_deleted": "Device “{name}” deleted."
+      "device_deleted": "Device “{name}” deleted.",
+      "client_added": "Connection “{name}” created – it is being established now.",
+      "client_saved": "Connection “{name}” saved.",
+      "client_on": "Connection “{name}” enabled.",
+      "client_off": "Connection “{name}” disabled.",
+      "client_deleted": "Connection “{name}” removed.",
+      "client_net": "Network {net} saved."
     },
     "err": {
       "network_overlap": "The network {net} overlaps with {with}.",
@@ -5755,7 +5764,11 @@
       "invalid_dns": "DNS must be a list of IP addresses.",
       "invalid_key": "Invalid WireGuard key.",
       "invalid_host": "The address is outside the VPN network.",
-      "invalid_home_nets": "Please enter home networks as networks, e.g. 192.168.178.0/24."
+      "invalid_home_nets": "Please enter home networks as networks, e.g. 192.168.178.0/24.",
+      "invalid_config": "The configuration cannot be read. Expected is a WireGuard configuration with [Interface] (PrivateKey, Address) and exactly one [Peer] (PublicKey, Endpoint with port, AllowedIPs).",
+      "client_own": "This configuration belongs to a VPN server of this node – a node cannot connect to itself.",
+      "client_dup": "This configuration is already in use on this node.",
+      "client_max": "More than 16 client connections are not possible."
     },
     "card": {
       "servers": "VPN servers running",
@@ -6114,6 +6127,7 @@
       "via_home": "home network – directly attached to this Node64",
       "via_vpn": "VPN server “{name}”",
       "via_gateway": "cloud connection – network of gateway “{name}”",
+      "via_client": "VPN client › {name}",
       "via_peer": "cloud connection › {name}",
       "state_on": "active",
       "state_off": "off",
@@ -6161,6 +6175,45 @@
         "pending": "not ready yet – check again in a moment",
         "unsupported": "not possible here"
       }
+    },
+    "client": {
+      "intro": "Here this Node64 connects as a client to another WireGuard server – a second Node64, a FRITZ!Box or a server. The networks behind the other side are then reachable through this node.",
+      "add": "Add connection",
+      "create": "Connect",
+      "name_ph": "e.g. office",
+      "name_hint": "Empty = name of the other side.",
+      "config": "WireGuard configuration",
+      "config_hint": "Paste the content of the .conf file ([Interface] and exactly one [Peer]) or choose a file below. The private key in it is stored encrypted on this node.",
+      "file": "… or choose a file",
+      "none": "No client connection yet.",
+      "how_title": "Connecting two Node64",
+      "how_1": "On the Node64 that is reachable from outside: on the tab “VPN servers” add a device for this node (may reach: home network) and download its configuration.",
+      "how_2": "Here, “Add connection” and paste the configuration. The networks of the other side are then shown on the connection and on the tab “Routing”.",
+      "how_3": "If the other side should reach your home network too: set a route to this device there on the tab “Routing” – for these networks:",
+      "how_4": "Both sides need different networks: if both have the same VPN network (e.g. 10.8.0.0/24) or the same home network, change it on one side first.",
+      "router_hint": "For devices in your home network to reach the networks of the other side, your router needs routes to them via this node – see “Routing” › “Routes on the home router”.",
+      "endpoint": "Other side",
+      "self": "Own address in the tunnel",
+      "iface": "Interface",
+      "nets": "Networks behind the other side",
+      "nets_none": "None – nothing is routed through this connection.",
+      "nets_hint": "Separated by commas. Node64 sends traffic for them into this connection. The default is the AllowedIPs of the configuration.",
+      "net_on": "routed",
+      "net_off": "off",
+      "state_connecting": "connecting …",
+      "nat": "NAT into the home network",
+      "nat_hint": "Traffic from the other side appears in the home network with the address of this node. Without NAT the home router needs the routes (tab “Routing”).",
+      "hide": "Own networks behind the tunnel address (NAT into the tunnel)",
+      "hide_short": "own networks behind the tunnel address",
+      "hide_hint": "Devices from your home network appear on the other side with the tunnel address of this node – the other side needs no route back. Turn it off if the other side has a route to your network and should see the real addresses.",
+      "edit": "Edit",
+      "enable": "Enable",
+      "disable": "Disable",
+      "delete": "Remove",
+      "delete_confirm": "Remove the connection “{name}”? The entry on the other side stays until it is removed there.",
+      "confirm_ask": "{net} are public addresses. Really route them? Traffic for them then goes through this connection.",
+      "default_hint": "Node64 does not take “everything into the tunnel” for itself – only individual networks.",
+      "err_overlap_hint": "The address from the configuration lies in a network of this node. If both sides have the same VPN network (e.g. 10.8.0.0/24), change it on one side and create the configuration again."
     },
     "direct": {
       "title": "Connected directly",

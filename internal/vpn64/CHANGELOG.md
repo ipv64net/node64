@@ -1,5 +1,13 @@
 # VPN64 – Änderungen
 
+## 0.18.0 – unveröffentlicht
+
+- Neuer Reiter *VPN-Client*: Diese Node64 verbindet sich als Client mit einem anderen WireGuard-Server – mit einer zweiten Node64, einer FRITZ!Box oder einem Server. Konfiguration einfügen (oder Datei wählen), fertig: eigene Schnittstelle, Zustand, Verkehr und die Netze hinter der Gegenstelle. So lassen sich zwei oder mehr Node64 direkt verbinden (Site-to-Site): Auf der erreichbaren Node ein Gerät anlegen, seine Konfiguration auf der anderen einfügen.
+- Netze der Gegenstelle übernimmt Node64 nie blind: keine Standardroute (*alles in den Tunnel* gilt nicht für die Node selbst), nichts, was dieser Node gehört, öffentliche Netze erst nach Bestätigung. Sie stehen im Reiter *Routing*, an den Karten der Übersicht und in *Routen im Router zu Hause*.
+- Schalter je Verbindung: *NAT ins Heimnetz* und *Eigene Netze hinter der Tunnel-Adresse* (NAT in den Tunnel, Standard an – die Gegenstelle braucht dann keine Route zurück).
+- Gerät hinzufügen: optional der öffentliche Schlüssel des Geräts (*Das Gerät hat ein eigenes Schlüsselpaar*), bisher nur über die API.
+- Client-Verbindungen in der lokalen API (`/api/vpn64/clients`), in der KI-Schnittstelle (`vpn64_overview`), in Prometheus (`node64_vpn64_client_*`) und – mit Export-Passwort – im Export der Node.
+
 ## 0.17.0 – 2026-12-14
 
 - Export und Import der Node (*Einstellungen → Daten & Sicherung*): Die lokalen VPN-Server und ihre Geräte sind jetzt dabei – samt Adresse von außen, eingestellten Heimnetzen und den Netzen hinter einem Gerät. Mit Export-Passwort gehen die Schlüssel verschlüsselt mit: Nach dem Import laufen die Geräte ohne neuen QR-Code weiter. Ohne Passwort fehlen die Schlüssel; auf einer neuen Node entstehen dann neue, und die Geräte brauchen einen neuen QR-Code. Was am CloudRouter64 hängt (Cloud-Verbindung, Cloud-Profile, lokale Routen), gehört nicht in den Export – die Node verbindet man danach mit einem Knopf neu.
