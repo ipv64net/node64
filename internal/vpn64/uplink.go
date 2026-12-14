@@ -47,6 +47,7 @@ type WGConf struct {
 	Endpoint   string // host:port
 	Allowed    []netip.Prefix
 	Keepalive  int
+	IfaceMTU   int // MTU aus [Interface], 0 = keine Angabe
 }
 
 // ParseWGConf liest eine Client-Konfiguration ([Interface] und genau ein [Peer]). Listen mit oder ohne Leerzeichen.
@@ -110,6 +111,8 @@ func ParseWGConf(conf string) (WGConf, error) {
 			}
 		case "peer.persistentkeepalive":
 			c.Keepalive, _ = strconv.Atoi(v)
+		case "interface.mtu":
+			c.IfaceMTU, _ = strconv.Atoi(v)
 		}
 	}
 	if peers != 1 || !ValidKey(c.PrivateKey) || !ValidKey(c.PeerKey) || (c.PSK != "" && !ValidKey(c.PSK)) || len(c.Addrs) == 0 || c.Endpoint == "" {

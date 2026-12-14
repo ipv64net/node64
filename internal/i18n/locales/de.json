@@ -5732,7 +5732,11 @@
       "client_on": "Verbindung „{name}“ eingeschaltet.",
       "client_off": "Verbindung „{name}“ ausgeschaltet.",
       "client_deleted": "Verbindung „{name}“ entfernt.",
-      "client_net": "Netz {net} gespeichert."
+      "client_net": "Netz {net} gespeichert.",
+      "client_keys": "Schlüssel der Verbindung „{name}“ gespeichert.",
+      "client_newkey": "Neues Schlüsselpaar für „{name}“ erzeugt – der neue öffentliche Schlüssel muss jetzt bei der Gegenstelle eingetragen werden.",
+      "client_net_added": "Netz {net} hinzugefügt.",
+      "client_net_removed": "Netz {net} entfernt."
     },
     "err": {
       "network_overlap": "Das Netz {net} überschneidet sich mit {with}.",
@@ -5768,7 +5772,9 @@
       "invalid_config": "Die Konfiguration ist nicht lesbar. Erwartet wird eine WireGuard-Konfiguration mit [Interface] (PrivateKey, Address) und genau einem [Peer] (PublicKey, Endpoint mit Port, AllowedIPs).",
       "client_own": "Diese Konfiguration gehört zu einem VPN-Server dieser Node – eine Node kann sich nicht mit sich selbst verbinden.",
       "client_dup": "Diese Konfiguration wird auf dieser Node schon benutzt.",
-      "client_max": "Mehr als 16 Client-Verbindungen sind nicht möglich."
+      "client_max": "Mehr als 16 Client-Verbindungen sind nicht möglich.",
+      "invalid_keepalive": "Keepalive bitte zwischen 0 und 3600 Sekunden (0 = aus).",
+      "invalid_network": "Bitte ein Netz in CIDR-Schreibweise angeben, z. B. 192.168.100.0/24."
     },
     "card": {
       "servers": "VPN-Server laufen",
@@ -6213,7 +6219,35 @@
       "delete_confirm": "Verbindung „{name}“ entfernen? Auf der Gegenstelle bleibt der Eintrag stehen.",
       "confirm_ask": "{net} sind öffentliche Adressen. Wirklich routen? Verkehr dorthin läuft dann über diese Verbindung.",
       "default_hint": "„Alles in den Tunnel“ übernimmt Node64 für sich selbst nicht – nur einzelne Netze.",
-      "err_overlap_hint": "Die Adresse aus der Konfiguration liegt in einem Netz dieser Node. Haben beide Seiten dasselbe VPN-Netz (z. B. 10.8.0.0/24), ändere es auf einer Seite und erzeuge die Konfiguration neu."
+      "err_overlap_hint": "Die Adresse aus der Konfiguration liegt in einem Netz dieser Node. Haben beide Seiten dasselbe VPN-Netz (z. B. 10.8.0.0/24), ändere es auf einer Seite und erzeuge die Konfiguration neu.",
+      "keys": "Schlüssel",
+      "as_text": "Als Text",
+      "as_text_hint": "Die Verbindung als WireGuard-Konfiguration. Schlüssel zeigt Node64 nicht an: Wo ******** steht, bleibt der gespeicherte Schlüssel – zum Ändern den neuen Schlüssel an die Stelle setzen. Ohne die Zeile PresharedKey gibt es keinen Preshared Key, ohne PersistentKeepalive ist Keepalive aus.",
+      "pubkey": "Eigener öffentlicher Schlüssel",
+      "pubkey_hint": "Diesen Schlüssel braucht die Gegenstelle für ihren Eintrag zu dieser Node.",
+      "keepalive_s": "alle {n} s",
+      "keepalive_off": "aus",
+      "keepalive_hint": "0 = aus. Hinter einem Router 25 lassen.",
+      "mtu_hint": "1280–1500, üblich 1420.",
+      "self_hint": "IPv4 und/oder IPv6, durch Komma getrennt – wie bei der Gegenstelle für diese Node eingetragen.",
+      "net_add": "Netz hinzufügen",
+      "net_delete": "Netz entfernen",
+      "net_delete_confirm": "Netz {net} aus dieser Verbindung entfernen?",
+      "private_key": "Eigener privater Schlüssel",
+      "private_key_hint": "Leer lassen, wenn er bleiben soll. Der gespeicherte Schlüssel wird nie angezeigt.",
+      "peer_key": "Öffentlicher Schlüssel der Gegenstelle",
+      "keep": "bleibt unverändert",
+      "psk_none": "keiner",
+      "psk_remove": "Preshared Key entfernen",
+      "keys_save": "Schlüssel speichern",
+      "newkey": "Neues Schlüsselpaar erzeugen",
+      "newkey_confirm": "Neues Schlüsselpaar erzeugen? Die Verbindung reißt ab, bis der neue öffentliche Schlüssel bei der Gegenstelle eingetragen ist.",
+      "manual_link": "Von Hand eintragen",
+      "manual_title": "Verbindung von Hand anlegen",
+      "manual_intro": "Ohne fertige Konfiguration: die Angaben der Gegenstelle einzeln eintragen. Lässt du den privaten Schlüssel leer, erzeugt Node64 ein Schlüsselpaar; den öffentlichen Schlüssel zeigt die Verbindung danach – er gehört in den Eintrag bei der Gegenstelle.",
+      "private_gen": "Node64 erzeugt einen",
+      "private_gen_hint": "Nur eintragen, wenn die Gegenstelle das Schlüsselpaar vorgibt.",
+      "nets_first_hint": "Optional, durch Komma getrennt. Weitere Netze lassen sich danach einzeln hinzufügen."
     },
     "direct": {
       "title": "Direkt verbunden",

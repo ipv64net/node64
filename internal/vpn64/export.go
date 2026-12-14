@@ -68,8 +68,9 @@ type exportClient struct {
 	Hide       bool     `json:"hide_own_networks"`
 	Enabled    bool     `json:"enabled"`
 	MTU        int      `json:"mtu,omitempty"`
-	PrivateKey string   `json:"private_key"`   // mit Export-Passwort verschluesselt
-	PSK        string   `json:"psk,omitempty"` // mit Export-Passwort verschluesselt
+	Keepalive  *int     `json:"keepalive,omitempty"` // Sekunden, 0 = aus; fehlt (Export vor 0.19.0) = 25
+	PrivateKey string   `json:"private_key"`         // mit Export-Passwort verschluesselt
+	PSK        string   `json:"psk,omitempty"`       // mit Export-Passwort verschluesselt
 }
 
 type exportDevice struct {
@@ -129,8 +130,9 @@ func (m *Module) Export(ctx context.Context) (any, error) {
 			if !l.IsClient() {
 				continue
 			}
+			ka := l.Keepalive
 			out.Clients = append(out.Clients, exportClient{UID: l.UID, Name: l.Name, Endpoint: l.Endpoint, Addrs: prefixStrings(l.Addrs), Nets: prefixStrings(l.Nets), PeerKey: l.PeerKey,
-				NAT: l.NAT, Hide: l.Hide, Enabled: l.Enabled, MTU: l.MTU, PrivateKey: enc(l.PrivateKey), PSK: enc(l.PSK)})
+				NAT: l.NAT, Hide: l.Hide, Enabled: l.Enabled, MTU: l.MTU, Keepalive: &ka, PrivateKey: enc(l.PrivateKey), PSK: enc(l.PSK)})
 		}
 	}
 	return out, nil
@@ -461,6 +463,9 @@ func (m *Module) importClient(ctx context.Context, ec exportClient, priv, psk st
 	l.Nets = compactKeep(l.Nets)
 	if l.MTU == 0 {
 		l.MTU = DefaultMTU
+	}
+	if l.Keepalive = Keepalive; ec.Keepalive != nil && *ec.Keepalive >= 0 && *ec.Keepalive <= 3600 {
+		l.Keepalive = *ec.Keepalive
 	}
 	links, err := m.st.Links(ctx)
 	if err != nil {

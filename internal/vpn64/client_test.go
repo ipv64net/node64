@@ -44,6 +44,9 @@ func twoNodes(t *testing.T) (a, b *Module, engB *fakeEngine, dev Device, conf st
 	return
 }
 
+// escKey: ein Schluessel, wie er auf einer Seite steht (html/template schreibt + als &#43;).
+func escKey(s string) string { return strings.ReplaceAll(s, "+", "&#43;") }
+
 func findRule(rules []Rule, f func(Rule) bool) bool {
 	for _, r := range rules {
 		if f(r) {
@@ -256,15 +259,77 @@ func TestClientPages(t *testing.T) {
 	w.page("/vpn64", `id="vpn64-s-`+uid+`"`, `id="vpn64-l-`+uid+`"`, `href="/vpn64/client#cl-`+uid+`"`, "verbunden mit Zuhause", `class="vpn-tr`)
 
 	// bearbeiten, aus und an, entfernen
-	w.post("/vpn64/client/"+uid, url.Values{"name": {"Elternhaus"}, "endpoint": {"a.example.org:51820"}, "nets": {"192.168.178.0/24, 198.51.100.0/24"}, "nat": {"1"}})
-	body = w.page("/vpn64/client", "Verbindung „Elternhaus“ gespeichert", `data-cl-net="198.51.100.0/24" data-cl-state="confirm"`, "Trotzdem routen")
+	// Einstellungen: Name, Gegenstelle, eigene Adresse, Keepalive, MTU, Schalter
+	w.post("/vpn64/client/"+uid, url.Values{"name": {"Elternhaus"}, "endpoint": {"a.example.org:51820"}, "address": {"10.8.0.9, fd00:aa::9"}, "keepalive": {"40"}, "mtu": {"1380"}, "nat": {"1"}})
+	body = w.page("/vpn64/client", "Verbindung „Elternhaus“ gespeichert", `name="address" value="10.8.0.9, fd00:aa::9"`, `name="keepalive" value="40"`, `name="mtu" value="1380"`, "alle 40 s", "MTU 1380")
 	if strings.Contains(body, `name="hide" value="1" checked`) {
 		t.Fatal("Schalter NAT in den Tunnel nicht gespeichert")
 	}
+	eng.mu.Lock()
+	kl := eng.links[0]
+	eng.mu.Unlock()
+	if kl.Keepalive != 40 || kl.MTU != 1380 || joinPrefixes(kl.Addrs) != "10.8.0.9/32, fd00:aa::9/128" {
+		t.Fatalf("Kernel nach dem Speichern: %+v", kl)
+	}
+	for _, bad := range []url.Values{{"name": {""}, "endpoint": {"a.example.org:51820"}, "address": {"10.8.0.9"}}, {"name": {"x"}, "endpoint": {"a.example.org:51820"}, "address": {"192.168.50.7"}},
+		{"name": {"x"}, "endpoint": {"a.example.org:51820"}, "address": {"10.8.0.9"}, "keepalive": {"99999"}}, {"name": {"x"}, "endpoint": {"a.example.org:51820"}, "address": {"10.8.0.9"}, "mtu": {"900"}}} {
+		w.post("/vpn64/client/"+uid, bad)
+		w.page("/vpn64/client", "alert-danger")
+	}
+	// Netze einzeln: hinzufuegen, bestaetigen, entfernen
+	w.post("/vpn64/client/"+uid+"/nets", url.Values{"network": {"198.51.100.0/24"}})
+	w.page("/vpn64/client", "Netz 198.51.100.0/24 hinzugefügt", `data-cl-net="198.51.100.0/24" data-cl-state="confirm"`, "Trotzdem routen", `action="/vpn64/client/`+uid+`/nets/delete"`)
 	w.post("/vpn64/client/"+uid+"/confirm", url.Values{"network": {"198.51.100.0/24"}, "on": {"1"}})
 	w.page("/vpn64/client", `data-cl-net="198.51.100.0/24" data-cl-state="on"`)
-	w.post("/vpn64/client/"+uid, url.Values{"name": {""}, "endpoint": {"a.example.org:51820"}, "nets": {""}})
+	w.post("/vpn64/client/"+uid+"/nets", url.Values{"network": {"kein netz"}})
 	w.page("/vpn64/client", "alert-danger")
+	w.post("/vpn64/client/"+uid+"/nets/delete", url.Values{"network": {"198.51.100.0/24"}})
+	if body = w.page("/vpn64/client", "Netz 198.51.100.0/24 entfernt"); strings.Contains(body, `data-cl-net="198.51.100.0/24"`) {
+		t.Fatal("entferntes Netz steht noch da")
+	}
+	// Schluessel: nie auf der Seite; aendern, neues Paar, Preshared Key entfernen
+	before, _ := b.st.Link(ctx, uid)
+	pubBefore, _ := PublicKey(before.PrivateKey)
+	body = w.page("/vpn64/client", escKey(pubBefore), `name="peer_key" value="`+escKey(before.PeerKey)+`"`, "PrivateKey = ********", "PresharedKey = ********", "PersistentKeepalive = 40", "MTU = 1380", "Preshared Key entfernen")
+	if strings.Contains(body, before.PrivateKey) || strings.Contains(body, before.PSK) {
+		t.Fatal("Schluessel auf der Seite")
+	}
+	newPriv, _ := NewPrivateKey()
+	newPeerPriv, _ := NewPrivateKey()
+	newPeer, _ := PublicKey(newPeerPriv)
+	newPSK, _ := NewPSK()
+	w.post("/vpn64/client/"+uid+"/keys", url.Values{"private_key": {newPriv}, "peer_key": {newPeer}, "psk": {newPSK}})
+	after, _ := b.st.Link(ctx, uid)
+	if after.PrivateKey != newPriv || after.PeerKey != newPeer || after.PSK != newPSK {
+		t.Fatal("Schluessel nicht uebernommen")
+	}
+	w.page("/vpn64/client", "Schlüssel der Verbindung „Elternhaus“ gespeichert")
+	w.post("/vpn64/client/"+uid+"/keys", url.Values{"private_key": {""}, "peer_key": {newPeer}, "psk": {""}}) // leer = bleibt
+	if cur, _ := b.st.Link(ctx, uid); cur.PrivateKey != newPriv || cur.PSK != newPSK {
+		t.Fatal("leere Felder haben Schluessel veraendert")
+	}
+	w.post("/vpn64/client/"+uid+"/keys", url.Values{"peer_key": {newPeer}, "psk_remove": {"1"}, "new_key": {"1"}})
+	cur, _ := b.st.Link(ctx, uid)
+	if cur.PSK != "" || cur.PrivateKey == newPriv || !ValidKey(cur.PrivateKey) {
+		t.Fatalf("neues Schluesselpaar bzw. Preshared Key entfernen: %+v", cur.PSK != "")
+	}
+	pubNow, _ := PublicKey(cur.PrivateKey)
+	if body = w.page("/vpn64/client", "Neues Schlüsselpaar", escKey(pubNow)); strings.Contains(body, "PresharedKey = ********") {
+		t.Fatal("Preshared Key noch im Text der Konfiguration")
+	}
+	w.post("/vpn64/client/"+uid+"/keys", url.Values{"peer_key": {"kaputt"}})
+	w.page("/vpn64/client", "alert-danger")
+	// Konfiguration als Text: Platzhalter behaelt den Schluessel, alles andere gilt
+	text := "[Interface]\nPrivateKey = ********\nAddress = 10.8.0.11/32\nMTU = 1400\n\n[Peer]\nPublicKey = " + newPeer + "\nPresharedKey = " + newPSK + "\nEndpoint = b.example.org:51999\nAllowedIPs = 192.168.178.0/24, 10.20.0.0/16\n"
+	w.post("/vpn64/client/"+uid+"/config", url.Values{"config": {text}})
+	got, _ := b.st.Link(ctx, uid)
+	if got.PrivateKey != cur.PrivateKey || got.PSK != newPSK || got.Endpoint != "b.example.org:51999" || got.MTU != 1400 || got.Keepalive != 0 || joinPrefixes(got.Addrs) != "10.8.0.11/32" ||
+		joinPrefixes(got.Nets) != "192.168.178.0/24, 10.20.0.0/16" {
+		t.Fatalf("Konfiguration als Text: %+v", got)
+	}
+	w.page("/vpn64/client", "Verbindung „Elternhaus“ gespeichert", `data-cl-net="10.20.0.0/16" data-cl-state="on"`, "Keepalive", "b.example.org:51999")
+	w.post("/vpn64/client/"+uid+"/config", url.Values{"config": {"[Interface]\nkaputt"}})
+	w.page("/vpn64/client", "alert-danger", "Die Konfiguration ist nicht lesbar")
 	w.post("/vpn64/client/"+uid+"/toggle", url.Values{})
 	w.page("/vpn64/client", "Verbindung „Elternhaus“ ausgeschaltet", "ausgeschaltet", "Einschalten")
 	w.post("/vpn64/client/"+uid+"/toggle", url.Values{"on": {"1"}})
@@ -272,6 +337,28 @@ func TestClientPages(t *testing.T) {
 	w.page("/vpn64/client", "Verbindung „Elternhaus“ entfernt", "Noch keine Client-Verbindung")
 	if links, _ = b.st.Links(ctx); len(links) != 0 {
 		t.Fatal("nicht entfernt")
+	}
+
+	// von Hand anlegen: ohne privaten Schluessel erzeugt die Node ein Paar und zeigt den oeffentlichen Schluessel
+	w.page("/vpn64/client", `id="vpn64-client-manual"`, `name="mode" value="manual"`, "Von Hand eintragen")
+	peerPriv, _ := NewPrivateKey()
+	peerPub, _ := PublicKey(peerPriv)
+	loc = w.post("/vpn64/client", url.Values{"mode": {"manual"}, "name": {"Von Hand"}, "endpoint": {"c.example.org:51820"}, "address": {"10.9.0.5"}, "peer_key": {peerPub},
+		"nets": {"192.168.90.0/24"}, "keepalive": {"0"}, "mtu": {"1400"}})
+	links, _ = b.st.Links(ctx)
+	if len(links) != 1 || loc != "/vpn64/client#cl-"+links[0].UID || links[0].Name != "Von Hand" || !ValidKey(links[0].PrivateKey) || links[0].PeerKey != peerPub || links[0].PSK != "" ||
+		links[0].Keepalive != 0 || links[0].MTU != 1400 || joinPrefixes(links[0].Addrs) != "10.9.0.5/32" || joinPrefixes(links[0].Nets) != "192.168.90.0/24" || !links[0].IsClient() {
+		t.Fatalf("von Hand: %s %+v", loc, links)
+	}
+	manPub, _ := PublicKey(links[0].PrivateKey)
+	w.page("/vpn64/client", escKey(manPub), "c.example.org:51820", `data-cl-net="192.168.90.0/24" data-cl-state="on"`)
+	for _, bad := range []url.Values{{"mode": {"manual"}, "endpoint": {"c.example.org:51820"}, "address": {"10.9.0.6"}, "peer_key": {"kaputt"}},
+		{"mode": {"manual"}, "endpoint": {"ohne-port"}, "address": {"10.9.0.6"}, "peer_key": {peerPub}}, {"mode": {"manual"}, "endpoint": {"c.example.org:51820"}, "address": {"keine adresse"}, "peer_key": {peerPub}}} {
+		w.post("/vpn64/client", bad)
+		w.page("/vpn64/client", "alert-danger")
+	}
+	if links, _ = b.st.Links(ctx); len(links) != 1 {
+		t.Fatalf("ungueltige Angaben angelegt: %d", len(links))
 	}
 
 	// Geraet mit eigenem oeffentlichen Schluessel ueber das Formular (auf Node A)
@@ -382,6 +469,59 @@ func TestClientAPIMetricsExport(t *testing.T) {
 	}
 	if n, err := c.Import(module.WithSecretSealer(ctx, wrongSealer{}), rawPw); !errors.Is(err, errImportPassword) || n != 0 {
 		t.Fatalf("falsches Passwort: %d %v", n, err)
+	}
+
+	// ueber die API bearbeiten: Adresse, Keepalive, MTU, Netze einzeln, Schluessel, als Text - nie ein gespeicherter Schluessel in der Antwort
+	if !strings.Contains(string(rawPw), `"keepalive":25`) {
+		t.Fatalf("Export ohne Keepalive: %s", rawPw)
+	}
+	code, resp = w.json("PUT", "/api/vpn64/clients/"+uid, `{"address":"10.8.0.7","keepalive":0,"mtu":1300,"add_network":"10.30.0.0/16"}`)
+	if code != 200 || !strings.Contains(resp, `"addresses":"10.8.0.7"`) || !strings.Contains(resp, `"keepalive":0`) || !strings.Contains(resp, `"mtu":1300`) || !strings.Contains(resp, `{"network":"10.30.0.0/16","state":"on"}`) ||
+		!strings.Contains(resp, `"has_preshared_key":true`) {
+		t.Fatalf("Adresse, Keepalive, MTU, Netz: %d %s", code, resp)
+	}
+	if code, resp = w.json("PUT", "/api/vpn64/clients/"+uid, `{"remove_network":"10.30.0.0/16"}`); code != 200 || strings.Contains(resp, "10.30.0.0/16") {
+		t.Fatalf("Netz entfernen: %d %s", code, resp)
+	}
+	for body, want := range map[string]int{`{"remove_network":"10.30.0.0/16"}`: 404, `{"add_network":"kein netz"}`: 400, `{"keepalive":4000}`: 400, `{"mtu":100}`: 400, `{"address":"192.168.50.9"}`: 409,
+		`{"peer_public_key":"kaputt"}`: 400, `{"private_key":"kaputt"}`: 400} {
+		if code, resp = w.json("PUT", "/api/vpn64/clients/"+uid, body); code != want {
+			t.Fatalf("PUT %s: %d statt %d %s", body, code, want, resp)
+		}
+	}
+	keyPriv, _ := NewPrivateKey()
+	keyPub, _ := PublicKey(keyPriv)
+	code, resp = w.json("PUT", "/api/vpn64/clients/"+uid, `{"private_key":"`+keyPriv+`","preshared_key":""}`)
+	if code != 200 || !strings.Contains(resp, `"public_key":"`+keyPub+`"`) || !strings.Contains(resp, `"has_preshared_key":false`) || strings.Contains(resp, keyPriv) {
+		t.Fatalf("Schluessel aendern: %d %s", code, resp)
+	}
+	if code, resp = w.json("PUT", "/api/vpn64/clients/"+uid, `{"new_key":true}`); code != 200 || strings.Contains(resp, `"public_key":"`+keyPub+`"`) {
+		t.Fatalf("neues Schluesselpaar: %d %s", code, resp)
+	}
+	now, _ := b.st.Link(ctx, uid)
+	code, resp = w.json("GET", "/api/vpn64/clients/"+uid+"/config", "")
+	if code != 200 || !strings.Contains(resp, `PrivateKey = ********`) || strings.Contains(resp, now.PrivateKey) || strings.Contains(resp, "PresharedKey") || !strings.Contains(resp, "MTU = 1300") ||
+		strings.Contains(resp, "PersistentKeepalive") {
+		t.Fatalf("Konfiguration als Text: %d %s", code, resp)
+	}
+	conf2, _ := json.Marshal(map[string]string{"config": "[Interface]\nPrivateKey = ********\nAddress = 10.8.0.8\n\n[Peer]\nPublicKey = " + now.PeerKey + "\nEndpoint = a.example.org:51820\nAllowedIPs = 192.168.178.0/24\nPersistentKeepalive = 15\n"})
+	if code, resp = w.json("PUT", "/api/vpn64/clients/"+uid, string(conf2)); code != 200 || !strings.Contains(resp, `"keepalive":15`) || !strings.Contains(resp, `"addresses":"10.8.0.8"`) {
+		t.Fatalf("Konfiguration als Text uebernehmen: %d %s", code, resp)
+	}
+	if cur, _ := b.st.Link(ctx, uid); cur.PrivateKey != now.PrivateKey || cur.MTU != 1300 {
+		t.Fatalf("Platzhalter hat den Schluessel nicht behalten bzw. die MTU veraendert: %+v", cur.MTU)
+	}
+	// von Hand ueber die API: die Node erzeugt das Schluesselpaar und nennt den oeffentlichen Schluessel
+	pp, _ := NewPrivateKey()
+	ppub, _ := PublicKey(pp)
+	man, _ := json.Marshal(map[string]any{"name": "Hand", "endpoint": "c.example.org:51820", "address": "10.9.0.5, fd00:9::5", "peer_public_key": ppub, "networks": "192.168.90.0/24", "keepalive": 30})
+	code, resp = w.json("POST", "/api/vpn64/clients", string(man))
+	if code != 201 || !strings.Contains(resp, `"name":"Hand"`) || !strings.Contains(resp, `"keepalive":30`) || !strings.Contains(resp, `"addresses":"10.9.0.5, fd00:9::5"`) || !strings.Contains(resp, `"public_key":"`) ||
+		!strings.Contains(resp, `"interface":"n64s2s1"`) {
+		t.Fatalf("von Hand: %d %s", code, resp)
+	}
+	if code, resp = w.json("POST", "/api/vpn64/clients", `{"name":"x","endpoint":"c.example.org:51820","address":"10.9.0.6","peer_public_key":"kaputt"}`); code != 400 || !strings.Contains(resp, "invalid_key") {
+		t.Fatalf("von Hand, kaputter Schluessel: %d %s", code, resp)
 	}
 
 	if code, _ = w.json("DELETE", "/api/vpn64/clients/"+uid, ""); code != 204 {

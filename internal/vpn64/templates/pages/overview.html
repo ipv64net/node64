@@ -16,7 +16,8 @@
 </div>
 
 {{end}}
-{{if or $d.Servers $d.Topo.Direct}}
+{{/* Schaubild: sobald es etwas zu zeigen gibt - VPN-Server, Client-Verbindungen oder nur die Cloud-Verbindung */}}
+{{if or $d.Servers $d.Topo.Direct $d.Topo.Hybrid}}
 <div class="card mb-3">
 	<div class="card-header d-flex flex-wrap align-items-center gap-3">
 		<span class="me-auto"><i class="bi bi-diagram-3 text-primary"></i> {{.T "vpn64.topo.title"}}</span>
@@ -170,7 +171,7 @@
 	</div>
 </div>
 {{end}}
-{{if and $d.Cloud (or (not $d.Topo.Hybrid) (not $d.Servers))}}
+{{if and $d.Cloud (not $d.Topo.Hybrid)}}
 <div class="card mb-3" id="vpn64-cloud-card">
 	<div class="card-header d-flex flex-wrap align-items-center gap-2">
 		<span class="me-auto"><i class="bi bi-cloud text-primary"></i> {{.T "vpn64.tabs.cloud"}}</span>
