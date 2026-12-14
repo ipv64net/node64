@@ -70,6 +70,7 @@ import (
 	"github.com/ipv64net/node64/internal/store"
 	nodesync "github.com/ipv64net/node64/internal/sync"
 	"github.com/ipv64net/node64/internal/usercluster"
+	"github.com/ipv64net/node64/internal/vpn64"
 	"github.com/ipv64net/node64/internal/web"
 )
 
@@ -385,6 +386,24 @@ func run() error {
 	ipamModule.SetNotifier(dispatcher.Dispatch) // neue Konflikte, neue Geraete
 	modules.Register(ipamModule)
 	dnsModule.SetIPAM(func() bool { return modules.IsRunning(ipam64.Name) }) // Eintraege aus IPAM64 nur dort aendern
+	// VPN64 (standardmaessig aus): lokale VPN-Server auf Basis von WireGuard im Kernel
+	vpnModule := vpn64.New(st, logger.Slog(), box)
+	vpnModule.SetKey(ipv64Key)                                                    // Cloud Router 64 ueber die API v2 verwalten
+	vpnModule.SetPorts(portReg)                                                   // neuen UDP-Port vor dem Speichern pruefen
+	vpnModule.SetDNSRunning(func() bool { return modules.IsRunning(dns64.Name) }) // Geraete bekommen dann die Node als DNS
+	// DynDNS-Namen dieser Node als Vorschlag fuer die Adresse von aussen
+	vpnModule.SetEndpointHints(func(ctx context.Context) []string {
+		targets, _ := dynModule.Targets(ctx)
+		var out []string
+		for _, t := range targets {
+			if t.Enabled && t.Domain != "" {
+				out = append(out, t.FQDN())
+			}
+		}
+		return out
+	})
+	portReg.Provide(vpn64.Name, vpnModule.Claims) // UDP-Ports in der Port-Uebersicht
+	modules.Register(vpnModule)
 	// Verknuepfung mit ipv64.net (Sync-Client); standalone bleibt alles wie gehabt
 	syncClient := nodesync.New(nodesync.Deps{Core: st, HC: hcModule, NF: nfStore, Box: box, Version: Version, Log: logger.Slog(), Senders: notify.Senders(Version), Modules: modules,
 		UnlinkAPI: func(ctx context.Context, nodeID string, keep bool) error { // hubs nicht erreichbar: ueber die API v2 trennen

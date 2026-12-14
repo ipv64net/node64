@@ -4,6 +4,18 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- VPN64 (new module, off by default): your own VPN servers based on WireGuard – create a server, add a device, scan the QR code. Several servers with their own network (IPv4 and IPv6) and port, access per device (home network, everything via home, internet only for guests, VPN network only), expiry date, overview with connected cards and live state. Needs Linux with WireGuard in the kernel and the `NET_ADMIN` capability.
+- VPN64: tab *CloudRouter64* – manage the ipv64.net CloudRouter in Node64 (VPN gateways, peers with QR code, routes, public IPs). Changes run as jobs with progress; the limits of the account class are shown and respected.
+- VPN64: VPN servers and devices are part of the node's export and import (with an export password including the keys; the CloudRouter64 is left out).
+- VPN64: part of the AI interface (MCP, new area *VPN64* with three read-only tools), of Prometheus (`node64_vpn64_*`) and fully described in the API description; the local API can now also let port mappings through, retry or cancel jobs and let peers follow the routing.
+- VPN64: the overview shows the traffic transferred on the cards (devices, VPN servers, cloud connection, peers on the CloudRouter).
+- VPN64: while the CloudRouter is applying a change, a spinner is shown at the affected place; the pages refresh themselves. The AllowedIPs of the peers on the CloudRouter follow the routing, and networks behind a device on the VPN server are announced on the CloudRouter automatically.
+- VPN64: this Node64 can be connected as a client on the CloudRouter with one button – on the gateway or directly on an existing peer (“This is this Node64”). With *Let port forwarding through*, a port forwarding of the CloudRouter reaches the node.
+- VPN64: hybrid – Node64 connects to the CloudRouter64 from inside (no port forwarding, works behind DS-Lite and CGNAT) and announces home network and VPN networks. Devices can get two ways home: direct and via the CloudRouter, with a QR code each.
+- VPN64: tab *Routing* – the routing table of this Node64, the routes of the CloudRouter and the routes for the home router in one place. A network can be sent manually to a device on a VPN server; the overview shows where which network flows.
+- VPN64: routes in both directions – Node64 itself sends traffic for networks behind a peer of the CloudRouter into the cloud connection (local routes, each can be switched off, further ones can be added). Conversely, Node64 also announces freely specified networks on the CloudRouter via its peer. Devices with the choice *Home network and networks on the CloudRouter* reach them as well.
+- VPN64: check the routes in the router – Node64 lists the routes the home router needs and checks at the push of a button whether they are in place.
+
 ## 1.7.24 – 2026-12-14
 
 - PROXY64: when the target of a proxy host is not reachable (502) or busy (503), the error page now shows the path of the request as a diagram (you → CDN64 → Node64 → service) with a short explanation for visitors and operators – in CDN64 mode 1 as well. A proxy host's own error page still takes precedence.
@@ -90,10 +102,12 @@ Short summary of what changes per version. Details per module are in the node un
 - Monitor64: “OK until the state changes” on systemd or Windows services reports again when another service fails (#283).
 - Healthchecks: notifications via ipv64.net name the measuring node instead of “ipv64.net Healthchecks” (#278); API docs on the push deadline (#280).
 - Monitor64: when a host is unreachable, its last values stay visible ("last value, … ago") – CPU, RAM and the like can still be clicked, charts and history stay available.
+
 ## 1.7.12 – 2026-11-23
 
 - Monitor64: no “unknown” alert followed by an all-clear after a host is switched on (start-up period, #275, #274); missing data is called “no data”; no alert after deleting a host (#263); UniFi acknowledgements survive a switch briefly reported offline (#272); SNMP devices without GETBULK (e.g. Brother, HP) are fully queried again (#269).
 - Healthchecks: “Check now” in a cluster without an ipv64 account (#271); sort order kept on refresh (#261); no reminders for paused checks; node names instead of IDs for “partially down” (#273).
+
 ## 1.7.11 – 2026-11-22
 
 - PROXY64: Let’s Encrypt HTTP-01 validations no longer fail on blocklists, the honeypot block or country blocking – also behind proxy hosts with “Force HTTPS” (e.g. Mailcow).

@@ -474,7 +474,8 @@ func TestAllGETRoutesCovered(t *testing.T) {
 		}
 	}
 	for seen := range rb.paths {
-		if strings.HasSuffix(seen, "/tsig") || strings.HasSuffix(seen, "/bundle") || strings.HasPrefix(seen, "/api/push/") {
+		if strings.HasSuffix(seen, "/tsig") || strings.HasSuffix(seen, "/bundle") || strings.HasPrefix(seen, "/api/push/") ||
+			(strings.HasPrefix(seen, "/api/vpn64/") && strings.HasSuffix(seen, "/config")) {
 			t.Errorf("tool requested %s", seen)
 		}
 	}

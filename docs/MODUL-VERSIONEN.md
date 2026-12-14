@@ -10,6 +10,7 @@ von Node64 selbst (Kern, z. B. `0.11.66-dev`). So ist sichtbar, welches Modul si
 | DNS64 | `internal/dns64` | 1.0.0 |
 | PROXY64 (ID `cdn64`) | `internal/cdn64` | 1.0.0 |
 | IPAM64 | `internal/ipam64` | 0.1.0 |
+| VPN64 | `internal/vpn64` | 0.1.0 |
 
 ## Wo die Version steht
 

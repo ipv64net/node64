@@ -1,0 +1,228 @@
+package vpn64
+
+import (
+	"context"
+	"encoding/json"
+	"net/netip"
+	"strings"
+
+	"github.com/ipv64net/node64/internal/ipv64api"
+)
+
+// AllowedIPs folgen dem Routing. Eine Route am CloudRouter allein reicht nicht: Jeder Peer schickt nur in den Tunnel,
+// was in seinen AllowedIPs steht. Am CloudRouter, mit dem diese Node verbunden ist, haelt Node64 deshalb die
+// AllowedIPs der Peers auf dem Stand der Routen:
+//   - Cloud-Profile eigener Geraete immer (Auswahl "Darf erreichen" des Geraets),
+//   - andere Peers, solange ihre AllowedIPs von Node64 stammen (mit der Vorgabe angelegt oder "Dem Routing folgen").
+//     Wer die Liste von Hand aendert - hier oder im Portal -, behaelt sie.
+//
+// Die Konfiguration auf dem Geraet aendert sich dadurch nicht von selbst: Sie muss dort neu eingelesen werden.
+
+// setPeersAuto: je Peer die AllowedIPs, die Node64 zuletzt selbst gesetzt hat (JSON, Kennung -> Liste).
+const setPeersAuto = "vpn64.peers_auto"
+
+func (m *Module) peersAuto(ctx context.Context) map[string]string {
+	out := map[string]string{}
+	_ = json.Unmarshal([]byte(m.core.SettingOr(ctx, setPeersAuto, "")), &out)
+	return out
+}
+
+func (m *Module) savePeersAuto(ctx context.Context, auto map[string]string) error {
+	if len(auto) == 0 {
+		return m.core.DeleteSetting(ctx, setPeersAuto)
+	}
+	b, err := json.Marshal(auto)
+	if err != nil {
+		return err
+	}
+	return m.core.SetSetting(ctx, setPeersAuto, string(b))
+}
+
+// setPeerAuto merkt, dass die AllowedIPs eines Peers von Node64 stammen (list) bzw. von Hand gesetzt sind (leer).
+func (m *Module) setPeerAuto(ctx context.Context, peer, list string) error {
+	m.autoMu.Lock()
+	defer m.autoMu.Unlock()
+	auto := m.peersAuto(ctx)
+	if list = normNets(list); list == auto[peer] {
+		return nil
+	}
+	if list == "" {
+		delete(auto, peer)
+	} else {
+		auto[peer] = list
+	}
+	delete(m.followSeen, peer)
+	return m.savePeersAuto(ctx, auto)
+}
+
+// normNets bringt eine Liste von Netzen in eine vergleichbare Form (maskiert, ohne Doppelte, sortiert).
+func normNets(list string) string {
+	var ps []netip.Prefix
+	seen := map[netip.Prefix]bool{}
+	for _, n := range strings.Split(list, ",") {
+		if p, err := netip.ParsePrefix(strings.TrimSpace(n)); err == nil && !seen[p.Masked()] {
+			seen[p.Masked()] = true
+			ps = append(ps, p.Masked())
+		}
+	}
+	sortPrefixes(ps)
+	return joinPrefixes(ps)
+}
+
+func crAllowed(p *ipv64api.CRPeer) string {
+	list := make([]string, 0, len(p.AllowedIPs))
+	for _, n := range p.AllowedIPs {
+		list = append(list, n.Network)
+	}
+	return normNets(strings.Join(list, ","))
+}
+
+// peerWant: was ein Peer an diesem Gateway in den Tunnel schicken soll - das Netz des Gateways und alle Netze, zu
+// denen der CloudRouter eine Route hat (ausser denen hinter dem Peer selbst). Abgeschaltete Routen bleiben stehen:
+// sonst muesste jedes Geraet nach jedem Aus und An seine Konfiguration neu einlesen.
+func peerWant(r *CloudRouter, g *CloudGateway, peer string) string {
+	var list []string
+	for _, n := range []string{g.IPv4, g.IPv6} {
+		if p, err := netip.ParsePrefix(n); err == nil {
+			list = append(list, p.Masked().String())
+		}
+	}
+	for _, rt := range r.Routes {
+		p, err := netip.ParsePrefix(rt.Destination)
+		if err != nil || rt.System || p.Bits() == 0 || rt.State == ipv64api.CRDeleting || (peer != "" && rt.Peer == peer) {
+			continue
+		}
+		list = append(list, p.Masked().String())
+	}
+	return normNets(strings.Join(list, ","))
+}
+
+// peersDrift zieht die AllowedIPs der Peers am CloudRouter der Cloud-Verbindung nach (aus uplinkDrift, wenn der eigene
+// Peer stimmt und kein Auftrag laeuft). Abgefragt wird ein Peer nur, wenn sich sein Soll geaendert hat.
+func (m *Module) peersDrift(ctx context.Context, row UplinkRow, r *CloudRouter, c *ipv64api.Client, key string) {
+	servers, err := m.st.Servers(ctx)
+	if err != nil {
+		return
+	}
+	devices, err := m.st.Devices(ctx, "")
+	if err != nil {
+		return
+	}
+	srv := map[string]Server{}
+	for _, s := range servers {
+		srv[s.UID] = s
+	}
+	dev := map[string]Device{}
+	for _, d := range devices {
+		if d.CloudPeer != "" {
+			dev[d.CloudPeer] = d
+		}
+	}
+	m.autoMu.Lock()
+	defer m.autoMu.Unlock()
+	if m.followSeen == nil {
+		m.followSeen = map[string]string{}
+	}
+	auto := m.peersAuto(ctx)
+	dirty := false
+	var steps []Step
+	var names []string
+	for gi := range r.Gateways {
+		g := &r.Gateways[gi]
+		for _, p := range g.Peers {
+			if p.ID == row.Peer || p.State != ipv64api.CRReady {
+				continue
+			}
+			d, managed := dev[p.ID]
+			var want string
+			if managed {
+				want = normNets(m.cloudAllowedFor(ctx, row, srv[d.Server], d))
+			} else if auto[p.ID] == "" {
+				continue // von Hand gesetzt bzw. im Portal angelegt: bleibt, wie es ist
+			} else {
+				want = peerWant(r, g, p.ID)
+			}
+			if m.followSeen[p.ID] == want {
+				continue
+			}
+			full, err := c.Peer(ctx, key, p.ID)
+			if err != nil {
+				return // spaeter noch einmal
+			}
+			switch have := crAllowed(full); {
+			case have == want:
+				m.followSeen[p.ID] = want
+				if !managed && auto[p.ID] != want {
+					auto[p.ID], dirty = want, true
+				}
+			case managed || have == auto[p.ID]:
+				steps = append(steps, step("peer.allowed", "peer", p.ID, "networks", want, "auto", onOff(!managed)))
+				names = append(names, p.Name)
+			default: // ausserhalb von Node64 geaendert: ab jetzt von Hand
+				delete(auto, p.ID)
+				dirty = true
+			}
+		}
+	}
+	if cs := m.cloudCached(); cs != nil && cs.Linked && cs.Err == "" { // Eintraege geloeschter Peers wegraeumen
+		for id := range auto {
+			if _, _, p := cs.Peer(id); p == nil {
+				delete(auto, id)
+				delete(m.followSeen, id)
+				dirty = true
+			}
+		}
+	}
+	if dirty {
+		if err := m.savePeersAuto(ctx, auto); err != nil {
+			m.log.Error("peer list not saved", "err", err)
+		}
+	}
+	if len(steps) == 0 {
+		return
+	}
+	if len(names) > 3 {
+		names = append(names[:3], "…")
+	}
+	if _, err := m.enqueue(ctx, "", "peers_follow", strings.Join(names, ", "), steps...); err != nil {
+		m.log.Error("peers follow not queued", "err", err)
+	}
+}
+
+// PeerFollow sagt, ob die AllowedIPs eines Peers dem Routing folgen: "auto", "manual" oder "" (verwaltet Node64
+// ohnehin bzw. der Peer haengt nicht am CloudRouter der Cloud-Verbindung).
+func (m *Module) PeerFollow(ctx context.Context, router, peer string) string {
+	row, ok, err := m.st.Uplink(ctx)
+	if err != nil || !ok || row.Router != router || row.Peer == peer {
+		return ""
+	}
+	if devices, err := m.st.Devices(ctx, ""); err == nil {
+		for _, d := range devices {
+			if d.CloudPeer == peer {
+				return ""
+			}
+		}
+	}
+	m.autoMu.Lock()
+	defer m.autoMu.Unlock()
+	if m.peersAuto(ctx)[peer] != "" {
+		return "auto"
+	}
+	return "manual"
+}
+
+// CloudFollowPeer laesst die AllowedIPs eines Peers (wieder) dem Routing folgen: jetzt angleichen, kuenftig nachziehen.
+func (m *Module) CloudFollowPeer(ctx context.Context, actor, peer string) (Job, error) {
+	r, g, cur, err := m.CloudPeer(ctx, peer)
+	if err != nil {
+		return Job{}, err
+	}
+	if m.PeerFollow(ctx, r.ID, peer) == "" {
+		return Job{}, ErrCloudUnknown
+	}
+	want := peerWant(r, g, peer)
+	if crAllowed(cur) == want {
+		return Job{}, m.setPeerAuto(ctx, peer, want)
+	}
+	return m.enqueue(ctx, actor, "peer_save", cur.Name, step("peer.allowed", "peer", peer, "networks", want, "auto", "1"))
+}

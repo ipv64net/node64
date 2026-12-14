@@ -56,7 +56,7 @@ kein zusätzlicher Port, gleiches TLS-Zertifikat. Node64 arbeitet zustandslos (k
 
 1. *Einstellungen → KI-Schnittstelle (MCP)* → **Einschalten**.
 2. **Schlüssel anlegen:** Name (z. B. „Claude Code Laptop“) und Bereiche, die gelesen werden dürfen: Node,
-   Healthchecks, Monitor64, IPAM64, DNS64, PROXY64, Honeypot64, Sonar64, DynDNS, Zertifikate, Benachrichtigungen,
+   Healthchecks, Monitor64, IPAM64, VPN64, DNS64, PROXY64, Honeypot64, Sonar64, DynDNS, Zertifikate, Benachrichtigungen,
    Audit-Log und Logs. `api_reference` hat jeder Schlüssel (liest nur die mitgelieferte API-Beschreibung).
 3. Die Seite zeigt die Adresse (`https://<node>:<port>/mcp`) und fertige Schnipsel mit dem neuen Schlüssel.
 
@@ -168,6 +168,9 @@ Alle Werkzeuge tragen `readOnlyHint: true`, `destructiveHint: false`. Zeiten sin
 | IPAM64 | `ipam64_addresses` | belegte Adressen aus allen Quellen (auch anderer Cluster-Mitglieder, Quelle `cluster`); Filter Präfix, Text |
 | IPAM64 | `ipam64_conflicts` | Konflikte (doppelte Adresse, fremde MAC, Vergabe gegen feste Adresse, `double` im Cluster), Hinweise, unbekannte Geräte |
 | IPAM64 | `ipam64_available` | nächste freie Adressen eines Präfixes |
+| VPN64 | `vpn64_overview` | Voraussetzungen, Adresse von außen, Heimnetze, VPN-Server mit Geräten (Zugriff, verbunden, letzter Handshake, Verkehr), Cloud-Verbindung; Filter `server`, `connected_only` |
+| VPN64 | `vpn64_routing` | Routing-Tabelle der Node, lokale Routen zu den Netzen am CloudRouter, Routen für den Router zu Hause mit Prüfergebnis |
+| VPN64 | `vpn64_cloud` | CloudRouter64: Konto und Grenzen, CloudRouter, Gateways, Peers (mit `allowed_ips_follow`), Routen, öffentliche IPs, Aufträge; `fresh` liest neu – Namen statt Kennungen |
 | DNS64 | `dns64_summary` | Anfragen, Blockquote, Cache, Clients, Upstreams (ohne URLs), Pause |
 | DNS64 | `dns64_top` | Top geblockt / erlaubt / Clients |
 | DNS64 | `dns64_query_log` | Suche nach Client und/oder Domain, Status, Zeitraum (Minuten); `limit` bis 200 |
@@ -197,7 +200,8 @@ Alle Werkzeuge tragen `readOnlyHint: true`, `destructiveHint: false`. Zeiten sin
 | jeder Schlüssel | `api_reference` | Wegweiser zur REST-API aus `openapi.json`: Module (Tags), Operationen je Modul bzw. Suche (Methode, Pfad, Kurzbeschreibung, Parameter, Felder des Rumpfs), mit `path` alle Einzelheiten |
 
 Nicht über MCP (bewusst): API-Keys, MCP-Schlüssel, Benutzer, Backup, Kopplungscodes, TSIG-Schlüssel, Zertifikate mit
-privatem Schlüssel, Dateien und Exporte (CA, Zonendatei, CSV), Push-Endpunkte und neue Push-Tokens.
+privatem Schlüssel, Dateien und Exporte (CA, Zonendatei, CSV), Push-Endpunkte und neue Push-Tokens, Konfigurationen
+von VPN64-Geräten (enthalten den privaten Schlüssel).
 
 ## Ändern über die REST-API
 
@@ -285,3 +289,7 @@ Fehler eines Werkzeugs (z. B. Check nicht gefunden, Modul gestoppt) kommen als W
   DNS64-Einstellungen, `prefix_iface` bei DynDNS-Zielen, bei Monitor64 `held`/`stale_at` an Werten und `pending`,
   `items`, `tile` an Diensten. `node_config` (`part` `ports`) nennt die Ports der Oberfläche und die Umleitung auf
   HTTPS (`web`), `ipam64_overview` die Einstellungen von IPAM64.
+- **2026-12-14:** Neuer Bereich `vpn64` (bestehende Schlüssel bleiben gültig, bekommen ihn aber nicht von selbst) mit
+  den Werkzeugen `vpn64_overview`, `vpn64_routing` und `vpn64_cloud`. CloudRouter, Gateways und Peers stehen dort mit
+  Namen statt Kennung: Die Kennungen (32 Zeichen) hielte der Filter für Tokens. Die Konfiguration eines Geräts ruft
+  kein Werkzeug auf. `api_reference` kennt das Modul VPN64, `audit_log` den Bereich `vpn64`. 51 Werkzeuge.
