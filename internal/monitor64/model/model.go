@@ -38,6 +38,9 @@ type Metric struct {
 	// Held: letzter Wert vom Geraet, in dieser Runde nicht geliefert (SNMP-Aussetzer, #306) - die Schwellen bewerten
 	// ihn weiter (kein "Unbekannt" nach 3 Intervallen), in den Verlauf kommt er nicht
 	Held bool `json:"held,omitempty"`
+	// Soft: der Host liefert zu diesem Fuellstand auch Aktivitaetswerte (Swap: Einlagern bzw. Speicherdruck, #327) -
+	// fuer die Schwelle gilt dann der weiche Standard (eval.StdFor)
+	Soft bool `json:"soft,omitempty"`
 }
 
 // FactNoData: der Dienst kommt, sein Zustand ist in dieser Runde aber unbekannt (z. B. UniFi-Switch laut Controller

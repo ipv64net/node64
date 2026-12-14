@@ -47,8 +47,12 @@ func selfKey(kind string) (crypto.Signer, error) {
 		return rsa.GenerateKey(rand.Reader, 4096)
 	case KeyECDSA384:
 		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case "", KeyECDSA:
+		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	}
-	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	// unbekannte Art (z. B. von einer neueren Node im Cluster): nicht still mit P-256 ausstellen - bis 1.7.23 fiel
+	// das auf den Standard zurueck, ein P-384-Zertifikat wurde so bei der Erneuerung unbemerkt zu P-256
+	return nil, fmt.Errorf("unknown key type %q", kind)
 }
 
 // issueSelfSigned stellt das Zertifikat aus, sofort und ohne ACME.

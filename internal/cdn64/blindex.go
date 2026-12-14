@@ -157,6 +157,9 @@ func (m *Module) blGet(ctx context.Context, rel, key string, have bool, max int6
 	if resp.StatusCode == http.StatusNotModified {
 		return nil, true, nil
 	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		m.blThrottled(resp)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, false, fmt.Errorf("HTTP %d", resp.StatusCode)
 	}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -124,6 +125,7 @@ type blocklists struct {
 	kick    chan struct{}
 	base    string          // Basis-URL (Tests setzen einen eigenen Server)
 	retry   []time.Duration // Tests: eigene Wartezeiten statt blRetry
+	hold    time.Time       // nach 429: bis dahin kein Versuch im kurzen Takt (blThrottled; unter mu)
 	client  *http.Client
 
 	// index.json und Laendersperre
@@ -307,6 +309,9 @@ func (m *Module) blFetchFrom(ctx context.Context, id, rel string) (list string, 
 		m.bl.mu.Unlock()
 		return list, true, nil
 	}
+	if resp.StatusCode == http.StatusTooManyRequests {
+		m.blThrottled(resp)
+	}
 	if resp.StatusCode != http.StatusOK {
 		return "", false, blHTTPError(resp.StatusCode)
 	}
@@ -368,9 +373,34 @@ func (m *Module) blRefresh(ctx context.Context) {
 }
 
 // blRetry: Wartezeiten bis zum naechsten Versuch, solange etwas Eingeschaltetes gar nicht geladen ist (z. B. weil
-// die Namensaufloesung beim Start noch nicht bereit war, #330); die letzte gilt, bis es klappt. Ohne das kaeme der
-// naechste Versuch erst mit dem regulaeren Lauf (blocklistEvery) und bis dahin wuerde niemand abgewiesen.
-var blRetry = []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute}
+// die Namensaufloesung beim Start noch nicht bereit war, #330). Ohne das kaeme der naechste Versuch erst mit dem
+// regulaeren Lauf (blocklistEvery) und bis dahin wuerde niemand abgewiesen. Nach der letzten Stufe bleibt es beim
+// regulaeren Lauf: was dann noch fehlt, fehlt dauerhaft (Liste gibt es nicht mehr, Land ohne Liste) und soll
+// ipv64.net nicht alle paar Minuten mit einem vollen Abruf belasten. Neue Einstellungen oder "jetzt aktualisieren"
+// beginnen wieder bei der ersten Stufe.
+var blRetry = []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute}
+
+// blHoldDefault / blHoldMax: Pause nach "429 Too Many Requests" ohne bzw. mit unsinnigem Retry-After.
+const (
+	blHoldDefault = 5 * time.Minute
+	blHoldMax     = time.Hour
+)
+
+// blThrottled merkt sich nach einem 429, bis wann ipv64 keine neuen Abrufe will (Retry-After): der kurze Takt
+// (blRetry) wartet so lange. Das Listen-Token der v64 Blocklist gilt fuer alle Nodes eines Accounts - fruehere
+// Versuche verlaengern die Drosselung nur.
+func (m *Module) blThrottled(resp *http.Response) {
+	d := blHoldDefault
+	if n, err := strconv.Atoi(strings.TrimSpace(resp.Header.Get("Retry-After"))); err == nil && n > 0 {
+		d = min(time.Duration(n)*time.Second, blHoldMax)
+	}
+	until := time.Now().Add(d)
+	m.bl.mu.Lock()
+	if until.After(m.bl.hold) {
+		m.bl.hold = until
+	}
+	m.bl.mu.Unlock()
+}
 
 // blPending: etwas Eingeschaltetes ist nicht geladen - eine Liste mit Ladefehler und ohne Eintraege (auch nicht aus
 // dem Zwischenspeicher), ein Land der Laendersperre oder die Liste der KI-Bots. Eine Liste, die der Account nicht
@@ -398,26 +428,32 @@ func (m *Module) blPending(ctx context.Context) bool {
 }
 
 // blLoop: beim Start aus dem Zwischenspeicher, dann laden, danach alle 30 Minuten oder nach einer Aenderung; ist
-// danach etwas Eingeschaltetes nicht geladen, in kurzen Abstaenden erneut (blRetry).
+// danach etwas Eingeschaltetes nicht geladen, in kurzen Abstaenden erneut - so oft, wie blRetry Stufen hat, und nie
+// vor dem Ende einer Drosselung (blThrottled).
 func (m *Module) blLoop(ctx context.Context) {
 	m.blLoadCache(ctx)
 	m.blRefresh(ctx)
 	t := time.NewTicker(blocklistEvery)
 	defer t.Stop()
+	wait := blRetry
+	if m.bl.retry != nil { // nur Tests
+		wait = m.bl.retry
+	}
 	try := 0
 	for {
 		var again *time.Timer
 		var retry <-chan time.Time
-		if m.blPending(ctx) {
-			wait := blRetry
-			if m.bl.retry != nil { // nur Tests
-				wait = m.bl.retry
-			}
-			again = time.NewTimer(wait[min(try, len(wait)-1)])
-			retry = again.C
-			try++
-		} else {
+		if !m.blPending(ctx) {
 			try = 0
+		} else if try < len(wait) {
+			d := wait[try]
+			m.bl.mu.Lock()
+			if h := time.Until(m.bl.hold); h > d {
+				d = h
+			}
+			m.bl.mu.Unlock()
+			again = time.NewTimer(d)
+			retry = again.C
 		}
 		select {
 		case <-ctx.Done():
@@ -427,7 +463,9 @@ func (m *Module) blLoop(ctx context.Context) {
 			return
 		case <-t.C:
 		case <-m.bl.kick:
+			try = 0 // neue Einstellungen bzw. "jetzt aktualisieren": Stufen von vorn
 		case <-retry:
+			try++
 		}
 		if again != nil {
 			again.Stop()

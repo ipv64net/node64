@@ -5,15 +5,20 @@ import (
 	"time"
 )
 
-// Standards fuer Swap und Speicherdruck (#327): der Fuellstand allein ist nicht mehr kritisch, es zaehlt die
-// Aktivitaet (Einlagern) bzw. der Speicherdruck.
+// Standards fuer Swap und Speicherdruck (#327): Liefert der Host Aktivitaetswerte (Einlagern, Speicherdruck), ist der
+// Fuellstand allein nicht mehr kritisch. Quellen, die nur den Fuellstand kennen, behalten die kritische Schwelle.
 
-// Swap zu 98 % belegt ist eine Warnung (nach 5 Minuten), auch dauerhaft nie kritisch.
-func TestSwapUsedOnlyWarns(t *testing.T) {
+// softEff: wirksame Schwelle fuer "Swap belegt" eines Hosts mit Aktivitaetswerten.
+func softEff(std Table, svc *Rule) Effective {
+	return Resolve(StdFor(std, KindSwapUsed, true), nil, HostRef{ID: "h"}, HostLevel{Service: svc}, KindSwapUsed)
+}
+
+// Mit Aktivitaetswerten: Swap zu 98 % belegt ist eine Warnung (nach 5 Minuten), auch dauerhaft nie kritisch.
+func TestSwapUsedSoft(t *testing.T) {
 	var tr Tracker
-	e := eff(KindSwapUsed, nil)
-	if w, c, _, _ := e.Levels(); w.Off || w.V != 80 || !c.Off {
-		t.Fatalf("Standard: %v %v", w, c)
+	e := softEff(Defaults(), nil)
+	if w, c, _, _ := e.Levels(); w.Off || w.V != 80 || !c.Off || !e.Known || e.IsState {
+		t.Fatalf("weicher Standard: %v %v %+v", w, c, e)
 	}
 	runSteps(t, e, &tr, []step{
 		{0, 79, OK, "unter der Warnschwelle", false},
@@ -25,9 +30,38 @@ func TestSwapUsedOnlyWarns(t *testing.T) {
 	})
 	// eine am Host gesetzte kritische Schwelle gilt weiter
 	tr = Tracker{}
-	runSteps(t, eff(KindSwapUsed, &Rule{Crit: L(90)}), &tr, []step{
+	runSteps(t, softEff(Defaults(), &Rule{Crit: L(90)}), &tr, []step{
 		{0, 98, OK, "Dauer laeuft", false},
 		{5, 98, Crit, "eigene Schwelle Kritisch", false},
+	})
+	// hat der Nutzer den Standard selbst geaendert, gelten seine Werte auch mit Aktivitaetswerten
+	std := Defaults()
+	own := std[KindSwapUsed]
+	own.Warn, own.Crit = L(60), L(70)
+	std[KindSwapUsed] = own
+	if w, c, _, _ := softEff(std, nil).Levels(); w.V != 60 || c.Off || c.V != 70 {
+		t.Fatalf("eigener Standard: %v %v", w, c)
+	}
+	// andere Arten und Hosts ohne Aktivitaetswerte: Tabelle unveraendert
+	if d := Defaults(); len(StdFor(d, KindMemUsed, true)) != len(d) || len(StdFor(d, KindSwapUsed, false)) != len(d) {
+		t.Fatal("StdFor darf nur Swap belegt mit Aktivitaetswerten ersetzen")
+	}
+}
+
+// Ohne Aktivitaetswerte (Windows, FreeBSD, SNMP, aeltere Agents) bleibt es beim bisherigen Standard: ein voller Swap
+// ist dort das einzige Zeichen und wird nach 5 Minuten kritisch.
+func TestSwapUsedClassicStaysCritical(t *testing.T) {
+	var tr Tracker
+	e := eff(KindSwapUsed, nil)
+	if w, c, _, _ := e.Levels(); w.Off || w.V != 50 || c.Off || c.V != 80 {
+		t.Fatalf("Standard: %v %v", w, c)
+	}
+	runSteps(t, e, &tr, []step{
+		{0, 40, OK, "unter der Warnschwelle", false},
+		{1, 60, OK, "Dauer laeuft", false},
+		{6, 60, Warn, "5 Minuten ueber 50 %", false},
+		{7, 98, Warn, "ueber Kritisch, Dauer laeuft", false},
+		{12, 98, Crit, "5 Minuten ueber 80 %: kritisch", false},
 	})
 }
 

@@ -1640,7 +1640,7 @@ func (m *Module) checkRuleOrder(h *Host, svcRules map[string]eval.Rule, kindRule
 	} else {
 		hl.Service = nil
 	}
-	e := eval.Resolve(cfg.std, cfg.overrides, hostRef(h), hl, kind)
+	e := eval.Resolve(eval.StdFor(cfg.std, kind, m.softSwap(h.UID)), cfg.overrides, hostRef(h), hl, kind)
 	if err := e.Validate(); err != nil {
 		return errBad("rule_kind", "kind", kind, "error", err.Error())
 	}
@@ -1679,6 +1679,23 @@ func (m *Module) ruleKindsOfService(hostUID string, row *ServiceRow) []string {
 }
 
 // viewOf liefert den aktuellen Stand eines Hosts (nil = nicht eingeplant).
+// softSwap: liefert dieser Host zu "Swap belegt" auch Aktivitaetswerte (Metric.Soft)? Dann gilt fuer ihn der weiche
+// Standard (eval.StdFor) - in der Bewertung wie in der Anzeige der Stufen und beim Pruefen neuer Schwellen.
+func (m *Module) softSwap(uid string) bool {
+	v := m.viewOf(uid)
+	if v == nil {
+		return false
+	}
+	for _, s := range v.Services {
+		for _, mt := range s.Metrics {
+			if mt.Rule == eval.KindSwapUsed && mt.Soft {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (m *Module) viewOf(uid string) *HostView {
 	m.rtMu.Lock()
 	rt := m.rts[uid]

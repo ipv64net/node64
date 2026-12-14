@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/ipv64net/node64/internal/m64proto"
 	"github.com/ipv64net/node64/internal/metrics"
 	"github.com/ipv64net/node64/internal/monitor64/eval"
 )
@@ -57,23 +58,29 @@ func ruleKindsOut(t *testing.T, m *Module, uid, key string) []string {
 	return nil
 }
 
-// Aelterer Agent (Bericht ohne die neuen Felder): Swap zu 98 % belegt ist nach der Dauer eine Warnung, nie kritisch;
-// es gibt keine neuen Regel-Arten am Dienst und nichts wird "Unbekannt".
-func TestSwapFullOldAgentWarnsOnly(t *testing.T) {
+// swapFull laesst einen Host ueber mehrere Runden mit zu 98 % belegtem Swap laufen (lange ueber der Dauer) und liefert
+// den Stand danach. activity: der Bericht enthaelt die neuen Felder (Zaehler und Speicherdruck, beide ruhig).
+func swapFull(t *testing.T, activity bool) (*testEnv, *hostRT) {
+	t.Helper()
 	ctx := context.Background()
 	e := newEnv(t)
 	rep := func(ts int64) []Service {
-		r := memReport(ts, nil, nil, nil, nil)
+		mk := func(ts int64) *m64proto.Report {
+			if activity {
+				return memReport(ts, u64(1000), u64(50_000), f64(0), f64(0))
+			}
+			return memReport(ts, nil, nil, nil, nil)
+		}
+		r := mk(ts)
 		r.Mem.SwapFree = 2 // 98 % belegt
-		return MapReport(memReport(ts-60_000, nil, nil, nil, nil), r)
+		return MapReport(mk(ts-60_000), r)
 	}
 	fake := &fakeCol{svcs: rep(1_000_000)}
 	rt := hostWithFake(t, e.m, fake)
-	uid := rt.host.UID
 	e.m.poll(ctx, rt)
-	adoptAll(t, e.m, uid)
+	adoptAll(t, e.m, rt.host.UID)
 	e.m.poll(ctx, rt)
-	if s := mustSvc(t, rt, "swap"); s.State != eval.OK || len(s.Metrics) != 1 {
+	if s := mustSvc(t, rt, "swap"); s.State != eval.OK {
 		t.Fatalf("vor der Dauer: %v %+v", s.State, s.Metrics)
 	}
 	for i := int64(1); i <= 4; i++ { // lange darueber, mehrere Runden
@@ -81,10 +88,39 @@ func TestSwapFullOldAgentWarnsOnly(t *testing.T) {
 		fake.set(rep(1_000_000+i*60_000), nil)
 		e.m.poll(ctx, rt)
 	}
+	return e, rt
+}
+
+// stdOf: Standard-Stufe der Schwelle, wie sie der Dienst-Dialog fuer diesen Host zeigt.
+func stdOf(t *testing.T, m *Module, uid, key, kind string) eval.Rule {
+	t.Helper()
+	d, err := m.hostDetail(context.Background(), uid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range d.Services {
+		if s.Key == key {
+			for _, r := range s.Rules {
+				if r.Kind == kind {
+					return r.Std
+				}
+			}
+		}
+	}
+	t.Fatalf("Stufen %s/%s fehlen", key, kind)
+	return eval.Rule{}
+}
+
+// Quelle ohne Aktivitaetswerte (aelterer Agent, Windows, FreeBSD, SNMP - Bericht ohne die neuen Felder): Swap zu 98 %
+// belegt wird wie bisher kritisch. Dort gibt es keinen Ersatz fuer diese Meldung (Review-Fund: sie fiel mit dem
+// neuen Standard ersatzlos weg). Keine neuen Regel-Arten am Dienst, nichts wird "Unbekannt".
+func TestSwapFullWithoutActivityStaysCritical(t *testing.T) {
+	e, rt := swapFull(t, false)
+	uid := rt.host.UID
 	s := mustSvc(t, rt, "swap")
-	if s.State != eval.Warn || len(s.Metrics) != 1 || s.Metrics[0].Name != "used" || s.Metrics[0].Value != 98 || s.Metrics[0].Status.Threshold.V != 80 ||
-		!slices.Equal(s.Firing, []string{eval.KindSwapUsed}) {
-		t.Fatalf("98 %% belegt: %v %+v", s.State, s.Metrics)
+	if s.State != eval.Crit || len(s.Metrics) != 1 || s.Metrics[0].Name != "used" || s.Metrics[0].Value != 98 || s.Metrics[0].Soft ||
+		s.Metrics[0].Status.Threshold.V != 80 || !slices.Equal(s.Firing, []string{eval.KindSwapUsed}) {
+		t.Fatalf("98 %% belegt ohne Aktivitaetswerte: %v %+v", s.State, s.Metrics)
 	}
 	if m := mustSvc(t, rt, "mem"); m.State != eval.OK || len(m.Metrics) != 2 {
 		t.Fatalf("mem: %v %+v", m.State, m.Metrics)
@@ -94,6 +130,24 @@ func TestSwapFullOldAgentWarnsOnly(t *testing.T) {
 	}
 	if k := ruleKindsOut(t, e.m, uid, "mem"); !slices.Equal(k, []string{eval.KindMemUsed}) {
 		t.Fatalf("Regel-Arten mem: %v", k)
+	}
+	if std := stdOf(t, e.m, uid, "swap", eval.KindSwapUsed); std.Warn == nil || std.Warn.V != 50 || std.Crit == nil || std.Crit.Off || std.Crit.V != 80 {
+		t.Fatalf("Standard im Dialog: %+v %+v", std.Warn, std.Crit)
+	}
+}
+
+// Host mit Aktivitaetswerten (Linux mit Agent ab 0.1.13 oder SSH), Swap zu 98 % belegt, aber ohne Einlagern und ohne
+// Speicherdruck: nur Warnung ab 80 %, nie kritisch (#327) - und der Dialog zeigt genau diesen Standard.
+func TestSwapFullWithActivityWarnsOnly(t *testing.T) {
+	e, rt := swapFull(t, true)
+	uid := rt.host.UID
+	s := mustSvc(t, rt, "swap")
+	if s.State != eval.Warn || s.Metrics[0].Name != "used" || s.Metrics[0].Value != 98 || !s.Metrics[0].Soft ||
+		s.Metrics[0].Status.Threshold.V != 80 || !slices.Equal(s.Firing, []string{eval.KindSwapUsed}) {
+		t.Fatalf("98 %% belegt mit Aktivitaetswerten: %v %+v", s.State, s.Metrics)
+	}
+	if std := stdOf(t, e.m, uid, "swap", eval.KindSwapUsed); std.Warn == nil || std.Warn.V != 80 || std.Crit == nil || !std.Crit.Off {
+		t.Fatalf("Standard im Dialog: %+v %+v", std.Warn, std.Crit)
 	}
 }
 

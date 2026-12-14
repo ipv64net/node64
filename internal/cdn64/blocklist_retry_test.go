@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -33,7 +34,7 @@ func TestBlocklistRetryAfterFailedLoad(t *testing.T) {
 	}))
 	defer lists.Close()
 	e.m.bl.base = lists.URL + "/"
-	e.m.bl.retry = []time.Duration{20 * time.Millisecond} // statt 30 s
+	e.m.bl.retry = slices.Repeat([]time.Duration{20 * time.Millisecond}, 200) // statt 30 s und laenger
 	e.m.SetDataDir(t.TempDir())
 	e.enable(t)
 	if e.m.blPending(ctx) {

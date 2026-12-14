@@ -6771,6 +6771,7 @@
       "firmware_update": "Firmware-Update verfügbar"
     },
     "kindhint": {
+      "swap_used": "Standard für Hosts, die nur den Füllstand kennen (Windows, FreeBSD, SNMP, ältere Agenten). Liefert ein Host auch Swap-Aktivität oder Speicherdruck (Linux mit Agent ab 0.1.13 oder SSH), gilt für ihn Warnung ab 80 % ohne kritische Stufe – solange hier der Standard 50 / 80 steht. Eigene Werte gelten für alle.",
       "swap_in": "Seiten, die je Sekunde aus dem Swap zurückgeholt werden: Laufende Prozesse warten dabei auf die Platte. Nur Linux.",
       "swap_out": "Seiten, die je Sekunde in den Swap ausgelagert werden. Für sich allein unkritisch, daher ohne Schwelle. Nur Linux.",
       "mem_pressure": "Anteil der Zeit, in der Prozesse auf Speicher warten (PSI „some“, Mittel über 60 Sekunden). Nur Linux ab Kernel 4.20."

@@ -179,6 +179,7 @@ type Manager struct {
 	issueTimeout time.Duration
 
 	clSelf  func() string // Cluster (cluster.go)
+	clPeers func(ctx context.Context) []ClusterPeer
 	clHook  ClusterHook
 	accMu   sync.Mutex // ACME-Konto im Cluster: Uebernahme und Wahl nacheinander (clusteraccount.go)
 	aliasMu sync.Mutex // zusammengefuehrte uids (cluster.go)
@@ -642,6 +643,9 @@ func (m *Manager) Create(ctx context.Context, req Request) (*Cert, error) {
 		if req.KeyType == "" {
 			req.KeyType = KeyECDSA
 		}
+		if err := m.keyTypeInCluster(ctx, req.KeyType); err != nil {
+			return nil, err
+		}
 		req.ACMECA, req.Staging = 0, false
 	default:
 		return nil, invalid("source", "unknown source %q", req.Source)
@@ -654,6 +658,9 @@ func (m *Manager) Create(ctx context.Context, req Request) (*Cert, error) {
 		}
 		if req.KeyType == KeyECDSA {
 			req.KeyType = ""
+		}
+		if err := m.keyTypeInCluster(ctx, req.KeyType); err != nil {
+			return nil, err
 		}
 	default:
 		req.KeyType = ""
@@ -792,6 +799,9 @@ func (m *Manager) SetKeyType(ctx context.Context, id int64, kind string) error {
 	}
 	if !validKeyType(kind) {
 		return invalid("key_type", "ecdsa, ecdsa384, rsa or rsa4096")
+	}
+	if err := m.keyTypeInCluster(ctx, kind); err != nil {
+		return err
 	}
 	switch {
 	case c.Source == SourceSelf && kind == "":

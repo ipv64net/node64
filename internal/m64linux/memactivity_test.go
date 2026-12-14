@@ -137,8 +137,10 @@ func TestScriptMemActivity(t *testing.T) {
 		t.Fatalf("kaputt: %+v", m)
 	}
 	quiet("kaputt", r)
-	// das Skript liefert aus /proc/vmstat nur die beiden Zaehler und beide PSI-Dateien
-	for _, want := range []string{"m64_sec file:/proc/vmstat", "pswpin | pswpout)", "</proc/vmstat", "m64_cat /sys/fs/cgroup/memory.pressure /proc/pressure/memory"} {
+	// das Skript liefert aus /proc/vmstat und memory.stat der cgroup nur die beiden Zaehler, dazu die Dateien, an denen
+	// die Node einen Container erkennt, und beide PSI-Dateien
+	for _, want := range []string{"m64_swapcnt /proc/vmstat /sys/fs/cgroup/memory.stat", "pswpin | pswpout)", `<"$m64_p"`,
+		"m64_cat /sys/fs/cgroup/cgroup.events /proc/1/cgroup /sys/fs/cgroup/memory.pressure /proc/pressure/memory"} {
 		if !strings.Contains(Script, want) {
 			t.Errorf("Skript ohne %q", want)
 		}
@@ -192,5 +194,80 @@ func TestCollectMemActivity(t *testing.T) {
 	// Abschnitt mem nicht gefragt: die Dateien werden nicht gelesen
 	if r = collect(m64proto.SecLoad); r.Mem != nil {
 		t.Fatalf("mem ohne Anfrage: %+v", r.Mem)
+	}
+}
+
+// In einem Container zeigt /proc/vmstat die Zaehler des ganzen Hosts (nachgemessen: ein frisch gestarteter Container
+// mit 64 MB meldet dieselben pswpin/pswpout wie sein Host). Dort zaehlen nur die Zaehler der cgroup; fuehrt der
+// Kernel sie nicht, fehlt die Swap-Aktivitaet, statt die des Hosts dem Container zuzuschreiben.
+func TestMemActivityInContainer(t *testing.T) {
+	mk := func(files map[string]string) *m64proto.Report {
+		t.Helper()
+		root := t.TempDir()
+		files["/proc/meminfo"] = "MemTotal: 1000 kB\nMemAvailable: 400 kB\nSwapTotal: 100 kB\nSwapFree: 60 kB\n"
+		for p, s := range files {
+			f := filepath.Join(root, filepath.FromSlash(p))
+			if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(f, []byte(s), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		r := Collect(context.Background(), Options{Root: root, Sections: []string{m64proto.SecMem}, Cache: NewCache()})
+		if r.Mem == nil || len(r.Errors) != 0 || len(r.Notes) != 0 {
+			t.Fatalf("%+v %+v %+v", r.Mem, r.Errors, r.Notes)
+		}
+		return r
+	}
+	hostVmstat := "nr_free_pages 1\npswpin 249065\npswpout 459957\n"
+	cases := []struct {
+		name    string
+		files   map[string]string
+		in, out int64 // -1 = kein Wert
+	}{
+		{"Host (cgroup v2, PID 1 in init.scope)", map[string]string{"/proc/vmstat": hostVmstat, "/proc/1/cgroup": "0::/init.scope\n"}, 249065, 459957},
+		{"Host ohne lesbares /proc/1/cgroup", map[string]string{"/proc/vmstat": hostVmstat}, 249065, 459957},
+		{"Container cgroup v2 ohne eigene Zaehler", map[string]string{"/proc/vmstat": hostVmstat, "/sys/fs/cgroup/cgroup.events": "populated 1\nfrozen 0\n",
+			"/proc/1/cgroup": "0::/\n", "/sys/fs/cgroup/memory.stat": "anon 1\nworkingset_refault_anon 0\n"}, -1, -1},
+		{"Container cgroup v2 mit eigenen Zaehlern", map[string]string{"/proc/vmstat": hostVmstat, "/sys/fs/cgroup/cgroup.events": "populated 1\nfrozen 0\n",
+			"/sys/fs/cgroup/memory.stat": "anon 1\npswpin 7\npswpout 9\n"}, 7, 9},
+		{"Docker mit den cgroups des Hosts", map[string]string{"/proc/vmstat": hostVmstat,
+			"/proc/1/cgroup": "0::/system.slice/docker-165bb16b95328f5271479a455faa6a587e6c5902037219d953207f7a7c9f9fb1.scope\n"}, -1, -1},
+		{"LXC mit cgroup v1", map[string]string{"/proc/vmstat": hostVmstat, "/proc/1/cgroup": "12:memory:/lxc/101\n1:name=systemd:/lxc/101/init.scope\n"}, -1, -1},
+	}
+	for _, c := range cases {
+		m := mk(c.files).Mem
+		got := func(p *uint64) int64 {
+			if p == nil {
+				return -1
+			}
+			return int64(*p)
+		}
+		if got(m.SwapIn) != c.in || got(m.SwapOut) != c.out {
+			t.Errorf("%s: swap_in %d swap_out %d, erwartet %d %d", c.name, got(m.SwapIn), got(m.SwapOut), c.in, c.out)
+		}
+	}
+	// SSH-Skript: dieselbe Entscheidung aus den Abschnitten der Ausgabe
+	base := "\n<<<m64:start>>>\n1\n\n<<<m64:file:/proc/meminfo>>>\nMemTotal: 1000 kB\nMemAvailable: 400 kB\nSwapTotal: 100 kB\nSwapFree: 60 kB\n" +
+		"\n<<<m64:file:/proc/stat>>>\ncpu 1 2 3 4 5 6 7 8\ncpu0 1 2 3 4 5 6 7 8\n\n<<<m64:file:/proc/loadavg>>>\n0.00 0.00 0.00 1/1 1\n" +
+		"\n<<<m64:df>>>\nFilesystem 1024-blocks Used Available Capacity Mounted on\n/dev/sda1 100 50 50 50% /\n" +
+		"\n<<<m64:file:/proc/vmstat>>>\npswpin 249065\npswpout 459957\n"
+	parse := func(extra string) *m64proto.Mem {
+		t.Helper()
+		r, err := ParseScriptOutput([]byte(base+extra+"\n<<<m64:end>>>\n"), time.Unix(1700000000, 0))
+		if err != nil || r.Mem == nil {
+			t.Fatalf("%v %+v", err, r)
+		}
+		return r.Mem
+	}
+	if m := parse("\n<<<m64:file:/proc/1/cgroup>>>\n0::/init.scope\n"); m.SwapIn == nil || *m.SwapIn != 249065 {
+		t.Fatalf("Skript, Host: %+v", m)
+	}
+	if m := parse("\n<<<m64:file:/sys/fs/cgroup/memory.stat>>>\n\n<<<m64:file:/sys/fs/cgroup/cgroup.events>>>\npopulated 1\nfrozen 0\n\n<<<m64:file:/proc/1/cgroup>>>\n0::/\n"); m.SwapIn != nil || m.SwapOut != nil {
+		t.Fatalf("Skript, Container ohne eigene Zaehler: Zaehler des Hosts uebernommen (%d)", *m.SwapIn)
+	}
+	if m := parse("\n<<<m64:file:/sys/fs/cgroup/memory.stat>>>\npswpin 7\npswpout 9\n\n<<<m64:file:/sys/fs/cgroup/cgroup.events>>>\npopulated 1\nfrozen 0\n"); m.SwapIn == nil || *m.SwapIn != 7 || *m.SwapOut != 9 {
+		t.Fatalf("Skript, Container mit eigenen Zaehlern: %+v", m)
 	}
 }

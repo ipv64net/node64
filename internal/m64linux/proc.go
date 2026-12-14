@@ -73,8 +73,8 @@ func ParseMeminfo(b []byte) (*m64proto.Mem, error) {
 	return &m64proto.Mem{Total: total, Available: avail, SwapTotal: vals["SwapTotal"], SwapFree: vals["SwapFree"]}, nil
 }
 
-// ParseVmstat liest die Zaehler pswpin und pswpout aus /proc/vmstat (ein- bzw. ausgelagerte Seiten seit dem Start,
-// #327); nil = Zeile fehlt oder ist keine Zahl.
+// ParseVmstat liest die Zaehler pswpin und pswpout aus /proc/vmstat bzw. memory.stat einer cgroup (ein- bzw.
+// ausgelagerte Seiten seit dem Start, #327); nil = Zeile fehlt oder ist keine Zahl.
 func ParseVmstat(b []byte) (in, out *uint64) {
 	for _, ln := range lines(b) {
 		f := strings.Fields(ln)
@@ -120,11 +120,48 @@ func ParsePressure(b []byte) (some, full *float64) {
 	return some, full
 }
 
+// containerMarks: Teile des cgroup-Pfads von PID 1, an denen ein Container zu erkennen ist ("/lxc/101",
+// "/system.slice/docker-<id>.scope", "/kubepods/...", "/machine.slice/libpod-<id>.scope").
+var containerMarks = []string{"docker", "lxc", "kubepods", "libpod", "containerd", "crio"}
+
+// inContainer: laeuft dieses System in einem Container (LXC, Docker, Podman, Kubernetes)? cgroup.events gibt es nur
+// unterhalb der Wurzel der cgroups (v2) - ist die Datei in /sys/fs/cgroup sichtbar, ist das die cgroup eines
+// Containers. Sonst (cgroup v1, Container mit den cgroups des Hosts) verraet es der cgroup-Pfad von PID 1; auf einem
+// Host steht dort "/" oder "/init.scope".
+func inContainer(src source) bool {
+	if _, err := src.ReadFile("/sys/fs/cgroup/cgroup.events"); err == nil {
+		return true
+	}
+	b, err := src.ReadFile("/proc/1/cgroup")
+	if err != nil {
+		return false
+	}
+	for _, ln := range lines(b) {
+		f := strings.SplitN(ln, ":", 3) // Hierarchie:Controller:Pfad
+		if len(f) != 3 {
+			continue
+		}
+		for _, mk := range containerMarks {
+			if strings.Contains(f[2], mk) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // readMemActivity ergaenzt Swap-Aktivitaet und Speicherdruck (#327). Fehlt eine Datei (alter Kernel, PSI
 // abgeschaltet), fehlen die Werte - ohne Fehler und ohne Hinweis. memory.pressure der cgroup (v2) gilt in einem
 // Container fuer den Container; auf dem Host ist es die Wurzel und zeigt dasselbe wie /proc/pressure/memory.
+// /proc/vmstat zeigt in einem Container die Zaehler des ganzen Hosts (lxcfs bildet die Datei nicht ab) - jeder
+// Container meldete sonst das Einlagern des Hosts als sein eigenes. Dort zaehlen deshalb nur die Zaehler der cgroup
+// (memory.stat, soweit der Kernel sie fuehrt); sonst gibt es im Container keine Swap-Aktivitaet.
 func readMemActivity(src source, m *m64proto.Mem) {
-	if b, err := src.ReadFile("/proc/vmstat"); err == nil {
+	counters := "/proc/vmstat"
+	if inContainer(src) {
+		counters = "/sys/fs/cgroup/memory.stat"
+	}
+	if b, err := src.ReadFile(counters); err == nil {
 		m.SwapIn, m.SwapOut = ParseVmstat(b)
 	}
 	for _, p := range []string{"/sys/fs/cgroup/memory.pressure", "/proc/pressure/memory"} {

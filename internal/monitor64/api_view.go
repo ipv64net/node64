@@ -354,8 +354,9 @@ type levelsOut struct {
 
 func (m *Module) levels(cfg *cfgCache, h *Host, row *ServiceRow, kind string) *levelsOut {
 	hl := m.hostLevel(h.UID, parseHostRules(row.HostRule), kind)
-	l := &levelsOut{Kind: kind, Std: cfg.std[kind], HostKind: hl.Kind, Service: hl.Service}
-	l.Eff = eval.Resolve(cfg.std, cfg.overrides, hostRef(h), hl, kind)
+	std := eval.StdFor(cfg.std, kind, m.softSwap(h.UID)) // Standard, der fuer diesen Host gilt
+	l := &levelsOut{Kind: kind, Std: std[kind], HostKind: hl.Kind, Service: hl.Service}
+	l.Eff = eval.Resolve(std, cfg.overrides, hostRef(h), hl, kind)
 	l.State = l.Eff.IsState
 	if i := l.Eff.Override; i >= 0 && i < len(cfg.overrides) {
 		o := cfg.overrides[i]

@@ -686,7 +686,7 @@ func (m *Module) poll(ctx context.Context, rt *hostRT) {
 			mv := MetricView{Metric: mt}
 			if mt.Rule != "" {
 				delivered[mt.Name] = true
-				e := eval.Resolve(cfg.std, cfg.overrides, ref, m.hostLevel(r.HostUID, hostRules, mt.Rule), mt.Rule)
+				e := eval.Resolve(eval.StdFor(cfg.std, mt.Rule, mt.Soft), cfg.overrides, ref, m.hostLevel(r.HostUID, hostRules, mt.Rule), mt.Rule)
 				key := r.Key + "|" + mt.Name
 				tr := rt.tracker(key, iv)
 				rt.Kinds[key] = mt.Rule

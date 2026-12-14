@@ -112,7 +112,8 @@ func MapReport(prev, cur *m64proto.Report) []Service {
 		if m.SwapTotal > 0 {
 			su := float64(m.SwapTotal-min(m.SwapFree, m.SwapTotal)) / float64(m.SwapTotal) * 100
 			out = append(out, Service{Key: "swap", Name: "Swap", Kind: "swap", Default: true,
-				Metrics: append([]Metric{{Name: "used", Value: round2(su), Unit: "%", Rule: RuleSwap, Max: float64(m.SwapTotal)}}, swapActivity(prev, m, dt)...)})
+				Metrics: append([]Metric{{Name: "used", Value: round2(su), Unit: "%", Rule: RuleSwap, Max: float64(m.SwapTotal),
+					Soft: m.SwapIn != nil || m.SwapOut != nil || m.PressureSome != nil}}, swapActivity(prev, m, dt)...)})
 		}
 	}
 	for _, f := range cur.FS {

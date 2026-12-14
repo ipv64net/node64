@@ -29,7 +29,7 @@ var ruleKinds = []ruleKind{
 	{Kind: eval.KindMemUsed, Group: "system", Unit: "%"},
 	{Kind: eval.KindGuestMem, Group: "system", Unit: "%"},
 	{Kind: eval.KindMemPressure, Group: "system", Unit: "%", Hint: true},
-	{Kind: eval.KindSwapUsed, Group: "system", Unit: "%"},
+	{Kind: eval.KindSwapUsed, Group: "system", Unit: "%", Hint: true},
 	{Kind: eval.KindSwapIn, Group: "system", Unit: unitPages, Hint: true},
 	{Kind: eval.KindSwapOut, Group: "system", Unit: unitPages, Hint: true},
 	{Kind: eval.KindTempSystem, Group: "system", Unit: "°C"},

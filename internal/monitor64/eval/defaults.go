@@ -1,6 +1,9 @@
 package eval
 
-import "time"
+import (
+	"reflect"
+	"time"
+)
 
 // Arten von Zahlenwerten (Standard-Schwellen, Plan "Standard-Schwellen"). Einheiten: %, °C, Sekunden, Tage.
 const (
@@ -80,6 +83,30 @@ const UnknownAfter = 3
 // DefaultHyst ist die Standard-Hysterese (2 Einheiten: 2 Prozentpunkte, 2 °C).
 const DefaultHyst = 2.0
 
+// swapUsedStd ist der Standard fuer "Swap belegt": Warnung ab 50 %, kritisch ab 80 %. Er gilt fuer alle Quellen, die
+// nur den Fuellstand kennen (Windows, FreeBSD, SNMP, aeltere Agents) - dort ist ein voller Swap das einzige Zeichen.
+func swapUsedStd() Rule { return num(L(50), L(80), Up, 5*time.Minute, DefaultHyst) }
+
+// swapUsedSoft gilt statt swapUsedStd, wenn der Host Swap-Aktivitaet oder Speicherdruck mitliefert (Linux mit Agent
+// ab 0.1.13 oder SSH, #327): ein voller Swap allein ist dann nur eine Warnung ab 80 % - Linux lagert auch bei viel
+// freiem RAM aus; den Alarm geben swap.in und mem.pressure.
+func swapUsedSoft() Rule { return num(L(80), LOff(), Up, 5*time.Minute, DefaultHyst) }
+
+// StdFor liefert die Standard-Tabelle fuer die Schwelle einer Messgroesse. soft: der Host liefert zu "Swap belegt"
+// auch Aktivitaetswerte (model.Metric.Soft) - dann gilt swapUsedSoft, solange in std der eingebaute Standard steht.
+// Hat der Nutzer den Standard geaendert, gelten seine Werte fuer alle Hosts.
+func StdFor(std Table, kind string, soft bool) Table {
+	if !soft || kind != KindSwapUsed {
+		return std
+	}
+	if cur, ok := std[kind]; !ok || !reflect.DeepEqual(cur, Defaults()[kind]) {
+		return std
+	}
+	r := swapUsedSoft()
+	r.WarnFree, r.CritFree = LOff(), LOff() // wie Defaults() fuer Zahlenregeln
+	return Table{kind: r}
+}
+
 func num(warn, crit *Limit, dir Direction, dur time.Duration, hyst float64) Rule {
 	return Rule{Warn: warn, Crit: crit, Dir: &dir, For: D(dur), Hyst: F(hyst)}
 }
@@ -122,7 +149,7 @@ func Defaults() Table {
 		KindFSTrendDays:   num(L(7), L(2), Down, 0, 1),
 		KindMemUsed:       num(L(80), L(90), Up, 5*m, DefaultHyst),
 		KindGuestMem:      num(LOff(), LOff(), Up, 5*m, DefaultHyst), // nur Anzeige: der Wert enthaelt den Cache des Gastes
-		KindSwapUsed:      num(L(80), LOff(), Up, 5*m, DefaultHyst),  // voller Swap allein ist nicht kritisch: es zaehlen swap.in und mem.pressure (#327)
+		KindSwapUsed:      swapUsedStd(),                             // ohne Aktivitaetswerte; mit ihnen gilt swapUsedSoft (StdFor, #327)
 		KindSwapIn:        num(L(50), L(500), Up, 10*m, 5),           // laufende Prozesse warten auf eingelagerte Seiten
 		KindSwapOut:       num(LOff(), LOff(), Up, 10*m, 5),          // nur Anzeige: Auslagern allein bremst nicht
 		KindMemPressure:   num(L(10), L(30), Up, 5*m, DefaultHyst),

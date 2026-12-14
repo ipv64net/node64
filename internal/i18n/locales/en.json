@@ -6771,6 +6771,7 @@
       "firmware_update": "Firmware update available"
     },
     "kindhint": {
+      "swap_used": "Default for hosts that only know the fill level (Windows, FreeBSD, SNMP, older agents). If a host also reports swap activity or memory pressure (Linux with agent 0.1.13 or newer, or SSH), it gets a warning from 80 % without a critical level – as long as the default 50 / 80 is set here. Your own values apply to all hosts.",
       "swap_in": "Pages read back from swap per second: running processes are waiting for the disk. Linux only.",
       "swap_out": "Pages written to swap per second. Harmless on its own, hence no threshold. Linux only.",
       "mem_pressure": "Share of time in which processes wait for memory (PSI “some”, 60-second average). Linux only, kernel 4.20 or later."

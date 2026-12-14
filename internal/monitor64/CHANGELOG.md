@@ -17,7 +17,8 @@ Neu:
 
 Geändert:
 
-- Swap belegt: Der Füllstand allein ist nicht mehr kritisch. Standard ist jetzt Warnung ab 80 % (bisher Warnung ab 50 %, kritisch ab 80 %), nach 5 Minuten wie bisher. Ein voller Swap sagt wenig – entscheidend ist, ob eingelagert wird und ob Speicherdruck herrscht. Gilt für alle Zugänge (Agent, SSH, SNMP, Prometheus, APIs). Wer „Swap belegt“ unter Schwellen selbst eingestellt hat, behält seine Werte; Abweichungen für Gruppen, Tags, Hosts und Dienste bleiben ebenfalls – wo dort nur die Warnschwelle gesetzt ist, entfällt die geerbte kritische Schwelle (#327).
+- Swap belegt: Liefert ein Host Swap-Aktivität oder Speicherdruck (Linux mit Agent ab 0.1.13 oder SSH-Zugang), ist der Füllstand allein nicht mehr kritisch – für ihn gilt als Standard Warnung ab 80 % ohne kritische Stufe, nach 5 Minuten wie bisher. Ein voller Swap sagt dort wenig; entscheidend ist, ob eingelagert wird und ob Speicherdruck herrscht. Für alle anderen Quellen (Windows, FreeBSD, SNMP, Prometheus, APIs, ältere Agents) bleibt es bei Warnung ab 50 % und kritisch ab 80 %, weil der Füllstand dort das einzige Zeichen ist. Wer „Swap belegt“ unter Schwellen selbst eingestellt hat, behält seine Werte für alle Hosts; Abweichungen für Gruppen, Tags, Hosts und Dienste bleiben ebenfalls (#327).
+- Container (LXC, Docker, Podman): Die Swap-Aktivität gibt es dort nur, wenn der Kernel die Zähler je Container führt. `/proc/vmstat` zeigt in einem Container die Zähler des ganzen Hosts – jeder Container hätte sonst das Einlagern des Hosts als sein eigenes gemeldet. Der Speicherdruck gilt im Container für den Container.
 
 ## 0.1.33 – 2026-12-10
 

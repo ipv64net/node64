@@ -17,7 +17,8 @@ New:
 
 Changed:
 
-- Swap used: the fill level alone is no longer critical. The default is now a warning from 80 % (so far warning from 50 %, critical from 80 %), after 5 minutes as before. A full swap says little – what matters is whether pages are swapped in and whether there is memory pressure. Applies to all accesses (agent, SSH, SNMP, Prometheus, APIs). Whoever has set “Swap used” under Thresholds themselves keeps their values; overrides for groups, tags, hosts and services stay as well – where only the warning threshold is set there, the inherited critical threshold no longer applies (#327).
+- Swap used: if a host reports swap activity or memory pressure (Linux with agent 0.1.13 or newer, or SSH access), the fill level alone is no longer critical – its default is a warning from 80 % without a critical level, after 5 minutes as before. A full swap says little there; what matters is whether pages are swapped in and whether there is memory pressure. For all other sources (Windows, FreeBSD, SNMP, Prometheus, APIs, older agents) it stays at warning from 50 % and critical from 80 %, because the fill level is the only sign there. Whoever has set “Swap used” under Thresholds themselves keeps their values for all hosts; overrides for groups, tags, hosts and services stay as well (#327).
+- Containers (LXC, Docker, Podman): swap activity is only available there if the kernel keeps the counters per container. Inside a container `/proc/vmstat` shows the counters of the whole host – otherwise every container would have reported the host's swap-in as its own. Memory pressure inside a container applies to the container.
 
 ## 0.1.33 – 2026-12-10
 

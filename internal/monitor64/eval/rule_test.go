@@ -205,8 +205,9 @@ func TestDefaultsTable(t *testing.T) {
 		{KindStoreUsed, 80, 90, Up, 0},
 		{KindMemUsed, 80, 90, Up, 5 * time.Minute},
 		{KindGuestMem, -1, -1, Up, 5 * time.Minute}, // nur Anzeige: Proxmox zaehlt den Cache des Gastes mit
-		// #327: voller Swap allein ist nicht kritisch; Einlagern in Seiten/s, Auslagern nur Anzeige, Speicherdruck in %
-		{KindSwapUsed, 80, -1, Up, 5 * time.Minute},
+		// #327: Einlagern in Seiten/s, Auslagern nur Anzeige, Speicherdruck in %; Swap belegt bleibt 50/80 fuer Quellen
+		// ohne Aktivitaetswerte (mit ihnen gilt der weiche Standard: TestSwapUsedSoft)
+		{KindSwapUsed, 50, 80, Up, 5 * time.Minute},
 		{KindSwapIn, 50, 500, Up, 10 * time.Minute},
 		{KindSwapOut, -1, -1, Up, 10 * time.Minute},
 		{KindMemPressure, 10, 30, Up, 5 * time.Minute},

@@ -168,3 +168,59 @@ func TestKeyTypeP384(t *testing.T) {
 		t.Fatal("unbekannte Schluesselart angenommen")
 	}
 }
+
+// Review-Fund: Eine aeltere Node im Cluster (bis 1.7.23) erneuert ein Zertifikat mit key_type "ecdsa384" still als
+// P-256 (nachgestellt am Stand 1.7.23). ECDSA P-384 ist deshalb erst waehlbar, wenn alle Nodes, die Zertifikate
+// abgleichen, die Art kennen; unbekannte Arten stellt diese Version nicht mehr mit dem Standard aus.
+func TestKeyTypeP384NeedsCurrentCluster(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, nil)
+	if err := e.m.SetAccount(ctx, "admin@example.test", true); err != nil {
+		t.Fatal(err)
+	}
+	peers := []ClusterPeer{{Name: "alt", Version: "1.7.23"}}
+	e.m.SetClusterPeers(func(context.Context) []ClusterPeer { return peers })
+	var ve *ValidationError
+	for _, src := range []string{SourceSelf, SourceIPv64} {
+		_, err := e.m.Create(ctx, Request{Names: []string{"x.home.ipv64.de"}, Source: src, KeyType: KeyECDSA384})
+		if !errors.As(err, &ve) || ve.Field != "key_type" {
+			t.Fatalf("%s mit aelterer Node im Cluster: %v", src, err)
+		}
+	}
+	// andere Schluesselarten bleiben moeglich, der Wechsel auf P-384 nicht
+	c, err := e.m.Create(ctx, Request{Names: []string{"y.home.ipv64.de"}, Source: SourceIPv64, KeyType: KeyRSA})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = wait(t, e.m, c.ID)
+	if err := e.m.SetKeyType(ctx, c.ID, KeyECDSA384); !errors.As(err, &ve) || ve.Field != "key_type" {
+		t.Fatalf("Wechsel mit aelterer Node im Cluster: %v", err)
+	}
+	if err := e.m.SetKeyType(ctx, c.ID, KeyRSA4096); err != nil {
+		t.Fatal(err)
+	}
+	// Version unbekannt (Node nie erreicht): zaehlt wie zu alt
+	peers = []ClusterPeer{{Name: "neu", Version: "1.7.24"}, {Name: "stumm"}}
+	if err := e.m.SetKeyType(ctx, c.ID, KeyECDSA384); err == nil {
+		t.Fatal("Node ohne bekannte Version zugelassen")
+	}
+	// alle aktuell (auch Entwicklungsstand und neuere Version): erlaubt
+	peers = []ClusterPeer{{Name: "a", Version: "1.7.24"}, {Name: "b", Version: "1.7.24-dev"}, {Name: "c", Version: "1.8.0"}}
+	if err := e.m.SetKeyType(ctx, c.ID, KeyECDSA384); err != nil {
+		t.Fatalf("aktueller Cluster: %v", err)
+	}
+	// kein Cluster bzw. Bereich Zertifikate aus: erlaubt
+	peers = nil
+	if _, err := e.m.Create(ctx, Request{Names: []string{"z.home.local"}, Source: SourceSelf, KeyType: KeyECDSA384}); err != nil {
+		t.Fatalf("ohne Cluster: %v", err)
+	}
+	// unbekannte Art: Fehler statt still P-256
+	if k, err := selfKey("ecdsa521"); err == nil || k != nil {
+		t.Fatalf("selfKey mit unbekannter Art: %v %v", k, err)
+	}
+	for _, kind := range []string{"", KeyECDSA, KeyECDSA384, KeyRSA} {
+		if _, err := selfKey(kind); err != nil {
+			t.Fatalf("selfKey(%q): %v", kind, err)
+		}
+	}
+}

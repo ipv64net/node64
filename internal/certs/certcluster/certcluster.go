@@ -30,4 +30,13 @@ func Register(pm *peer.Manager, cm *certs.Manager, nodeID func() string) {
 	cm.SetCluster(nodeID, func(ctx context.Context, item, uid string, deleted bool) {
 		pm.ClusterChange(ctx, certs.ClusterModuleID, item, uid, deleted)
 	})
+	// Nodes, mit denen Zertifikate abgeglichen werden, samt Version: eine neue Schluesselart ist erst waehlbar, wenn
+	// alle sie kennen (certs.keyTypeInCluster)
+	cm.SetClusterPeers(func(ctx context.Context) []certs.ClusterPeer {
+		var out []certs.ClusterPeer
+		for _, x := range pm.AreaMembers(ctx, certs.ClusterModuleID, certs.ItemCertificates) {
+			out = append(out, certs.ClusterPeer{Name: x.Name, Version: x.Version})
+		}
+		return out
+	})
 }

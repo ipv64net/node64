@@ -204,7 +204,7 @@ Leitlinie: **einfach und übersichtlich** – lieber wenige klare Regeln als vie
 | Dateisystem belegt | 80 % | 90 % | sofort; Trend „voll in < 7 Tagen“ = Warnung, < 2 Tagen = Kritisch |
 | RAM belegt | 80 % | 90 % | 5 min |
 | Speicherdruck (Linux, PSI) | 10 % | 30 % | 5 min |
-| Swap belegt | 80 % | – | 5 min |
+| Swap belegt | 50 % (mit Aktivitätswerten: 80 %) | 80 % (mit Aktivitätswerten: –) | 5 min |
 | Swap einlagern (Linux) | 50 Seiten/s | 500 Seiten/s | 10 min |
 | Swap auslagern (Linux) | – | – | nur Anzeige |
 | CPU-Auslastung | 90 % | 95 % | 15 min |
@@ -223,7 +223,10 @@ Leitlinie: **einfach und übersichtlich** – lieber wenige klare Regeln als vie
 
 Ein voller Swap ist für sich kein Problem: Der Kernel lagert lange nicht benutzte Seiten aus und holt sie nie wieder.
 Kritisch wird es erst, wenn laufende Prozesse auf eingelagerte Seiten oder auf freien Speicher warten. Deshalb ist
-„Swap belegt“ seit 0.1.34 nur noch eine Warnung (ab 80 %, vorher 50 % / 80 %), und es gibt zwei neue Messungen:
+„Swap belegt“ seit 0.1.34 für Hosts, die Swap-Aktivität oder Speicherdruck mitliefern, nur noch eine Warnung (ab 80 %,
+ohne kritische Stufe; `eval.StdFor`, `Metric.Soft`). Für alle anderen Quellen – Windows, FreeBSD, SNMP, Prometheus,
+APIs, ältere Agents – bleibt es bei 50 % / 80 %: dort ist der Füllstand das einzige Zeichen. Hat der Nutzer den Standard
+unter Schwellen geändert, gelten seine Werte für alle Hosts. Dazu gibt es zwei neue Messungen:
 
 | Messwert | Dienst | Regel-Art | Quelle | Einheit | Standard |
 |---|---|---|---|---|---|
@@ -241,11 +244,15 @@ Kritisch wird es erst, wenn laufende Prozesse auf eingelagerte Seiten oder auf f
 - Die Felder sind optional: Fehlt eine Datei (Kernel vor 4.20, PSI abgeschaltet, FreeBSD, Windows, älterer Agent),
   fehlen die Werte – ohne Fehler, ohne Hinweis, keine Regel schlägt an. Ältere Agents arbeiten mit der neuen Node
   weiter und umgekehrt.
-- Agent und SSH-Abfrage lesen dieselben Dateien; das SSH-Skript gibt aus `/proc/vmstat` nur die beiden Zähler aus.
+- Agent und SSH-Abfrage lesen dieselben Dateien; das SSH-Skript gibt aus `/proc/vmstat` und `memory.stat` der cgroup
+  nur die beiden Zähler aus.
 - Container: Gibt es `/sys/fs/cgroup/memory.pressure` (cgroup v2), gilt diese Datei – in einem Container ist das der
   Druck des Containers, auf dem Host die Wurzel-cgroup (gleich `/proc/pressure/memory`).
 - Einschränkungen: nur Linux; PSI ab Kernel 4.20 (und nur, wenn es nicht per `psi=0` abgeschaltet ist); in
-  LXC-Containern zeigt `/proc/vmstat` die Zähler des Hosts, die Swap-Aktivität dort also die des ganzen Hosts. Die
+  Containern (LXC, Docker, Podman) zeigt `/proc/vmstat` die Zähler des ganzen Hosts (nachgemessen) – dort zählen
+  deshalb nur die Zähler der cgroup (`pswpin`/`pswpout` in `/sys/fs/cgroup/memory.stat`, soweit der Kernel sie führt),
+  sonst gibt es im Container keine Swap-Aktivität. Erkannt wird ein Container an `/sys/fs/cgroup/cgroup.events` (gibt
+  es nur unterhalb der Wurzel der cgroups) bzw. am cgroup-Pfad von PID 1. Die
   Werte gibt es nur mit Swap (ohne Swap kein Dienst „Swap“). Über SNMP, Prometheus und die APIs kommen sie nicht.
 
 ## Schwellen und Regeln im Detail (entschieden 2026-11-09)

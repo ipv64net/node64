@@ -14,7 +14,7 @@
 - Built with Go 1.27.5 and `golang.org/x/net` 0.64.0: fixes vulnerabilities in the reverse proxy and HTTP/2 of the Go standard library (GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7037) that let crafted requests cause high CPU and memory load.
 
 ### Fixed
-- Blocklists: if loading an enabled list failed at start (e.g. because the host uses its own node as DNS server and DNS64 was not ready yet), the next attempt only came with the regular run after 30 minutes – until then nobody was rejected. Node64 now retries after 30 seconds, 1, 2 and then every 5 minutes until the list is loaded. This also applies to the country lists and the AI bot list (#330).
+- Blocklists: if loading an enabled list failed at start (e.g. because the host uses its own node as DNS server and DNS64 was not ready yet), the next attempt only came with the regular run after 30 minutes – until then nobody was rejected. Node64 now retries after 30 seconds, then after 1, 2, 5 and 10 minutes. If something is still missing after that (e.g. a list that no longer exists, or a country without a list), it stays with the regular run every 30 minutes; “Refresh now” starts over. If ipv64 throttles the requests (429), Node64 waits for the time it names. This also applies to the country lists and the AI bot list (#330).
 - Blocklists: the card shows “not loaded yet” instead of “active” while something enabled is not loaded. API: `GET /api/cdn64/blocklists` returns `pending` for this.
 
 ## 1.58.6 – 2026-12-08
