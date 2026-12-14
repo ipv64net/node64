@@ -379,12 +379,12 @@ func (m *Module) Sync(ctx context.Context) {
 	defer m.smu.Unlock()
 	servers, err := m.st.Servers(ctx)
 	if err != nil {
-		m.log.Error("servers not readable", "err", err)
+		m.logErr("servers not readable", err)
 		return
 	}
 	devices, err := m.st.Devices(ctx, "")
 	if err != nil {
-		m.log.Error("devices not readable", "err", err)
+		m.logErr("devices not readable", err)
 		return
 	}
 	links, err := m.st.Links(ctx)

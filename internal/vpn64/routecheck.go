@@ -157,7 +157,7 @@ func answered(err error) bool { return err == nil || errors.Is(err, syscall.ECON
 func (m *Module) RouterRoutes(ctx context.Context) ([]RouterRoute, *RouteCheck) {
 	servers, err := m.st.Servers(ctx)
 	if err != nil {
-		m.log.Error("servers not readable", "err", err)
+		m.logErr("servers not readable", err)
 	}
 	routes := homeRoutes(m.siteNets(ctx), servers)
 	m.mu.Lock()

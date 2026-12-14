@@ -802,7 +802,7 @@ func (m *Module) runJobsOnce(ctx context.Context) (wait time.Duration, more bool
 	defer m.jobMu.Unlock()
 	j, ok, err := m.st.NextJob(ctx)
 	if err != nil {
-		m.log.Error("jobs not readable", "err", err)
+		m.logErr("jobs not readable", err)
 		return m.poll, true
 	}
 	if !ok {

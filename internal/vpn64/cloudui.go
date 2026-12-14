@@ -366,7 +366,7 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 	d.Shape = strings.Join(shape, ",")
 	jobs, err := m.Jobs(r.Context())
 	if err != nil {
-		m.log.Error("jobs not readable", "err", err)
+		m.logErr("jobs not readable", err)
 	}
 	for _, j := range jobs {
 		jv := toJobView(j)

@@ -11,6 +11,7 @@ package vpn64
 import (
 	"context"
 	_ "embed"
+	"errors"
 	"log/slog"
 	"net"
 	"net/http"
@@ -118,6 +119,15 @@ func (m *Module) SetDNSRunning(f func() bool) { m.dnsRunning = f }
 
 // Store liefert die Datenhaltung (VPN-Server und Geraete).
 func (m *Module) Store() *Store { return m.st }
+
+// logErr schreibt einen Fehler ins Log - ausser der Aufrufer hat die Anfrage abgebrochen (Seite gewechselt, waehrend
+// sie nachlaedt): das ist kein Fehler der Node und stand sonst als level=ERROR im Log.
+func (m *Module) logErr(msg string, err error) {
+	if err == nil || errors.Is(err, context.Canceled) {
+		return
+	}
+	m.log.Error(msg, "err", err)
+}
 
 func (m *Module) Info() module.Info {
 	return module.Info{Name: Name, TitleKey: "nav.vpn64", Icon: "bi-shield-shaded", Image: "vpn64.svg", Path: "/vpn64", Available: true, Order: 47,
