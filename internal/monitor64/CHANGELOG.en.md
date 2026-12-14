@@ -8,6 +8,17 @@ Fixed:
 - **Agent 0.1.13:** rejected scripts or a rejected `local.d` are additionally written as a warning to the agent log (Windows: `agent.log`, Linux: `journalctl -u monitor64-agent`) – once per message while it stays unchanged (#328).
 - **Agent 0.1.13:** built with Go 1.27.5 instead of 1.27.4 (security update of the Go standard library, among others GO-2026-7038) and `golang.org/x/crypto` 0.61.0, `x/sys` 0.51.0.
 
+New:
+
+- Linux, swap activity: the “Swap” service additionally shows “Swap in” and “Swap out” in pages per second (counters `pswpin` and `pswpout` from `/proc/vmstat`, rate over the polling interval). Swapping in means running processes are waiting for the disk: warning from 50 pages/s, critical from 500 pages/s, each only after 10 minutes. Swapping out is display only, a threshold can be set. With the agent and with SSH without agent. In LXC containers `/proc/vmstat` shows the counters of the host – there the values are those of the whole host (#327).
+- Linux, memory pressure: the “RAM” service additionally shows the memory pressure (PSI, `some avg60` from `/proc/pressure/memory`) – the share of time in which processes wait for memory. Warning from 10 %, critical from 30 %, after 5 minutes; `full avg60` is shown as a further value next to it. Needs kernel 4.20 or later; in a container the pressure of the container applies (cgroup v2). If the values are missing (older kernel, PSI switched off, FreeBSD, Windows, older agent), they are simply missing – without an error (#327).
+- The new thresholds are listed under Thresholds (section System) and in the service dialog, with a short explanation; in the Prometheus export as `swapin`, `swapout`, `pressure` and `pressure_full`.
+- **Agent 0.1.13:** delivers the swap activity counters and the memory pressure. Older agents keep working, just without these values (#327).
+
+Changed:
+
+- Swap used: the fill level alone is no longer critical. The default is now a warning from 80 % (so far warning from 50 %, critical from 80 %), after 5 minutes as before. A full swap says little – what matters is whether pages are swapped in and whether there is memory pressure. Applies to all accesses (agent, SSH, SNMP, Prometheus, APIs). Whoever has set “Swap used” under Thresholds themselves keeps their values; overrides for groups, tags, hosts and services stay as well – where only the warning threshold is set there, the inherited critical threshold no longer applies (#327).
+
 ## 0.1.33 – 2026-12-10
 
 Fixed:

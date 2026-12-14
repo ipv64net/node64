@@ -39,7 +39,8 @@
 				<div class="mb-3" data-key-box>
 					<label class="form-label" for="key_type">{{.T "certs.self.key_type"}}</label>
 					<select class="form-select form-select-sm" id="key_type" name="key_type" style="max-width:24rem">
-						<option value="ecdsa"{{if and (ne $d.KeyType "rsa") (ne $d.KeyType "rsa4096")}} selected{{end}}>ECDSA P-256</option>
+						<option value="ecdsa"{{if and (ne $d.KeyType "rsa") (ne $d.KeyType "rsa4096") (ne $d.KeyType "ecdsa384")}} selected{{end}}>ECDSA P-256</option>
+						<option value="ecdsa384"{{if eq $d.KeyType "ecdsa384"}} selected{{end}}>ECDSA P-384 ({{.T "certs.self.p384_hint"}})</option>
 						<option value="rsa"{{if eq $d.KeyType "rsa"}} selected{{end}}>RSA 2048 ({{.T "certs.ca.rsa_hint"}})</option>
 						<option value="rsa4096"{{if eq $d.KeyType "rsa4096"}} selected{{end}}>RSA 4096</option>
 					</select>

@@ -1683,6 +1683,7 @@
     "upload_password_hint": "Nur für verschlüsselte Schlüssel oder .pfx/.p12-Dateien (die gehen auch direkt ins Feld Zertifikat). Das Passwort wird nicht gespeichert.",
     "self": {
       "key_type": "Schlüssel",
+      "p384_hint": "wenn Vorgaben P-384 verlangen",
       "hint": "Namen und IP-Adressen je Zeile, auch Wildcards. Nach jeder automatischen Erneuerung muss man dem Zertifikat neu vertrauen – mit eigener CA nur einmal."
     },
     "dnscheck": {
@@ -6153,6 +6154,7 @@
     "unit": {
       "days": "Tage",
       "min": "Min.",
+      "pages_s": "Seiten/s",
       "gb_free": "GB frei",
       "decimal": ","
     },
@@ -6707,6 +6709,9 @@
       "load_core": "Load je Kern",
       "mem_used": "RAM belegt",
       "swap_used": "Swap belegt",
+      "swap_in": "Swap einlagern",
+      "swap_out": "Swap auslagern",
+      "mem_pressure": "Speicherdruck",
       "temp_system": "Temperatur (System/CPU)",
       "fs_used": "Dateisystem / Laufwerk belegt",
       "store_used": "Volume / Pool / Datastore belegt",
@@ -6764,6 +6769,11 @@
       "mail_queue": "Mail-Warteschlange: zurückgestellte Mails",
       "fs_inodes": "Dateisystem: Inodes belegt",
       "firmware_update": "Firmware-Update verfügbar"
+    },
+    "kindhint": {
+      "swap_in": "Seiten, die je Sekunde aus dem Swap zurückgeholt werden: Laufende Prozesse warten dabei auf die Platte. Nur Linux.",
+      "swap_out": "Seiten, die je Sekunde in den Swap ausgelagert werden. Für sich allein unkritisch, daher ohne Schwelle. Nur Linux.",
+      "mem_pressure": "Anteil der Zeit, in der Prozesse auf Speicher warten (PSI „some“, Mittel über 60 Sekunden). Nur Linux ab Kernel 4.20."
     },
     "cat": {
       "system": "System",

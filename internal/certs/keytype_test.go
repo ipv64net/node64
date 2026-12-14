@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/rsa"
+	"crypto/x509"
 	"errors"
 	"testing"
 )
@@ -26,7 +27,7 @@ func TestKeyTypeLetsEncrypt(t *testing.T) {
 		case *rsa.PublicKey:
 			return k.N.BitLen()
 		case *ecdsa.PublicKey:
-			return 256
+			return k.Curve.Params().BitSize
 		}
 		return 0
 	}
@@ -96,5 +97,74 @@ func TestKeyTypeLetsEncrypt(t *testing.T) {
 	}
 	if got, _ := e.m.Get(ctx, s.ID); got.KeyType != KeyECDSA {
 		t.Fatalf("self ecdsa: %q", got.KeyType)
+	}
+}
+
+// #326: ECDSA P-384 als weitere Schluesselart - selbst signiert und bei Let's Encrypt, beim Anlegen und per Wechsel.
+// P-256 bleibt der Standard.
+func TestKeyTypeP384(t *testing.T) {
+	ctx := context.Background()
+	e := newEnv(t, nil)
+	if err := e.m.SetAccount(ctx, "admin@example.test", true); err != nil {
+		t.Fatal(err)
+	}
+	curve := func(id int64) string {
+		t.Helper()
+		b, err := e.m.Bundle(ctx, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		k, ok := b.Leaf.PublicKey.(*ecdsa.PublicKey)
+		if !ok {
+			return "kein ECDSA"
+		}
+		return k.Curve.Params().Name
+	}
+	if !validKeyType(KeyECDSA384) || validKeyType("ecdsa521") {
+		t.Fatal("validKeyType")
+	}
+	// Let's Encrypt: gleich mit P-384 anlegen
+	c, err := e.m.Create(ctx, Request{Names: []string{"p384.home.ipv64.de"}, Source: SourceIPv64, KeyType: KeyECDSA384})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c = wait(t, e.m, c.ID)
+	if c.Status != StatusValid || c.KeyType != KeyECDSA384 || curve(c.ID) != "P-384" || c.KeyTypeName() != "ECDSA P-384" {
+		t.Fatalf("lets encrypt p384: %+v (%s)", c, curve(c.ID))
+	}
+	// Standard bleibt P-256; Wechsel auf P-384 gilt ab der Erneuerung
+	d, err := e.m.Create(ctx, Request{Names: []string{"std.home.ipv64.de"}, Source: SourceIPv64})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d = wait(t, e.m, d.ID); curve(d.ID) != "P-256" {
+		t.Fatalf("default: %s", curve(d.ID))
+	}
+	if err := e.m.SetKeyType(ctx, d.ID, KeyECDSA384); err != nil {
+		t.Fatal(err)
+	}
+	if curve(d.ID) != "P-256" {
+		t.Fatal("vorhandenes Zertifikat darf sich beim Wechsel nicht aendern")
+	}
+	if err := e.m.Renew(ctx, d.ID); err != nil {
+		t.Fatal(err)
+	}
+	if d = wait(t, e.m, d.ID); curve(d.ID) != "P-384" || d.KeyTypeName() != "ECDSA P-384" {
+		t.Fatalf("nach Erneuerung: %s %s", curve(d.ID), d.KeyTypeName())
+	}
+	// selbst signiert: P-384 anlegen, mit SHA-384 signiert
+	s, err := e.m.Create(ctx, Request{Names: []string{"b.home.local"}, Source: SourceSelf, KeyType: KeyECDSA384})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s = wait(t, e.m, s.ID); curve(s.ID) != "P-384" {
+		t.Fatalf("self p384: %s", curve(s.ID))
+	}
+	if b, _ := e.m.Bundle(ctx, s.ID); b.Leaf.SignatureAlgorithm != x509.ECDSAWithSHA384 {
+		t.Fatalf("self p384 signature: %s", b.Leaf.SignatureAlgorithm)
+	}
+	// unbekannte Art wird abgelehnt
+	if _, err := e.m.Create(ctx, Request{Names: []string{"c.home.local"}, Source: SourceSelf, KeyType: "ecdsa521"}); err == nil {
+		t.Fatal("unbekannte Schluesselart angenommen")
 	}
 }

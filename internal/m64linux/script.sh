@@ -116,6 +116,15 @@ echo 1
 
 m64_cat /proc/uptime /proc/stat /proc/meminfo /proc/loadavg /proc/mounts /proc/diskstats /proc/net/dev /proc/mdstat
 for m64_p in /proc/net/bonding/*; do m64_cat "$m64_p"; done
+# Swap-Aktivitaet und Speicherdruck (#327): aus /proc/vmstat nur die beiden Zaehler (die Datei hat weit ueber 100
+# Zeilen). PSI gibt es ab Kernel 4.20; die Datei der cgroup gilt in einem Container fuer den Container.
+if [ -f /proc/vmstat ] && [ -r /proc/vmstat ]; then
+	m64_sec file:/proc/vmstat
+	while read -r m64_k m64_v; do
+		case $m64_k in pswpin | pswpout) printf '%s %s\n' "$m64_k" "$m64_v" ;; esac
+	done 2>/dev/null </proc/vmstat
+fi
+m64_cat /sys/fs/cgroup/memory.pressure /proc/pressure/memory
 m64_cat /var/run/reboot-required.pkgs /run/reboot-required.pkgs
 
 # Dateisysteme: ohne -l (GNU haelt Geraete mit ":" wie mergerfs fuer Netz), Netz-Dateisysteme per -x (df kann an

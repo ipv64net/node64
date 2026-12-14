@@ -203,7 +203,10 @@ Leitlinie: **einfach und übersichtlich** – lieber wenige klare Regeln als vie
 |---|---|---|---|
 | Dateisystem belegt | 80 % | 90 % | sofort; Trend „voll in < 7 Tagen“ = Warnung, < 2 Tagen = Kritisch |
 | RAM belegt | 80 % | 90 % | 5 min |
-| Swap belegt | 50 % | 80 % | 5 min |
+| Speicherdruck (Linux, PSI) | 10 % | 30 % | 5 min |
+| Swap belegt | 80 % | – | 5 min |
+| Swap einlagern (Linux) | 50 Seiten/s | 500 Seiten/s | 10 min |
+| Swap auslagern (Linux) | – | – | nur Anzeige |
 | CPU-Auslastung | 90 % | 95 % | 15 min |
 | Load je Kern | 2,0 | 4,0 | 15 min |
 | SMART | neu umgelegte/ausstehende Sektoren > 0 | Gesamtstatus FAILED, ausstehende Sektoren steigen | sofort |
@@ -215,6 +218,35 @@ Leitlinie: **einfach und übersichtlich** – lieber wenige klare Regeln als vie
 | RAID/ZFS degraded | – | Kritisch | sofort |
 | USV auf Batterie / Restlaufzeit | auf Batterie | < 10 min | sofort |
 | Updates ausstehend / Neustart nötig | Warnung (Sicherheitsupdates) | – | 1 Tag |
+
+### Swap-Aktivität und Speicherdruck (Linux, #327, seit Monitor64 0.1.34 / Agent 0.1.13)
+
+Ein voller Swap ist für sich kein Problem: Der Kernel lagert lange nicht benutzte Seiten aus und holt sie nie wieder.
+Kritisch wird es erst, wenn laufende Prozesse auf eingelagerte Seiten oder auf freien Speicher warten. Deshalb ist
+„Swap belegt“ seit 0.1.34 nur noch eine Warnung (ab 80 %, vorher 50 % / 80 %), und es gibt zwei neue Messungen:
+
+| Messwert | Dienst | Regel-Art | Quelle | Einheit | Standard |
+|---|---|---|---|---|---|
+| Swap einlagern (`swapin`) | Swap | `swap.in` | Zähler `pswpin` in `/proc/vmstat` | Seiten/s | Warnung 50, Kritisch 500, nach 10 min |
+| Swap auslagern (`swapout`) | Swap | `swap.out` | Zähler `pswpout` in `/proc/vmstat` | Seiten/s | nur Anzeige (Schwelle einstellbar) |
+| Speicherdruck (`pressure`) | RAM | `mem.pressure` | `some avg60` in `/proc/pressure/memory` | % | Warnung 10, Kritisch 30, nach 5 min |
+| Speicherdruck, alle Prozesse (`pressure_full`) | RAM | – | `full avg60` derselben Datei | % | nur Anzeige, keine Regel |
+
+- Einlagern heißt: laufende Prozesse warten auf die Platte, bis ihr Speicher zurück ist. Speicherdruck (PSI) ist der
+  Anteil der Zeit, in der mindestens ein Prozess (`some`) bzw. alle Prozesse (`full`) auf Speicher warten, gemittelt
+  über 60 Sekunden.
+- Der Host liefert die Zähler roh (`mem.swap_in`, `mem.swap_out` im Bericht), die Node rechnet die Rate aus zwei
+  Berichten (Differenz / Zeit). Erster Bericht und Zähler-Rücksprung (Neustart) ergeben keinen Wert statt eines
+  Ausreißers. Der Speicherdruck kommt fertig (`mem.psi_some`, `mem.psi_full`).
+- Die Felder sind optional: Fehlt eine Datei (Kernel vor 4.20, PSI abgeschaltet, FreeBSD, Windows, älterer Agent),
+  fehlen die Werte – ohne Fehler, ohne Hinweis, keine Regel schlägt an. Ältere Agents arbeiten mit der neuen Node
+  weiter und umgekehrt.
+- Agent und SSH-Abfrage lesen dieselben Dateien; das SSH-Skript gibt aus `/proc/vmstat` nur die beiden Zähler aus.
+- Container: Gibt es `/sys/fs/cgroup/memory.pressure` (cgroup v2), gilt diese Datei – in einem Container ist das der
+  Druck des Containers, auf dem Host die Wurzel-cgroup (gleich `/proc/pressure/memory`).
+- Einschränkungen: nur Linux; PSI ab Kernel 4.20 (und nur, wenn es nicht per `psi=0` abgeschaltet ist); in
+  LXC-Containern zeigt `/proc/vmstat` die Zähler des Hosts, die Swap-Aktivität dort also die des ganzen Hosts. Die
+  Werte gibt es nur mit Swap (ohne Swap kein Dienst „Swap“). Über SNMP, Prometheus und die APIs kommen sie nicht.
 
 ## Schwellen und Regeln im Detail (entschieden 2026-11-09)
 

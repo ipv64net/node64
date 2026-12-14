@@ -24,15 +24,16 @@ const SourceSelf = "self"
 
 // Schluessel fuer selbst signierte und Let's-Encrypt-Zertifikate.
 const (
-	KeyECDSA   = "ecdsa"   // P-256 (Standard)
-	KeyRSA     = "rsa"     // 2048 Bit, fuer sehr alte Geraete
-	KeyRSA4096 = "rsa4096" // 4096 Bit (#62)
+	KeyECDSA    = "ecdsa"    // P-256 (Standard)
+	KeyECDSA384 = "ecdsa384" // P-384, wenn Vorgaben es verlangen (#326)
+	KeyRSA      = "rsa"      // 2048 Bit, fuer sehr alte Geraete
+	KeyRSA4096  = "rsa4096"  // 4096 Bit (#62)
 )
 
 // validKeyType: bekannte Schluesselart ("" = ECDSA).
 func validKeyType(kind string) bool {
 	switch kind {
-	case "", KeyECDSA, KeyRSA, KeyRSA4096:
+	case "", KeyECDSA, KeyECDSA384, KeyRSA, KeyRSA4096:
 		return true
 	}
 	return false
@@ -44,6 +45,8 @@ func selfKey(kind string) (crypto.Signer, error) {
 		return rsa.GenerateKey(rand.Reader, 2048)
 	case KeyRSA4096:
 		return rsa.GenerateKey(rand.Reader, 4096)
+	case KeyECDSA384:
+		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	}
 	return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 }

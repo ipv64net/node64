@@ -131,7 +131,7 @@ var collectorTexts = []string{
 // Das Skript bekommt dazu, was der Kern in seine Texte einsetzt: die Bezeichnung der Regel-Art und die Einheit in der
 // Ursache ("RAM belegt 92 % (Schwelle 90 %)") und den Namen des Zugangs ("Zugang Proxmox VE").
 func init() {
-	coreTexts = append(coreTexts, "detail.threshold_free", "unit.days", "unit.min")
+	coreTexts = append(coreTexts, "detail.threshold_free", "unit.days", "unit.min", "unit.pages_s")
 	coreTexts = append(coreTexts, collectorTexts...)
 	for _, k := range ruleKinds {
 		coreTexts = append(coreTexts, "kind."+kindKey(k.Kind))

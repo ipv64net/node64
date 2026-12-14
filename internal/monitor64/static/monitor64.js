@@ -322,6 +322,8 @@ function fmtBytes(b) {
 	while (Math.abs(b) >= 1000 && i < u.length - 1) { b /= 1000; i++; }
 	return fmtNum(b, b < 10 && i > 0 ? 1 : 0) + ' ' + u[i];
 }
+// unitText: Einheit fuer die Anzeige - Seiten/s (Swap-Aktivitaet) ist uebersetzt, alles andere steht, wie es kommt.
+function unitText(u) { return u === 'pages/s' ? L('unit.pages_s') : u; }
 function fmtVal(v, unit) {
 	switch (unit) {
 	case '%': return fmtNum(v) + ' %';
@@ -331,7 +333,7 @@ function fmtVal(v, unit) {
 	case 'Mbit/s': return v >= 1000 ? fmtNum(v / 1000, 1) + ' Gbit/s' : fmtNum(v, v < 10 ? 1 : 0) + ' Mbit/s';
 	case '': case undefined: case null: return fmtNum(v);
 	}
-	return fmtNum(v) + ' ' + unit;
+	return fmtNum(v) + ' ' + unitText(unit);
 }
 function pad(x) { return (x < 10 ? '0' : '') + x; }
 function toDate(s) { var d = s instanceof Date ? s : new Date(s); return isNaN(d.getTime()) || d.getFullYear() < 2000 ? null : d; }
@@ -551,7 +553,7 @@ function srcLabel(lv) {
 }
 function thrVals(e, unit) {
 	if (!e) { return ''; }
-	var m = kindMeta(e.kind) || {}, f = m.factor || 1, u = m.unit === 'min' ? L('unit.min') : m.unit === 'days' ? L('unit.days') : (unit || m.unit || '');
+	var m = kindMeta(e.kind) || {}, f = m.factor || 1, u = m.unit === 'min' ? L('unit.min') : m.unit === 'days' ? L('unit.days') : unitText(unit || m.unit || '');
 	if (e.mode === 'free') {
 		var wf = lim(e.warn_free), cf = lim(e.crit_free);
 		return '&lt; ' + (wf === null ? '–' : fmtNum(wf)) + ' / &lt; ' + (cf === null ? '–' : fmtNum(cf)) + ' ' + esc(L('unit.gb_free'));
@@ -793,7 +795,8 @@ function destroyable(ch, off) {
 }
 function unitFmt(unit) {
 	if (unit === 'B/s') { return { factor: 1e6, label: 'MB/s', fmt: function (v) { return fmtNum(v, 1) + ' MB/s'; } }; }
-	return { factor: 1, label: unit, fmt: function (v) { return fmtNum(v, unit === '%' ? 0 : 1) + ' ' + unit; } };
+	var ut = unitText(unit);
+	return { factor: 1, label: ut, fmt: function (v) { return fmtNum(v, unit === '%' ? 0 : 1) + ' ' + ut; } };
 }
 
 // ---------- Verbindung testen (Host-Seite und Assistent) ----------
@@ -1235,7 +1238,7 @@ function pageHost() {
 		var meta = kindMeta(lv.kind) || {}, mt = metricByName(s, lv.metric);
 		if (meta.unit === 'min') { return L('unit.min'); }
 		if (meta.unit === 'days') { return L('unit.days'); }
-		return (mt && mt.unit) || meta.unit || '';
+		return unitText((mt && mt.unit) || meta.unit || '');
 	}
 	function durOpts(cur, inherit) {
 		var list = [0, 300, 900, 3600, 86400];
@@ -1250,6 +1253,7 @@ function pageHost() {
 		var sv = lv.state ? esc(sevLabel(lv.std && lv.std.severity)) : thrVals(stdVals(lv.std, lv.kind), unit);
 		sv += lv.std && lv.std['for'] ? ' · ' + esc(durLabel(lv.std['for'])) : '';
 		var html = '<div class="rule-block mb-3" data-rk="' + esc(lv.kind) + '"><div class="d-flex align-items-baseline gap-2 mb-1"><span class="fw-semibold me-auto">' + esc(kindLabel(lv.kind)) + '</span>' + (mt ? '<span class="small">' + esc(fmtVal(mt.value, mt.unit)) + '</span>' : '') + '</div>' +
+			(D.kind_hints && D.kind_hints[lv.kind] ? '<div class="small text-body-secondary mb-2">' + esc(D.kind_hints[lv.kind]) + '</div>' : '') +
 			lvlBox(!grp && !own, 'bi-globe2', esc(L('sd.lvl_std')), sv) +
 			// Gruppe / Tags nur, wenn fuer diesen Dienst eine Abweichung greift (sonst nimmt die leere Zeile nur Platz)
 			(lv.override ? lvlBox(grp, 'bi-tags', esc(targetLabel(lv.override.target_type, lv.override.target)) + ' <span class="text-body-tertiary small">' + esc(L('sd.ovr_no', { n: lv.override.index + 1 })) + '</span>', ruleVals(lv.override.rule, e, unit)) : '');
@@ -2260,7 +2264,7 @@ function pageRules() {
 	};
 	function ovrVals(o) {
 		var meta = kindMeta(o.kind) || {}, r = o.rule || {}, f = meta.factor || 1;
-		var unit = meta.unit === 'min' ? L('unit.min') : meta.unit === 'days' ? L('unit.days') : meta.unit || '';
+		var unit = meta.unit === 'min' ? L('unit.min') : meta.unit === 'days' ? L('unit.days') : unitText(meta.unit || '');
 		if (meta.state) { return esc(sevLabel(r.severity || '')); }
 		if (r.mode === 'free') { return '&lt; ' + (lim(r.warn_free) === null ? '–' : fmtNum(r.warn_free)) + ' / &lt; ' + (lim(r.crit_free) === null ? '–' : fmtNum(r.crit_free)) + ' ' + esc(L('unit.gb_free')); }
 		var op = meta.down ? '&lt;' : '≥';
@@ -2331,7 +2335,7 @@ function pageRules() {
 		box.innerHTML = html;
 		function units(first) {
 			var k = $('#m64-nf-k').value, meta = kindMeta(k) || {}, u = $('#m64-nf-u');
-			var lbl = meta.unit === 'min' ? L('unit.min') : meta.unit === 'days' ? L('unit.days') : meta.unit || '–';
+			var lbl = meta.unit === 'min' ? L('unit.min') : meta.unit === 'days' ? L('unit.days') : unitText(meta.unit || '–');
 			u.innerHTML = meta.store ? '<option value="used">' + esc(L('sd.mode_used')) + '</option><option value="free">' + esc(L('sd.mode_free')) + '</option>' : '<option value="used">' + esc(lbl) + '</option>';
 			if (first && r.mode === 'free') { u.value = 'free'; }
 			$$('[data-num]', box).forEach(function (x) { x.classList.toggle('d-none', !!meta.state); });

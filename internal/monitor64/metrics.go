@@ -70,6 +70,8 @@ func promUnit(u string) string {
 		return "bytes_per_second"
 	case "Mbit/s":
 		return "mbit_per_second"
+	case unitPages:
+		return "pages_per_second"
 	}
 	return u
 }

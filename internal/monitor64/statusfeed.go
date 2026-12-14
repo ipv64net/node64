@@ -970,10 +970,16 @@ func (m *Module) statusDetails(src *module.StatusSource, h *Host, v *HostView, k
 		}
 		return m.g.Translate(lang, k)
 	}
+	unit := func(u string) string { // uebersetzte Einheit (Seiten/s)
+		if uk := unitKey(u); uk != "" {
+			return tr(uk)
+		}
+		return u
+	}
 	if key == "" {
 		for _, mt := range hostMeters(v.Services) {
 			if mt.Label == "svc" { // fuer die Kachel gewaehlter Dienst (Forum 5349)
-				src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Key, Label: mt.Name, Value: mt.Value, Unit: mt.Unit, State: mt.State})
+				src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Key, Label: mt.Name, Value: mt.Value, Unit: unit(mt.Unit), State: mt.State})
 				continue
 			}
 			src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Label, Label: tr("monitor64.ov.m_" + mt.Label), Value: mt.Value, Unit: "%", State: mt.State})
@@ -1015,10 +1021,10 @@ func (m *Module) statusDetails(src *module.StatusSource, h *Host, v *HostView, k
 			if !mt.StaleAt.IsZero() {
 				continue
 			}
-			src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Name, Label: label(mt), Value: mt.Value, Unit: mt.Unit, State: stateName(mt.Status.Level)})
+			src.Meters = append(src.Meters, module.StatusMeter{Name: mt.Name, Label: label(mt), Value: mt.Value, Unit: unit(mt.Unit), State: stateName(mt.Status.Level)})
 		}
 		if len(pick) > 0 {
-			src.SparkLabel, src.SparkUnit = label(pick[0]), pick[0].Unit
+			src.SparkLabel, src.SparkUnit = label(pick[0]), unit(pick[0].Unit)
 			return [2]string{s.Key, pick[0].Name}, true
 		}
 	}

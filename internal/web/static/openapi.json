@@ -1974,7 +1974,7 @@
           },
           "key_type": {
             "type": "string",
-            "description": "ecdsa, rsa (2048) oder rsa4096; leer = ECDSA P-256. Gilt ab der nächsten Erneuerung"
+            "description": "ecdsa (P-256), ecdsa384 (P-384), rsa (2048) oder rsa4096; leer = ECDSA P-256. Gilt ab der nächsten Erneuerung"
           },
           "uid": {
             "type": "string",
@@ -20915,11 +20915,12 @@
                     "type": "string",
                     "enum": [
                       "ecdsa",
+                      "ecdsa384",
                       "rsa",
                       "rsa4096"
                     ],
                     "default": "ecdsa",
-                    "description": "bei source self und den Let's-Encrypt-Quellen (ipv64, alias, http, dns): ECDSA P-256, RSA 2048 (z. B. für ältere Geräte wie DSM 6) oder RSA 4096; sonst ignoriert"
+                    "description": "bei source self und den Let's-Encrypt-Quellen (ipv64, alias, http, dns): ECDSA P-256 (ecdsa), ECDSA P-384 (ecdsa384), RSA 2048 (z. B. für ältere Geräte wie DSM 6) oder RSA 4096; sonst ignoriert"
                   }
                 }
               }
@@ -21204,10 +21205,11 @@
                     "type": "string",
                     "enum": [
                       "ecdsa",
+                      "ecdsa384",
                       "rsa",
                       "rsa4096"
                     ],
-                    "description": "Schlüsselart (selbst signiert und Let's-Encrypt-Quellen): ECDSA P-256, RSA 2048 oder RSA 4096. Das vorhandene Zertifikat bleibt unverändert, die nächste Erneuerung holt es mit der neuen Art (sofort: POST /certs/{id}/renew). Mindestens eines der Felder ist nötig."
+                    "description": "Schlüsselart (selbst signiert und Let's-Encrypt-Quellen): ECDSA P-256, ECDSA P-384, RSA 2048 oder RSA 4096. Das vorhandene Zertifikat bleibt unverändert, die nächste Erneuerung holt es mit der neuen Art (sofort: POST /certs/{id}/renew). Mindestens eines der Felder ist nötig."
                   }
                 }
               }

@@ -32,6 +32,9 @@ const (
 	RuleLoad      = model.RuleLoad
 	RuleMem       = model.RuleMem
 	RuleSwap      = model.RuleSwap
+	RuleSwapIn    = model.RuleSwapIn
+	RuleSwapOut   = model.RuleSwapOut
+	RuleMemPSI    = model.RuleMemPSI
 	RuleFS        = model.RuleFS
 	RuleFSInodes  = model.RuleFSInodes
 	RuleStore     = model.RuleStore
@@ -105,10 +108,11 @@ func MapReport(prev, cur *m64proto.Report) []Service {
 		out = append(out, Service{Key: "mem", Name: "RAM", Kind: "mem", Default: true,
 			Metrics: []Metric{{Name: "used", Value: round2(used), Unit: "%", Rule: RuleMem, Max: float64(m.Total)}, {Name: "avail", Value: float64(m.Available), Unit: "B"}},
 			Text:    model.T("monitor64.txt.free_of", "free", bytesText(m.Available), "total", bytesText(m.Total))})
+		out[len(out)-1].Metrics = append(out[len(out)-1].Metrics, memPressure(m)...)
 		if m.SwapTotal > 0 {
 			su := float64(m.SwapTotal-min(m.SwapFree, m.SwapTotal)) / float64(m.SwapTotal) * 100
 			out = append(out, Service{Key: "swap", Name: "Swap", Kind: "swap", Default: true,
-				Metrics: []Metric{{Name: "used", Value: round2(su), Unit: "%", Rule: RuleSwap, Max: float64(m.SwapTotal)}}})
+				Metrics: append([]Metric{{Name: "used", Value: round2(su), Unit: "%", Rule: RuleSwap, Max: float64(m.SwapTotal)}}, swapActivity(prev, m, dt)...)})
 		}
 	}
 	for _, f := range cur.FS {
@@ -192,6 +196,39 @@ func MapReport(prev, cur *m64proto.Report) []Service {
 	out = append(out, mapWinSvc(cur.WinSvc)...) // Sammeldienst "Windows-Dienste" plus je Dienst (nicht vorgeschlagen)
 	sort.SliceStable(out, func(i, j int) bool { return kindOrder(out[i].Kind) < kindOrder(out[j].Kind) })
 	out = dedupeKeys(out)
+	return out
+}
+
+// memPressure: Speicherdruck (Linux PSI, #327) als Messwerte des Dienstes RAM - "some" mit Schwelle, "full" nur als
+// Wert. Ohne PSI (aelterer Agent, Kernel vor 4.20, kein Linux) fehlen die Werte.
+func memPressure(m *m64proto.Mem) []Metric {
+	var out []Metric
+	if p := m.PressureSome; p != nil {
+		out = append(out, Metric{Name: "pressure", Value: round2(math.Max(0, math.Min(100, *p))), Unit: "%", Rule: RuleMemPSI})
+	}
+	if p := m.PressureFull; p != nil {
+		out = append(out, Metric{Name: "pressure_full", Value: round2(math.Max(0, math.Min(100, *p))), Unit: "%"})
+	}
+	return out
+}
+
+// swapActivity: ein- und ausgelagerte Seiten je Sekunde (Linux, #327) aus den Zaehlern zweier Berichte als Messwerte
+// des Dienstes Swap. Erster Bericht, Zaehler-Ruecksprung (Neustart) und Berichte ohne die Zaehler ergeben keinen Wert.
+func swapActivity(prev *m64proto.Report, m *m64proto.Mem, dt float64) []Metric {
+	if prev == nil || prev.Mem == nil || dt <= 0 {
+		return nil
+	}
+	var out []Metric
+	rate := func(name, rule string, old, cur *uint64) {
+		if old == nil || cur == nil {
+			return
+		}
+		if d, ok := delta(*old, *cur); ok {
+			out = append(out, Metric{Name: name, Value: round2(float64(d) / dt), Unit: unitPages, Rule: rule})
+		}
+	}
+	rate("swapin", RuleSwapIn, prev.Mem.SwapIn, m.SwapIn)
+	rate("swapout", RuleSwapOut, prev.Mem.SwapOut, m.SwapOut)
 	return out
 }
 

@@ -1683,6 +1683,7 @@
     "upload_password_hint": "Only for encrypted keys or .pfx/.p12 files (those can also go straight into the certificate field). The password is not stored.",
     "self": {
       "key_type": "Key",
+      "p384_hint": "if policies require P-384",
       "hint": "Names and IP addresses, one per line, wildcards allowed. After each automatic renewal the certificate has to be trusted again – with an own CA only once."
     },
     "dnscheck": {
@@ -6153,6 +6154,7 @@
     "unit": {
       "days": "days",
       "min": "min",
+      "pages_s": "pages/s",
       "gb_free": "GB free",
       "decimal": "."
     },
@@ -6707,6 +6709,9 @@
       "load_core": "Load per core",
       "mem_used": "RAM used",
       "swap_used": "Swap used",
+      "swap_in": "Swap in",
+      "swap_out": "Swap out",
+      "mem_pressure": "Memory pressure",
       "temp_system": "Temperature (system/CPU)",
       "fs_used": "File system / drive used",
       "store_used": "Volume / pool / datastore used",
@@ -6764,6 +6769,11 @@
       "mail_queue": "Mail queue: deferred mails",
       "fs_inodes": "File system: inodes used",
       "firmware_update": "Firmware update available"
+    },
+    "kindhint": {
+      "swap_in": "Pages read back from swap per second: running processes are waiting for the disk. Linux only.",
+      "swap_out": "Pages written to swap per second. Harmless on its own, hence no threshold. Linux only.",
+      "mem_pressure": "Share of time in which processes wait for memory (PSI “some”, 60-second average). Linux only, kernel 4.20 or later."
     },
     "cat": {
       "system": "System",

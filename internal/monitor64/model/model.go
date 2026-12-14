@@ -9,6 +9,9 @@ const (
 	RuleMem       = "mem.used"
 	RuleGuestMem  = "guest.mem" // RAM einer VM aus Sicht des Hypervisors (mit Cache des Gastes)
 	RuleSwap      = "swap.used"
+	RuleSwapIn    = "swap.in"      // Swap einlagern in Seiten/s (Linux)
+	RuleSwapOut   = "swap.out"     // Swap auslagern in Seiten/s (Linux, nur Anzeige)
+	RuleMemPSI    = "mem.pressure" // Speicherdruck in % (Linux PSI: some avg60)
 	RuleFS        = "fs.used"
 	RuleFSInodes  = "fs.inodes" // Inodes eines Dateisystems belegt in %
 	RuleStore     = "store.used"

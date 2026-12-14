@@ -1279,11 +1279,11 @@ func describe(ms eval.MetricStatus, kind string, free bool) string {
 		if rk.Factor > 0 {
 			v /= rk.Factor
 		}
-		switch rk.Unit {
-		case "":
+		if rk.Unit == "" {
 			return model.Sub(shortNum(v))
-		case "days", "min":
-			return model.Sub(shortNum(v) + " " + model.T("monitor64.unit."+rk.Unit))
+		}
+		if uk := unitKey(rk.Unit); uk != "" {
+			return model.Sub(shortNum(v) + " " + model.T(uk))
 		}
 		return model.Sub(shortNum(v) + " " + rk.Unit)
 	}
@@ -1560,8 +1560,10 @@ func (m *Module) lastFromHistory(rt *hostRT, key, kind string) (lastMetrics, boo
 // unitOf: Einheit einer Messgroesse nach ihrem Namen (wie sie die Sammler liefern), fuer Werte aus dem Verlauf.
 func unitOf(kind, name string) string {
 	switch name {
-	case "util", "inodes", "wear", "errrate", "frag", "battery", "charge", "load_pct":
+	case "util", "inodes", "wear", "errrate", "frag", "battery", "charge", "load_pct", "pressure", "pressure_full":
 		return "%"
+	case "swapin", "swapout":
+		return unitPages
 	case "used":
 		if kind == "cpu" || kind == "mem" || kind == "swap" || kind == "fs" || kind == "zfs" || kind == "store" || kind == "ds" {
 			return "%"
