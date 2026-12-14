@@ -2,6 +2,9 @@
 
 ## 1.58.7 – unveröffentlicht
 
+### Sicherheit
+- Gebaut mit Go 1.27.5 und `golang.org/x/net` 0.64.0: schließt Schwachstellen in Reverse Proxy und HTTP/2 der Go-Standardbibliothek (GO-2026-7052, GO-2026-7051, GO-2026-7049, GO-2026-7037), über die präparierte Anfragen hohe CPU- und Speicherlast auslösen konnten.
+
 ### Behoben
 - Blocklisten: Scheiterte das Laden einer eingeschalteten Liste beim Start (z. B. weil der Host die eigene Node als DNS-Server nutzt und DNS64 noch nicht bereit war), kam der nächste Versuch erst mit dem regulären Lauf nach 30 Minuten – bis dahin wurde niemand abgewiesen. Node64 versucht es jetzt nach 30 Sekunden, 1, 2 und dann alle 5 Minuten erneut, bis die Liste geladen ist. Das gilt auch für die Länderlisten und die Liste der KI-Bots (#330).
 - Blocklisten: Die Karte zeigt „noch nicht geladen“ statt „aktiv“, solange etwas Eingeschaltetes nicht geladen ist. API: `GET /api/cdn64/blocklists` liefert dazu `pending`.

@@ -6,6 +6,7 @@ Behoben:
 
 - Agent, eigene Skripte (`local.d`): Lehnt der Agent ein Skript oder den Ordner ab, war das bisher nirgends zu sehen – das Skript lieferte einfach keinen Dienst. Unter Windows passiert das z. B., wenn die Datei nicht SYSTEM oder der Gruppe Administratoren gehört (auch bei einem Administrator-Konto als Eigentümer), wenn andere sie ändern dürfen oder die Endung nicht `.ps1`, `.bat`, `.cmd` oder `.exe` ist; unter Linux, wenn sie nicht root gehört, für andere schreibbar oder nicht ausführbar ist. Der Grund steht jetzt als Hinweis beim Zugang auf der Host-Seite und bei „Verbindung testen“, im Abfrage- und im Push-Betrieb – ebenso Zeitlimit, zu große Ausgabe und unlesbare Zeilen eines Skripts. Es ist ein Hinweis, kein Fehler: Der Zugang gilt nicht als gestört, es gibt keine Meldung. Das funktioniert auch mit älteren Agents (#328).
 - **Agent 0.1.13:** Abgelehnte Skripte bzw. ein abgelehntes `local.d` stehen zusätzlich als Warnung im Protokoll des Agents (Windows: `agent.log`, Linux: `journalctl -u monitor64-agent`) – je Meldung einmal, solange sie unverändert ansteht (#328).
+- **Agent 0.1.13:** gebaut mit Go 1.27.5 statt 1.27.4 (Sicherheitsupdate der Go-Standardbibliothek, u. a. GO-2026-7038) und `golang.org/x/crypto` 0.61.0, `x/sys` 0.51.0.
 
 ## 0.1.33 – 2026-12-10
 

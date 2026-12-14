@@ -5,7 +5,7 @@ Short summary of what changes per version. Details per module are in the node un
 ## Unreleased
 
 - CDN64: the error pages of the CDN64 servers now show the path of the request as a diagram (you → CDN64 server → Node64 → service) and mark where it is stuck – with a short explanation of what happened and what visitors and operators can do (cdn64-edge 0.24.0). Requests rejected by an access or block list now get 403 instead of 503 in mode 1 on port 80.
-- Security: Go 1.27.5 and updated packages (`golang.org/x/net`, `x/crypto`, `x/sys`) – fixes six vulnerabilities in the Go standard library (among them high CPU and memory load from crafted requests to the reverse proxy and HTTP server). Affects Node64, the Monitor64 agent and Sonar64.
+- Security: Go 1.27.4 → 1.27.5 and updated packages (`golang.org/x/net` 0.63.0 → 0.64.0, `x/crypto` 0.60.0 → 0.61.0, `x/sys` 0.50.0 → 0.51.0, `x/text` 0.44.0 → 0.45.0) – fixes six vulnerabilities in the Go standard library (GO-2026-7037, -7038, -7039, -7049, -7051, -7052; among them high CPU and memory load from crafted requests to the reverse proxy and HTTP server). Affects Node64, the Monitor64 agent (from 0.1.13), Sonar64, the CDN64 servers and the hubs.
 - Monitor64: if the agent rejects an own script in `local.d` (e.g. because of its owner or file extension), the reason is now shown at the access, in “Test connection” and in `agent.log` – so far the note was lost. New agent 0.1.13 (#328).
 - PROXY64: blocklists that could not be loaded at start are retried after 30 seconds instead of only after 30 minutes; the card shows “not loaded yet” until then (#330).
 
