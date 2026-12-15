@@ -7118,6 +7118,7 @@
       "acc_off": "off",
       "acc_wait": "not polled yet",
       "checked": "polled {t}",
+      "restored": "state from before the node restarted – new values after the first check",
       "in_maint": "In maintenance ({r}) until {t} – values are recorded but not notified.",
       "unreach_hint": "There is only this one notification – services stay “unknown” until the next answer.",
       "offline_hint": "The host may be switched off – unreachable is not reported and opens no problem. As soon as it answers again, everything applies as usual.",

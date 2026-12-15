@@ -245,6 +245,8 @@ type HostView struct {
 	Maint    *eval.Window      `json:"maintenance,omitempty"`
 	Errors   map[string]string `json:"errors,omitempty"`
 	Cluster  *ClusterRef       `json:"cluster,omitempty"` // im Cluster: welche Node ueberwacht (cluster_state.go)
+	// Restored: gespeicherte Ansicht vom letzten Lauf (nach dem Start der Node, bis die erste Runde durch ist)
+	Restored bool `json:"restored,omitempty"`
 }
 
 // AccessView ist ein Zugang mit Laufzeitstand.

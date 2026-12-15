@@ -1,5 +1,11 @@
 # Monitor64 – Changes
 
+## 0.1.35 – unreleased
+
+Fixed:
+
+- After a restart of the node (e.g. a container update) the hosts showed no values until the first check – minutes long for an agent in push mode with a long interval. Now the last state with its values appears right away, marked on the host page as "state from before the node restarted"; after the first check the current state applies again. Values from before the restart are not exported to Prometheus as current measurements.
+
 ## 0.1.34 – 2026-12-14
 
 Fixed:

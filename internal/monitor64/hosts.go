@@ -120,11 +120,16 @@ func (m *Module) scheduleHost(ctx context.Context, h *Host, old *hostRT) {
 		rt.dirty = true
 	} else if raw, _ := m.store.Runtime(ctx, h.UID); len(raw) > 0 {
 		var saved struct {
-			RT  json.RawMessage  `json:"rt"`
-			Mem *eval.HostMemory `json:"mem"`
+			RT   json.RawMessage  `json:"rt"`
+			Mem  *eval.HostMemory `json:"mem"`
+			View *HostView        `json:"view"`
 		}
 		if json.Unmarshal(raw, &saved) == nil {
 			_ = json.Unmarshal(saved.RT, rt)
+			if v := saved.View; v != nil { // letzte Ansicht gleich zeigen, nicht erst nach der ersten Runde (Push-Agent: bis zu einem Intervall)
+				v.Host, v.Cluster, v.Restored = h, nil, true
+				rt.view, rt.lastSavedState, rt.lastSavedView = v, v.State, v.View
+			}
 			m.notifyMu.Lock()
 			if m.notifier != nil && saved.Mem != nil {
 				if _, inMem := m.notifier.Hosts[h.UID]; !inMem { // Gedaechtnis im Speicher geht vor
@@ -181,7 +186,13 @@ func (m *Module) saveRuntimeAs(ctx context.Context, rt *hostRT, mem []byte, fina
 		return
 	}
 	rtJSON, _ := json.Marshal(rt)
-	b, _ := json.Marshal(map[string]json.RawMessage{"rt": rtJSON, "mem": mem})
+	parts := map[string]json.RawMessage{"rt": rtJSON, "mem": mem}
+	if v != nil { // Ansicht fuer den naechsten Start (ohne Host und Cluster-Hinweis: kommen beim Laden neu)
+		cp := *v
+		cp.Host, cp.Cluster, cp.Restored = nil, nil, false
+		parts["view"], _ = json.Marshal(&cp)
+	}
+	b, _ := json.Marshal(parts)
 	if err := m.store.SaveRuntime(ctx, rt.host.UID, b); err != nil {
 		m.log.Warn("monitor64: save runtime", "host", rt.host.Name, "err", err)
 		return

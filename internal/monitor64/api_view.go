@@ -419,6 +419,7 @@ type hostDetail struct {
 	State    string        `json:"state"`
 	View     string        `json:"view"`
 	Checked  time.Time     `json:"checked,omitzero"`
+	Restored bool          `json:"restored,omitempty"` // Stand vor dem Neustart der Node (erste Runde laeuft noch)
 	Maint    *eval.Window  `json:"maint,omitempty"`
 	Unreach  string        `json:"unreach,omitempty"`
 	Services []svcOut      `json:"services"`
@@ -439,7 +440,7 @@ func (m *Module) hostDetail(ctx context.Context, uid string) (*hostDetail, error
 		New: []*ServiceRow{}, Ignored: []*ServiceRow{}, Charts: []chartDef{}, Running: m.scheduler() != nil}
 	v := m.viewOf(uid)
 	if v != nil {
-		d.State, d.View, d.Checked, d.Maint = stateName(v.State), string(v.View), v.Checked, v.Maint
+		d.State, d.View, d.Checked, d.Maint, d.Restored = stateName(v.State), string(v.View), v.Checked, v.Maint, v.Restored
 		if v.View == eval.ViewUnreachable {
 			d.Unreach = unreachText(v)
 		}

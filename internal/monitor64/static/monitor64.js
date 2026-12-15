@@ -853,7 +853,8 @@ function pageHost() {
 		var kl = ((D.host_kind_labels || {})[h.kind] || [h.kind])[0] || '';
 		setHTML($('#m64-host-head'), '<div class="d-flex align-items-center gap-2"><i class="bi ' + esc(H.icon) + ' fs-4 text-body-secondary"></i><h1 class="h3 mb-0">' + esc(h.name) + '</h1>' + badge + '</div>' +
 			'<div class="text-body-secondary small mt-1">' + esc(kl) + ' · ' + esc(h.address) + (h.group ? ' · ' + esc(L('host.group')) + ' ' + esc(h.group) : '') + ' ' + (h.tags || []).map(tag).join('') +
-			(H.checked ? ' · ' + esc(L('host.checked', { t: ago(H.checked) })) : '') + '</div>' +
+			(H.checked ? ' · ' + esc(L('host.checked', { t: ago(H.checked) })) : '') +
+			(H.restored ? ' · <span class="text-body-tertiary"><i class="bi bi-clock-history"></i> ' + esc(L('host.restored')) + '</span>' : '') + '</div>' +
 			'<div class="d-flex flex-wrap gap-2 mt-2">' + H.accesses.map(function (a) { // Klick: Zugang bearbeiten (Port, SMART ...)
 				return '<button type="button" class="access-chip access-row" data-acc-open="' + esc(a.uid) + '" title="' + esc(L('acc.edit')) + '">' + accState(a) + esc(accLabel(a.type)) + ' <i class="bi bi-pencil small text-body-tertiary"></i></button>';
 			}).join('') +

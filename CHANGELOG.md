@@ -5,6 +5,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 ## Unveröffentlicht
 
 - Node64: Antwortet der DNS-Server des Hosts nicht – etwa weil DNS64 derselben Node noch startet –, erreicht die Node ipv64.net trotzdem: DynDNS, Blocklisten, Update-Prüfung und ipv64-API fragen dann Cloudflare oder Quad9 direkt. Das gilt nur für Namen von ipv64.net und nicht für Healthchecks (DynDNS 1.7.3, PROXY64 1.59.1, #334).
+- Monitor64: Nach einem Neustart der Node zeigen die Hosts sofort den letzten Stand samt Werten („Stand vor dem Neustart“), statt bis zur ersten Abfrage leer zu sein.
 
 ## 1.7.27 – 2026-12-14
 

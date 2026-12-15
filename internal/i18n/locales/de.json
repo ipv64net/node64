@@ -7118,6 +7118,7 @@
       "acc_off": "aus",
       "acc_wait": "noch nicht abgefragt",
       "checked": "abgefragt {t}",
+      "restored": "Stand vor dem Neustart der Node – neue Werte nach der ersten Abfrage",
       "in_maint": "In Wartung ({r}) bis {t} – Werte werden aufgezeichnet, aber nicht gemeldet.",
       "unreach_hint": "Es gibt nur diese eine Meldung – die Dienste stehen bis zur nächsten Antwort auf „Unbekannt“.",
       "offline_hint": "Der Host darf ausgeschaltet sein – nicht erreichbar wird nicht gemeldet und eröffnet kein Problem. Sobald er wieder antwortet, gilt alles wie sonst.",

@@ -1,5 +1,11 @@
 # Monitor64 – Änderungen
 
+## 0.1.35 – unveröffentlicht
+
+Behoben:
+
+- Nach einem Neustart der Node (z. B. Update des Containers) zeigten die Hosts bis zur ersten Abfrage keine Werte – bei einem Agent im Push-Betrieb mit langem Intervall minutenlang. Jetzt erscheint sofort der letzte Stand mit seinen Werten, auf der Host-Seite gekennzeichnet als „Stand vor dem Neustart der Node“; nach der ersten Abfrage gilt wieder der aktuelle Stand. Werte von vor dem Neustart gehen nicht als aktuelle Messwerte in den Prometheus-Export.
+
 ## 0.1.34 – 2026-12-14
 
 Behoben:

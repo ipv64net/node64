@@ -300,7 +300,7 @@ func (m *Module) agentCheck(ctx context.Context, rt *hostRT, acc string, ix *age
 		return false
 	}
 	ac := rt.agentCol(acc)
-	if ac == nil || rt.getView() == nil || rt.Failures[acc] > 0 {
+	if v := rt.getView(); ac == nil || v == nil || v.Restored || rt.Failures[acc] > 0 {
 		return false // noch keine Runde bzw. der Zugang antwortet gerade nicht
 	}
 	now := time.Now()
