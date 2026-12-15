@@ -1,5 +1,10 @@
 # Changes – DynDNS updater
 
+## 1.7.3 – unreleased
+
+### Fixed
+- If the host's DNS server does not answer (e.g. DNS64 of the same node right after the start), detecting the own address and reporting to ipv64.net continue over a second DNS path instead of failing with “lookup ipv64.net … connection refused” (#334).
+
 ## 1.7.2 – 2026-12-10
 
 ### Fixed

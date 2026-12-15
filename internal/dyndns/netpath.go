@@ -3,9 +3,10 @@ package dyndns
 import (
 	"context"
 	"encoding/json"
-	"net"
 	"net/netip"
 	"time"
+
+	"github.com/ipv64net/node64/internal/ownnet"
 )
 
 // Anschluss-Analyse: Ob der Anschluss hinter CGNAT oder DS-Lite liegt, laesst sich von innen nicht
@@ -45,7 +46,7 @@ func classifyHops(hops []netip.Addr) (kind string, hop netip.Addr) {
 // analyzePath verfolgt die ersten Stationen Richtung ipv4.ipv64.net und speichert den Befund.
 func (m *Module) analyzePath(ctx context.Context) {
 	info := netInfo{At: time.Now().UTC()}
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip4", "ipv4.ipv64.net")
+	ips, err := ownnet.LookupNetIP(ctx, "ip4", "ipv4.ipv64.net")
 	if err != nil || len(ips) == 0 {
 		info.Err = "dns"
 	} else {

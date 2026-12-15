@@ -14,6 +14,7 @@ import (
 
 	"github.com/ipv64net/node64/internal/geoip"
 	"github.com/ipv64net/node64/internal/honeypot/worldmap"
+	"github.com/ipv64net/node64/internal/ownnet"
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 )
@@ -138,7 +139,9 @@ func fetchOwnIP(ctx context.Context, network, url string) (netip.Addr, error) {
 	defer cancel()
 	d := &net.Dialer{Timeout: 5 * time.Second}
 	cl := &http.Client{Transport: &http.Transport{DisableKeepAlives: true,
-		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) { return d.DialContext(ctx, network, addr) }}}
+		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			return ownnet.DialContext(ctx, d, network, addr)
+		}}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return netip.Addr{}, err

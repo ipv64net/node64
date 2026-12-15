@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/ipv64net/node64/internal/checks"
+	"github.com/ipv64net/node64/internal/ownnet"
 	"github.com/ipv64net/node64/internal/scheduler"
 )
 
@@ -999,7 +1000,7 @@ func (m *Module) pushOnline(token string, down bool, msg string) {
 	if err != nil {
 		return
 	}
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := ownnet.Client(0).Do(req)
 	if err != nil {
 		m.log.Warn("push to ipv64 failed", "token", checks.TokenHint(token), "err", strings.ReplaceAll(err.Error(), token, checks.TokenHint(token)))
 		return

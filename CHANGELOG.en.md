@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- Node64: if the host's DNS server does not answer – for example because DNS64 of the same node is still starting – the node still reaches ipv64.net: DynDNS, blocklists, update check and ipv64 API then ask Cloudflare or Quad9 directly. This applies to names of ipv64.net only and not to health checks (DynDNS 1.7.3, PROXY64 1.59.1, #334).
+
 ## 1.7.27 – 2026-12-14
 
 - VPN64: fixed – the overview now shows the diagram also when the node is only connected to the CloudRouter64 through the cloud connection (without a local VPN server).

@@ -16,6 +16,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/ipv64net/node64/internal/ownnet"
 )
 
 // DefaultBase ist die Adresse der API v2.
@@ -79,7 +81,7 @@ func NewClient(base, userAgent string) *Client {
 	if base == "" {
 		base = DefaultBase
 	}
-	return &Client{base: strings.TrimRight(base, "/"), http: &http.Client{Timeout: 15 * time.Second}, ua: userAgent}
+	return &Client{base: strings.TrimRight(base, "/"), http: ownnet.Client(15 * time.Second), ua: userAgent}
 }
 
 // SetNodeID setzt die Quelle der Node-Kennung, die jede Anfrage als X-Node64-Node mitschickt (vor der ersten

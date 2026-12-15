@@ -30,6 +30,7 @@ import (
 	"github.com/ipv64net/node64/internal/checks"
 	"github.com/ipv64net/node64/internal/healthchecks"
 	"github.com/ipv64net/node64/internal/notify"
+	"github.com/ipv64net/node64/internal/ownnet"
 	"github.com/ipv64net/node64/internal/scheduler"
 	"github.com/ipv64net/node64/internal/secrets"
 	"github.com/ipv64net/node64/internal/store"
@@ -187,7 +188,7 @@ type Live struct {
 
 // New erzeugt den Client; Start installiert die Hooks.
 func New(d Deps) *Live {
-	return &Live{d: d, log: d.Log.With("module", "sync"), hc: &http.Client{Timeout: 60 * time.Second}, wake: make(chan struct{}, 1), states: map[string]wire.State{}}
+	return &Live{d: d, log: d.Log.With("module", "sync"), hc: ownnet.Client(60 * time.Second), wake: make(chan struct{}, 1), states: map[string]wire.State{}}
 }
 
 // nodeID ist die beim Setup erzeugte Kennung (node.id). Aeltere Installationen haben keine;

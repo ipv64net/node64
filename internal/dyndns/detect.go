@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/ipv64net/node64/internal/ownnet"
 )
 
 // Quellen fuer die oeffentliche Adresse: zuerst eine eigene URL (falls gesetzt), dann ipv64.
@@ -36,7 +38,7 @@ func newFetcher(userAgent string) fetchFunc {
 		d := &net.Dialer{Timeout: 5 * time.Second}
 		tr := &http.Transport{
 			DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
-				return d.DialContext(ctx, network, addr)
+				return ownnet.DialContext(ctx, d, network, addr)
 			},
 			TLSHandshakeTimeout: 5 * time.Second,
 			DisableKeepAlives:   true,

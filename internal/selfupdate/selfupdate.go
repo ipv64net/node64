@@ -25,6 +25,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ipv64net/node64/internal/ownnet"
 	"github.com/ipv64net/node64/internal/update"
 )
 
@@ -397,7 +398,7 @@ func New(dataDir, current string) *Updater {
 	if base == "" {
 		base = DefaultBase
 	}
-	return &Updater{DataDir: dataDir, Current: current, Base: base, Client: &http.Client{Timeout: 5 * time.Minute}}
+	return &Updater{DataDir: dataDir, Current: current, Base: base, Client: ownnet.Client(5 * time.Minute)}
 }
 
 // Status ist der Zustand fuer Oberflaeche und API.

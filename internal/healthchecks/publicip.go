@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ipv64net/node64/internal/ownnet"
 )
 
 // Oeffentliche Adresse der Node fuer den DNS-Check "entspricht meiner oeffentlichen IP": ueber IPv4 bzw. IPv6
@@ -62,7 +64,9 @@ func fetchPublicIP(ctx context.Context, family string) (string, error) {
 	}
 	d := &net.Dialer{Timeout: 5 * time.Second}
 	cl := &http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
-		DialContext:       func(ctx context.Context, _, addr string) (net.Conn, error) { return d.DialContext(ctx, network, addr) },
+		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
+			return ownnet.DialContext(ctx, d, network, addr)
+		},
 		DisableKeepAlives: true,
 	}}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, src, nil)

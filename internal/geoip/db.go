@@ -18,6 +18,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/ipv64net/node64/internal/ownnet"
 )
 
 const (
@@ -87,7 +89,7 @@ func New(dir, base, ua string, log *slog.Logger) *DB {
 	if log == nil {
 		log = slog.Default()
 	}
-	return &DB{dir: dir, base: base, ua: ua, client: &http.Client{Timeout: 2 * time.Minute}, log: log.With("component", "geoip")}
+	return &DB{dir: dir, base: base, ua: ua, client: ownnet.Client(2 * time.Minute), log: log.With("component", "geoip")}
 }
 
 // Lookup liefert den Laendercode (ISO 3166 alpha-2, gross) einer Adresse. ok = false fuer private, reservierte und

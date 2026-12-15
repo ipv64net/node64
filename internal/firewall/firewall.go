@@ -26,6 +26,7 @@ import (
 
 	"github.com/ipv64net/node64/internal/ipv64api"
 	"github.com/ipv64net/node64/internal/metrics"
+	"github.com/ipv64net/node64/internal/ownnet"
 )
 
 // Feste Namen in nftables.
@@ -164,7 +165,7 @@ func New(cfg Config) (*Helper, error) {
 	h := &Helper{cfg: cfg, be: be, log: cfg.Log, client: cfg.Client, now: time.Now, kick: make(chan struct{}, 1),
 		valid: map[string]validator{}, nets: map[string][]netip.Prefix{}, lists: map[string]*ListStatus{}}
 	if h.client == nil {
-		h.client = &http.Client{Timeout: 60 * time.Second}
+		h.client = ownnet.Client(60 * time.Second)
 	}
 	h.st = Status{Mode: cfg.Mode, Keep: cfg.Keep, Live: cfg.Token != "", Allow: len(cfg.Allow)}
 	for _, id := range cfg.Lists {

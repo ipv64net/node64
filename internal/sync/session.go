@@ -18,6 +18,7 @@ import (
 	"github.com/ipv64net/node64/internal/checks"
 	"github.com/ipv64net/node64/internal/healthchecks"
 	"github.com/ipv64net/node64/internal/notify"
+	"github.com/ipv64net/node64/internal/ownnet"
 	"github.com/ipv64net/node64/internal/wire"
 )
 
@@ -118,7 +119,7 @@ func (c *Live) runSession(ctx context.Context, hub string) error {
 	c.mu.Unlock()
 	wsURL := strings.Replace(strings.Replace(hub, "https://", "wss://", 1), "http://", "ws://", 1) + "/v1/ws?since=" + strconv.FormatInt(c.getInt(SetRevision), 10)
 	dctx, dcancel := context.WithTimeout(ctx, 30*time.Second)
-	ws, resp, err := websocket.Dial(dctx, wsURL, &websocket.DialOptions{HTTPHeader: http.Header{"Authorization": {"Bearer " + c.token()}, "User-Agent": {"node64/" + c.d.Version}}, CompressionMode: websocket.CompressionDisabled})
+	ws, resp, err := websocket.Dial(dctx, wsURL, &websocket.DialOptions{HTTPClient: ownnet.Client(0), HTTPHeader: http.Header{"Authorization": {"Bearer " + c.token()}, "User-Agent": {"node64/" + c.d.Version}}, CompressionMode: websocket.CompressionDisabled})
 	dcancel()
 	if err != nil {
 		if resp != nil && resp.StatusCode == http.StatusUnauthorized {

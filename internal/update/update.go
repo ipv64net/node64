@@ -15,6 +15,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ipv64net/node64/internal/ownnet"
 )
 
 const DefaultURL = "https://ipv64.net/node64/latest.json"
@@ -36,7 +38,7 @@ type Checker struct {
 }
 
 func New(current string) *Checker {
-	return &Checker{URL: DefaultURL, Current: current, Client: &http.Client{Timeout: 15 * time.Second}}
+	return &Checker{URL: DefaultURL, Current: current, Client: ownnet.Client(15 * time.Second)}
 }
 
 // Check holt die Versionsdatei und vergleicht mit der laufenden Version.

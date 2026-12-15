@@ -1,5 +1,10 @@
 # Changes – PROXY64
 
+## 1.59.1 – unreleased
+
+### Fixed
+- Blocklists and country lists load even if the host's DNS server is not answering at the moment: for ipv64.net the node then asks public DNS servers directly (#334).
+
 ## 1.59.0 – 2026-12-14
 
 ### New

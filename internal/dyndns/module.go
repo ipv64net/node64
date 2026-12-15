@@ -15,6 +15,7 @@ import (
 	"github.com/ipv64net/node64/internal/ipv64api"
 	"github.com/ipv64net/node64/internal/module"
 	"github.com/ipv64net/node64/internal/notify"
+	"github.com/ipv64net/node64/internal/ownnet"
 	"github.com/ipv64net/node64/internal/secrets"
 	"github.com/ipv64net/node64/internal/store"
 )
@@ -76,7 +77,7 @@ func New(core *store.Store, log *slog.Logger, box *secrets.Box, dispatcher *noti
 	m := &Module{core: core, log: log.With("module", Name), box: box, dispatcher: dispatcher, version: version,
 		fetch: newFetcher("node64/" + version), probe: defaultProbe, trace: traceUDP, trigger: make(chan chan struct{}),
 		upd: &updState{flaps: map[int64][]time.Time{}, nsCache: map[string]nsEntry{}, external: map[int64]bool{}, tback: map[int64]tBackoff{}, alerted: map[int64]bool{}}, updateURL: defaultUpdateURL,
-		httpc: &http.Client{Timeout: 20 * time.Second}, local: localIPv6}
+		httpc: ownnet.Client(20 * time.Second), local: localIPv6}
 	if dispatcher != nil {
 		m.notifier = dispatcher.Dispatch
 	}
@@ -109,7 +110,7 @@ func (m *Module) adoptOldKey(ctx context.Context) {
 
 func (m *Module) Info() module.Info {
 	return module.Info{Name: Name, TitleKey: "nav.dyndns", Icon: "bi-globe", Image: "dyndns64.webp", Path: "/dyndns", Available: true, Order: 20,
-		Version: "1.7.2", Changelog: changelog, ChangelogEN: changelogEN}
+		Version: "1.7.3", Changelog: changelog, ChangelogEN: changelogEN}
 }
 
 func (m *Module) Migrations() []store.Migration {

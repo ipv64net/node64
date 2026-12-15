@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/ipv64net/node64/internal/ipv64api"
+	"github.com/ipv64net/node64/internal/ownnet"
 	"github.com/ipv64net/node64/internal/shield"
 )
 
@@ -146,7 +147,7 @@ type blocklists struct {
 
 func newBlocklists() *blocklists {
 	return &blocklists{nets: map[string][]netip.Prefix{}, state: map[string]*BlocklistState{}, etag: map[string]string{}, kick: make(chan struct{}, 1),
-		base: blocklistBase, client: &http.Client{Timeout: 60 * time.Second}}
+		base: blocklistBase, client: ownnet.Client(60 * time.Second)}
 }
 
 // Blocked: Adresse steht in einer eingeschalteten Liste (und nicht in den Ausnahmen); zaehlt mit.

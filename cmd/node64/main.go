@@ -61,6 +61,7 @@ import (
 	"github.com/ipv64net/node64/internal/nodecfg/nodecluster"
 	"github.com/ipv64net/node64/internal/notify"
 	"github.com/ipv64net/node64/internal/notify/nfcluster"
+	"github.com/ipv64net/node64/internal/ownnet"
 	"github.com/ipv64net/node64/internal/peer"
 	"github.com/ipv64net/node64/internal/ports"
 	"github.com/ipv64net/node64/internal/privdrop"
@@ -159,6 +160,7 @@ func run() error {
 	logger := logging.New(cfg.LogLevel, cfg.LogFormat, os.Stdout)
 	defer logger.Close()
 	log := logger.Slog().With("module", "core")
+	ownnet.SetLogger(log)
 	logger.OnChange(func() { log.Info("log level changed", "level", logging.LevelName(logger.Level())) })
 	if raised, err := caps.Raise(); err != nil { // Ports unter 1024 (DNS64) und ICMP ohne Root, siehe Dockerfile
 		log.Warn("capabilities could not be raised", "err", err)
