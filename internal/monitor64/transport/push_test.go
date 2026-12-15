@@ -390,9 +390,12 @@ func TestPushLimits(t *testing.T) {
 	}
 	waitFor(t, "pending released", func() bool { return l.Stats().Pending == 0 })
 
-	// je Netz und Token zwei: die dritte verdraengt die aelteste
+	// je Netz und Token zwei: die dritte verdraengt die aelteste. Die Node bestaetigt vor dem Einreihen (park):
+	// erst weiter, wenn die Verbindung wartet, sonst ist unter Last c2 die aelteste.
 	c1, ok1 := rawPush(t, addr, helloFor(token, s))
+	waitFor(t, "first parked", func() bool { return l.Stats().Parked == 1 })
 	_, ok2 := rawPush(t, addr, helloFor(token, s))
+	waitFor(t, "second parked", func() bool { return l.Stats().Parked == 2 })
 	_, ok3 := rawPush(t, addr, helloFor(token, s))
 	if !ok1 || !ok2 || !ok3 {
 		t.Fatal("parking refused")
