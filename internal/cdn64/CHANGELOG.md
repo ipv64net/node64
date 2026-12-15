@@ -1,6 +1,6 @@
 # Änderungen – PROXY64
 
-## 1.59.1 – unveröffentlicht
+## 1.59.1 – 2026-12-15
 
 ### Behoben
 - Blocklisten und Länderlisten laden auch, wenn der DNS-Server des Hosts gerade nicht antwortet: Für ipv64.net fragt die Node dann öffentliche DNS-Server direkt (#334).

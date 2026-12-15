@@ -1,6 +1,6 @@
 # Monitor64 – Changes
 
-## 0.1.35 – unreleased
+## 0.1.35 – 2026-12-15
 
 Fixed:
 
