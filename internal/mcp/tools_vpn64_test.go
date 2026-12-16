@@ -9,7 +9,7 @@ import (
 var vpn64Fixtures = map[string]string{
 	// VPN64 (Kennungen des CloudRouters haben 32 Zeichen und sehen aus wie Tokens: kein Werkzeug gibt sie aus)
 	"/api/vpn64/status": `{"ready":true,"supported":true,"checks":[{"key":"net_admin","state":"ok"},{"key":"kernel","state":"ok","value":"6.1.0-53-amd64"},{"key":"forward6","state":"warn"}],
-		"endpoint":"zuhause.home64.de","home_nets":["192.168.178.0/24"],"home_nets_detected":true,"docker_forward":"set","servers":[{"uid":"3218cd6c11eb2c1d","name":"Familie",
+		"endpoint":"zuhause.home64.de","home_nets":["192.168.178.0/24"],"home_nets_detected":true,"docker_forward":"set","traffic":{"rx_total_bytes":7000,"tx_total_bytes":9000,"since":"2026-12-16T10:00:00Z"},"servers":[{"uid":"3218cd6c11eb2c1d","name":"Familie",
 		"interface":"n64vpn0","port":51820,"net4":"10.8.0.0/24","net6":"fded:c953:434f::/64","address4":"10.8.0.1","address6":"fded:c953:434f::1","mtu":1420,"nat":true,"local":true,
 		"enabled":true,"endpoint":"","dns":"","access":"home","public_key":"SrvPubKeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA0=","running":true,"connected":1,"devices":[
 		{"uid":"c00bbd09ba03ac16","server":"3218cd6c11eb2c1d","name":"Laptop\u001b[31m Dennis","address4":"10.8.0.2","address6":"fded:c953:434f::2","access":"all",

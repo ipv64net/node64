@@ -404,6 +404,8 @@ a.vpn-card:hover .vpn-cn, a.vpn-card:hover .vpn-cs { text-decoration: none; }
 .vpn-cf { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .5rem; white-space: normal; }
 .vpn-cft { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vpn-tr { flex: 0 0 auto; margin-left: auto; font-size: .72rem; white-space: nowrap; }
+@media (min-width: 1750px) { #vpn64-stats > .col-lg-4 { width: 16.66666667%; } } /* sechs Karten in einer Reihe */
+@media (max-width: 575.98px) { .vpn-sico { display: none; } }
 .vpn-ln { fill: none; stroke: var(--n64-border-strong, var(--bs-border-color)); stroke-width: 1.5; stroke-dasharray: 4 5; }
 .vpn-ln.on { stroke: var(--bs-success); stroke-dasharray: none; }
 .vpn-bub { position: absolute; z-index: 2; width: 1.5rem; height: 1.5rem; margin: -.75rem 0 0 -.75rem; border-radius: 50%; border: 1px solid var(--n64-border, var(--bs-border-color)); background: var(--bs-body-bg); display: grid; place-items: center; }

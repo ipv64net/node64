@@ -11395,6 +11395,14 @@
             "type": "integer",
             "description": "zum Gerät gesendet (direkter Weg)"
           },
+          "rx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node empfangenen Bytes; beginnt nach einem Neuaufbau nicht von vorn"
+          },
+          "tx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node gesendeten Bytes"
+          },
           "way": {
             "type": "string",
             "description": "Wege des Geräts: `direct` nur direkt zum VPN-Server, `cloud` nur über den CloudRouter, `both` beide Profile. `cloud` und `both` brauchen die Cloud-Verbindung.",
@@ -11528,6 +11536,14 @@
             "type": "integer",
             "description": "verbundene Geräte"
           },
+          "rx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von den Geräten dieses VPN-Servers empfangenen Bytes (direkter Weg), auch gelöschter"
+          },
+          "tx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der zu den Geräten gesendeten Bytes"
+          },
           "devices": {
             "type": "array",
             "items": {
@@ -11652,6 +11668,22 @@
             "items": {
               "$ref": "#/components/schemas/VPN64Server"
             }
+          },
+          "traffic": {
+            "type": "object",
+            "properties": {
+              "rx_total_bytes": {
+                "type": "integer"
+              },
+              "tx_total_bytes": {
+                "type": "integer"
+              },
+              "since": {
+                "type": "string",
+                "description": "seit wann gezählt wird (ISO 8601), fehlt bzw. leer = noch nichts"
+              }
+            },
+            "description": "Dauerhafte Gesamtsumme über alle Tunnel dieser Node (VPN-Server, Client-Verbindungen, Cloud-Verbindung), auch gelöschte. Was von einem Tunnel in einen anderen läuft, zählt in beiden."
           }
         }
       },
@@ -11770,6 +11802,14 @@
           },
           "tx_bytes": {
             "type": "integer"
+          },
+          "rx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node empfangenen Bytes; beginnt nach einem Neuaufbau nicht von vorn"
+          },
+          "tx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node gesendeten Bytes"
           },
           "config_at": {
             "type": "string",
@@ -12194,6 +12234,66 @@
                 }
               }
             }
+          },
+          "transit": {
+            "type": "array",
+            "description": "Weiterleitung zwischen Client-Verbindungen, die beide den Schalter `transit` haben; fehlt, wenn es keine gibt",
+            "items": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "object",
+                  "properties": {
+                    "client": {
+                      "type": "string",
+                      "description": "Kennung der Client-Verbindung"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "networks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "angenommene Netze hinter der Gegenstelle"
+                    }
+                  }
+                },
+                "b": {
+                  "type": "object",
+                  "properties": {
+                    "client": {
+                      "type": "string",
+                      "description": "Kennung der Client-Verbindung"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "networks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "angenommene Netze hinter der Gegenstelle"
+                    }
+                  }
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "on",
+                    "off",
+                    "rejected"
+                  ],
+                  "description": "`off`: eine der Verbindungen ist ausgeschaltet"
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "`nonets`: auf einer Seite ist kein passendes Netz angenommen"
+                }
+              }
+            }
           }
         },
         "description": "Routing-Tabelle dieser Node (Reiter Routing): wohin sie welches Netz schickt"
@@ -12360,6 +12460,10 @@
             "type": "boolean",
             "description": "eigene Netze gehen mit der Tunnel-Adresse der Node in den Tunnel (NAT): die Gegenstelle braucht keine Route zurück"
           },
+          "transit": {
+            "type": "boolean",
+            "description": "Verkehr zu den Netzen anderer Client-Verbindungen weiterleiten, die diesen Schalter auch haben (Standard `false`). Nur zwischen den angenommenen Netzen beider Verbindungen; die Gegenstellen brauchen das jeweils andere Netz in ihren AllowedIPs."
+          },
           "connected": {
             "type": "boolean"
           },
@@ -12372,6 +12476,14 @@
           },
           "tx_bytes": {
             "type": "integer"
+          },
+          "rx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node empfangenen Bytes; beginnt nach einem Neuaufbau nicht von vorn"
+          },
+          "tx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node gesendeten Bytes"
           },
           "error": {
             "type": "string",
@@ -39345,6 +39457,10 @@
                   },
                   "hide_own_networks": {
                     "type": "boolean"
+                  },
+                  "transit": {
+                    "type": "boolean",
+                    "description": "Verkehr zu den Netzen anderer Client-Verbindungen weiterleiten, die diesen Schalter auch haben (Standard `false`). Nur zwischen den angenommenen Netzen beider Verbindungen; die Gegenstellen brauchen das jeweils andere Netz in ihren AllowedIPs."
                   },
                   "confirm": {
                     "type": "string",

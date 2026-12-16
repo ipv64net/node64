@@ -1,5 +1,17 @@
 # VPN64 – Änderungen
 
+## 0.22.0 – unveröffentlicht
+
+- VPN-Client: Die Node kann zwischen den Netzen zweier Gegenstellen vermitteln. Dafür gibt es je Verbindung den Schalter *Verkehr zu anderen Gegenstellen weiterleiten* (Standard aus); er gilt, wenn beide Verbindungen ihn haben, und nur zwischen den dort eingetragenen und gerouteten Netzen (#337).
+- VPN-Client: An der Verbindung steht, welche Netze die Gegenstelle dafür in ihren AllowedIPs braucht. Im Reiter *Routing* hat die Weiterleitung eine eigene Zeile.
+- Lokale API und KI-Schnittstelle: `transit` an `/api/vpn64/clients` und `/api/vpn64/routing`.
+
+## 0.21.0 – unveröffentlicht
+
+- Verkehr: Node64 zählt den Verkehr jetzt dauerhaft – je Gerät, je Client-Verbindung und für die Cloud-Verbindung. Bisher stand er wieder auf 0, sobald der Peer im Kernel neu entstand (Gerät aus und an, VPN-Server gestoppt, Cloud-Verbindung getrennt, Neustart des Hosts). Gezählt wird ab dieser Version.
+- Übersicht: zwei neue Karten *Empfangen gesamt* und *Gesendet gesamt* über alle Tunnel dieser Node64, mit dem Datum, seit dem gezählt wird. Gelöschte Geräte und Verbindungen bleiben in der Summe. Was von einem Tunnel in einen anderen läuft, zählt in beiden.
+- Lokale API und KI-Schnittstelle: `rx_total_bytes`, `tx_total_bytes` und `traffic`; Prometheus: `node64_vpn64_traffic_receive_bytes_total` und `node64_vpn64_traffic_transmit_bytes_total`.
+
 ## 0.20.0 – unveröffentlicht
 
 - Routing: Heimnetze stehen jetzt in der Routing-Tabelle. *Route hinzufügen* kennt als Weg auch *Heimnetz – liegt hinter dieser Node64*, z. B. für ein weiteres VLAN. Das ermittelte Heimnetz bleibt daneben bestehen; *Heimnetz wieder ermitteln* holt es zurück, wenn es herausgenommen wurde. Bisher ersetzte die Liste in den Einstellungen das ermittelte Netz. Vorhandene Listen gelten unverändert weiter.

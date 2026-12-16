@@ -37,7 +37,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.20.0"
+const version = "0.22.0"
 
 // Module ist VPN64.
 type Module struct {
@@ -85,6 +85,12 @@ type Module struct {
 	// seit wann ein Peer auf eine Uebertragung wartet, zu der es keinen Auftrag gibt (pending.go)
 	pendMu    sync.Mutex
 	pendSince map[string]time.Time
+
+	// dauerhafte Summen des Verkehrs (traffic.go)
+	tmu       sync.Mutex
+	traffic   map[string]*trafRow // nil = noch nicht gelesen
+	trafGone  []string            // aufgegangene Eintraege, in der Datenbank noch zu loeschen
+	trafSaved time.Time
 
 	// Standorte direkt (direct.go, directsync.go)
 	linkWake  chan struct{}
@@ -189,6 +195,8 @@ func (m *Module) Stop(ctx context.Context) error {
 		case <-wait:
 		}
 	}
+	_, _ = m.stats(ctx) // Summen des Verkehrs sichern, bevor Schnittstellen verschwinden
+	m.saveTraffic(context.WithoutCancel(ctx), true)
 	if enabled, err := m.core.ModuleEnabled(ctx, Name); err == nil && !enabled {
 		m.mu.Lock()
 		m.last = ApplyResult{}

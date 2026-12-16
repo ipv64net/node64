@@ -1589,3 +1589,30 @@ während am CloudRouter noch Routen oder AllowedIPs übertragen werden, sah eine
   und der Vergleich von Soll und zuletzt gelesenem Stand (schließt die Lücke zwischen zwei Aufträgen). Ohne Fortschritt
   nach fünf Minuten oder mit gescheitertem Abgleich: Konfiguration mit Hinweis statt ewigem Spinner.
 - `driftWake`: Nach einem fertigen Auftrag zieht Node64 sofort nach, höchstens fünfmal zwischen zwei Minutentakten.
+
+### 19.21 Dauerhafte Summen des Verkehrs (VPN64 0.21.0)
+
+Wunsch von Dennis am 2026-12-16: eine Gesamtsumme, die sich beim Neuaufbau einer Verbindung nicht zurücksetzt, als zwei
+kleine Karten in der Übersicht. Ursache der Nullen: nicht der Verbindungsabbruch – ein unveränderter Peer bleibt beim
+Abgleich unberührt –, sondern Node64 selbst, wenn es den Peer bzw. die Schnittstelle entfernt (Gerät aus oder
+abgelaufen, VPN-Server gestoppt, Cloud-Verbindung getrennt, neue Schlüssel), dazu Neustart des Hosts bzw. des Containers
+im Bridge-Netz.
+
+- `traffic.go`, Tabelle `vpn64_traffic` (Migration `0008_traffic.sql`): Summe und letzter Stand des Kernels je Eintrag in
+  einer Zeile, damit der Zuwachs über einen Neustart von Node64 hinweg genau einmal zählt. Kleinerer Wert = neuer Peer,
+  zählt ganz.
+- Alle Stellen lesen die Zähler über `m.stats` (nacheinander, unter einer Sperre): Ein älterer Stand nach einem neueren
+  gälte sonst als Neuanfang und zählte doppelt. `Sync` liest vor dem Abgleich (danach sind entfernte Peers weg).
+- Geschrieben wird alle fünf Minuten, beim Beenden und nach dem Löschen. Gelöschte Geräte gehen in `gone/<server>` auf,
+  gelöschte VPN-Server und Client-Verbindungen in `gone`; `up` (Cloud-Verbindung) bleibt über Trennen und Verbinden.
+
+### 19.22 Weiterleitung zwischen zwei Client-Verbindungen (VPN64 0.22.0, #337)
+
+Wunsch aus dem Issue #337, von Dennis am 2026-12-16 beauftragt. Der CloudRouter als Transitweg gehört nicht dazu.
+
+- Spalte `transit` (Migration `0009_transit.sql`), `transit.go`: je Paar von Verbindungen mit Schalter und angenommenen
+  Netzen eine Freigabe je Richtung, an Ein- und Ausgangsschnittstelle gebunden. Überschneidungen kann es nicht geben:
+  `directNets` nimmt jedes Netz nur hinter einer Verbindung an.
+- NAT: Die Regel „NAT ins Heimnetz“ maskiert alles, was nicht in dieselbe Schnittstelle zurückgeht, also auch
+  weitergeleiteten Verkehr. Deshalb steht davor je Paar eine eigene Regel nach dem Schalter *Eigene Netze hinter der
+  Tunnel-Adresse* der Verbindung, in die es geht (`masquerade` oder `accept`).

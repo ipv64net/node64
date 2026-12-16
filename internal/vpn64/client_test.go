@@ -438,6 +438,9 @@ func TestClientAPIMetricsExport(t *testing.T) {
 	}
 
 	// Export: ohne Passwort keine Client-Verbindungen, mit Passwort samt verschluesselten Schluesseln
+	if _, err := b.ClientSave(ctx, uid, ClientEdit{Transit: bp(true)}); err != nil {
+		t.Fatal(err)
+	}
 	full, _ := b.st.Link(ctx, uid)
 	plain, _ := b.Export(ctx)
 	rawPlain, _ := json.Marshal(plain)
@@ -458,7 +461,7 @@ func TestClientAPIMetricsExport(t *testing.T) {
 	}
 	got, _ := c.st.Links(ctx)
 	if len(got) != 1 || got[0].PrivateKey != full.PrivateKey || got[0].PSK != full.PSK || got[0].PeerKey != full.PeerKey || got[0].Name != "Eltern" || got[0].Hide || !got[0].NAT ||
-		got[0].Endpoint != full.Endpoint || joinPrefixes(got[0].Addrs) != joinPrefixes(full.Addrs) || joinPrefixes(got[0].Nets) != joinPrefixes(full.Nets) || !got[0].IsClient() {
+		got[0].Endpoint != full.Endpoint || joinPrefixes(got[0].Addrs) != joinPrefixes(full.Addrs) || joinPrefixes(got[0].Nets) != joinPrefixes(full.Nets) || !got[0].IsClient() || !got[0].Transit {
 		t.Fatalf("nach dem Import: %+v", got)
 	}
 	engC.mu.Lock()

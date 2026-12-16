@@ -235,6 +235,7 @@ func uplinkRules(states []ServerState, home4, home6 []netip.Prefix, up *UplinkRu
 			}
 		}
 		rules = append(rules, Rule{Chain: ChainInput, In: ifn, Src: s, Verdict: VerdictAccept})
+		rules = append(rules, transitRules(ifn, s, up.Transit)...)
 		if up.NAT {
 			rules = append(rules, Rule{Chain: ChainPostrouting, Src: s, Out: ifn, OutNot: true, Verdict: VerdictMasquerade})
 		}

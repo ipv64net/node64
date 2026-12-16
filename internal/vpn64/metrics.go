@@ -9,8 +9,8 @@ import (
 
 // Metrics: Kennzahlen fuer GET /api/metrics (Prometheus) - VPN-Server und Geraete aus dem Kernel, die Cloud-Verbindung,
 // Routen und Auftraege. Vom CloudRouter kommt nur, was Node64 zuletzt ohnehin gelesen hat: Eine Abfrage von Prometheus
-// loest nie einen Aufruf bei ipv64 aus. Die Zaehler des Verkehrs stammen aus WireGuard und beginnen neu, wenn die
-// Schnittstelle neu entsteht (Start der Node, VPN-Server aus und an).
+// loest nie einen Aufruf bei ipv64 aus. Die Zaehler je Geraet und Verbindung stammen aus WireGuard und beginnen neu,
+// wenn der Peer neu entsteht; node64_vpn64_traffic_* ist die dauerhafte Gesamtsumme (traffic.go).
 func (m *Module) Metrics(ctx context.Context, w *metrics.Writer) {
 	status, err := m.Status(ctx)
 	if err != nil {
@@ -21,6 +21,9 @@ func (m *Module) Metrics(ctx context.Context, w *metrics.Writer) {
 	rulesErr := m.last.Rules
 	m.mu.Unlock()
 	w.Gauge("node64_vpn64_rules_ok", "Regeln (nftables) gesetzt (1) oder Fehler beim letzten Abgleich (0).", metrics.Bool(rulesErr == nil))
+	total := m.TrafficTotal(ctx)
+	w.Counter("node64_vpn64_traffic_receive_bytes_total", "Gesamtsumme der empfangenen Bytes ueber alle Tunnel dieser Node (dauerhaft).", float64(total.Rx))
+	w.Counter("node64_vpn64_traffic_transmit_bytes_total", "Gesamtsumme der gesendeten Bytes ueber alle Tunnel dieser Node (dauerhaft).", float64(total.Tx))
 	w.Gauge("node64_vpn64_servers", "Zahl der VPN-Server.", float64(len(status)))
 	for _, st := range status {
 		s := st.Server

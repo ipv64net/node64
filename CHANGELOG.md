@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- VPN64: Die Node kann Verkehr zwischen zwei VPN-Client-Verbindungen weiterleiten – je Verbindung ein Schalter, Standard aus (#337).
+- VPN64: Gesamtsumme des Verkehrs, die nach einem Neuaufbau der Verbindung nicht wieder bei 0 beginnt – zwei Karten in der Übersicht und die Summen je Gerät und Verbindung.
 - PROXY64: Zugriffslisten gibt es jetzt auch für Streams (TCP und UDP, auch über CDN64) – es gelten die IP-Regeln samt DNS-Namen und `self`.
 - PROXY64: Für https-Ziele mit einem Zertifikat der eigenen CA lässt sich deren CA-Zertifikat am Proxy-Host hinterlegen, dazu der Name im Zertifikat, falls das Ziel als IP eingetragen ist.
 - PROXY64: „Kopfzeilen an das Ziel“ kennen die Platzhalter `{tls_version}`, `{tls_cipher}` und `{http_version}` (#336).

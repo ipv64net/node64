@@ -7,15 +7,22 @@
 {{end}}
 {{if $d.RulesError}}<div class="alert alert-danger small" id="vpn64-rules-error"><i class="bi bi-x-octagon"></i> {{.T "vpn64.rules_error"}} <span class="font-monospace">{{$d.RulesError}}</span></div>{{end}}
 
-{{if $d.Servers}}
-<div class="row g-3 mb-3" id="vpn64-stats" data-live>
-	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/servers"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.tabs.servers"}}</div><div class="stat-value">{{len $d.Servers}}</div><div class="stat-sub">{{.T "vpn64.stats.running" "n" $d.Running}}</div></div><i class="bi bi-hdd-network stat-icon"></i></div></a></div>
-	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/servers"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.connected"}}</div><div class="stat-value">{{.T "vpn64.stats.of" "n" $d.Connected "all" $d.Devices}}</div><div class="stat-sub">{{.T "vpn64.stats.devices_sub"}}</div></div><i class="bi bi-phone stat-icon"></i></div></a></div>
-	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/settings"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.endpoint"}}</div><div class="stat-value stat-value-sm font-monospace text-truncate text-nowrap">{{if $d.Endpoint}}{{$d.Endpoint}}{{else}}<span class="text-danger">{{.T "vpn64.stats.endpoint_none"}}</span>{{end}}</div><div class="stat-sub">{{$d.Ports}}</div></div><i class="bi bi-globe2 stat-icon"></i></div></a></div>
-	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/routing#vpn64-routing"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.topo.home"}}</div><div class="stat-value stat-value-sm font-monospace text-truncate text-nowrap">{{if $d.Home}}{{index $d.Home 0}}{{else}}<span class="text-danger">{{.T "vpn64.stats.endpoint_none"}}</span>{{end}}</div><div class="stat-sub">{{if $d.HomeDetected}}{{.T "vpn64.stats.home_detected"}}{{else}}{{.T "vpn64.stats.home_set"}}{{end}}{{if gt (len $d.Home) 1}} · +{{sub (len $d.Home) 1}}{{end}}</div></div><i class="bi bi-house stat-icon"></i></div></a></div>
+<div id="vpn64-numbers" data-live>
+{{if or $d.Servers $d.Traffic.Rx $d.Traffic.Tx}}
+<div class="row g-3 mb-2" id="vpn64-stats">
+	{{if $d.Servers}}
+	<div class="col-6 col-lg-4"><a class="card stat stat-primary" href="/vpn64/servers"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.tabs.servers"}}</div><div class="stat-value">{{len $d.Servers}}</div><div class="stat-sub">{{.T "vpn64.stats.running" "n" $d.Running}}</div></div><i class="bi bi-hdd-network stat-icon"></i></div></a></div>
+	<div class="col-6 col-lg-4"><a class="card stat stat-primary" href="/vpn64/servers"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.connected"}}</div><div class="stat-value">{{.T "vpn64.stats.of" "n" $d.Connected "all" $d.Devices}}</div><div class="stat-sub">{{.T "vpn64.stats.devices_sub"}}</div></div><i class="bi bi-phone stat-icon"></i></div></a></div>
+	<div class="col-6 col-lg-4"><a class="card stat stat-primary" href="/vpn64/settings"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.endpoint"}}</div><div class="stat-value stat-value-sm font-monospace text-truncate text-nowrap">{{if $d.Endpoint}}{{$d.Endpoint}}{{else}}<span class="text-danger">{{.T "vpn64.stats.endpoint_none"}}</span>{{end}}</div><div class="stat-sub">{{$d.Ports}}</div></div><i class="bi bi-globe2 stat-icon"></i></div></a></div>
+	<div class="col-6 col-lg-4"><a class="card stat stat-primary" href="/vpn64/routing#vpn64-routing"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.topo.home"}}</div><div class="stat-value stat-value-sm font-monospace text-truncate text-nowrap">{{if $d.Home}}{{index $d.Home 0}}{{else}}<span class="text-danger">{{.T "vpn64.stats.endpoint_none"}}</span>{{end}}</div><div class="stat-sub">{{if $d.HomeDetected}}{{.T "vpn64.stats.home_detected"}}{{else}}{{.T "vpn64.stats.home_set"}}{{end}}{{if gt (len $d.Home) 1}} · +{{sub (len $d.Home) 1}}{{end}}</div></div><i class="bi bi-house stat-icon"></i></div></a></div>
+	{{end}}
+	<div class="col-6 {{if $d.Servers}}col-lg-4{{else}}col-lg-3{{end}}"><div class="card stat stat-primary" id="vpn64-total-rx" title="{{.T "vpn64.stats.total_hint"}}"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.total_rx"}}</div><div class="stat-value text-nowrap">{{.Bytes $d.Traffic.Rx}}</div><div class="stat-sub">{{if not $d.Traffic.Since.IsZero}}{{.T "vpn64.stats.total_since" "date" (.Date $d.Traffic.Since)}}{{end}}</div></div><i class="bi bi-arrow-down stat-icon vpn-sico"></i></div></div></div>
+	<div class="col-6 {{if $d.Servers}}col-lg-4{{else}}col-lg-3{{end}}"><div class="card stat stat-primary" id="vpn64-total-tx" title="{{.T "vpn64.stats.total_hint"}}"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.total_tx"}}</div><div class="stat-value text-nowrap">{{.Bytes $d.Traffic.Tx}}</div><div class="stat-sub">{{if not $d.Traffic.Since.IsZero}}{{.T "vpn64.stats.total_since" "date" (.Date $d.Traffic.Since)}}{{end}}</div></div><i class="bi bi-arrow-up stat-icon vpn-sico"></i></div></div></div>
 </div>
+<p class="small text-body-secondary mb-3" id="vpn64-total-hint"><i class="bi bi-info-circle"></i> {{.T "vpn64.stats.total_hint"}}</p>
 
 {{end}}
+</div>
 {{/* Schaubild: sobald es etwas zu zeigen gibt - VPN-Server, Client-Verbindungen oder nur die Cloud-Verbindung */}}
 {{if or $d.Servers $d.Topo.Direct $d.Topo.Hybrid}}
 <div class="card mb-3">

@@ -48,9 +48,23 @@ func (m *Module) pageClient(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		m.logErr("client connections not readable", err)
 	}
+	pairs, err := m.Transit(ctx)
+	if err != nil {
+		m.logErr("transit not readable", err)
+	}
 	var ids []string
 	for _, s := range list {
 		v := toDirectView(s)
+		for _, p := range pairs { // womit weitergeleitet wird, und welche Netze die Gegenstelle dafuer kennen muss
+			a, b := p.A, p.B
+			if b.UID == s.UID {
+				a, b = b, a
+			}
+			if a.UID == s.UID && p.State == LocalOn {
+				v.TransitWith = append(v.TransitWith, b.Name)
+				v.TransitNeed = append(v.TransitNeed, prefixStrings(b.Nets)...)
+			}
+		}
 		if !d.ReadOnly {
 			v.Config, _ = m.ClientConfig(ctx, s.UID) // Schluessel verdeckt
 		}
@@ -109,8 +123,8 @@ func (m *Module) postClientAdd(w http.ResponseWriter, r *http.Request) {
 func (m *Module) postClientSave(w http.ResponseWriter, r *http.Request) {
 	uid := r.PathValue("uid")
 	name, endpoint, address := r.PostFormValue("name"), r.PostFormValue("endpoint"), r.PostFormValue("address")
-	nat, hide := r.PostFormValue("nat") != "", r.PostFormValue("hide") != ""
-	in := ClientEdit{Name: &name, Endpoint: &endpoint, Address: &address, NAT: &nat, Hide: &hide}
+	nat, hide, transit := r.PostFormValue("nat") != "", r.PostFormValue("hide") != "", r.PostFormValue("transit") != ""
+	in := ClientEdit{Name: &name, Endpoint: &endpoint, Address: &address, NAT: &nat, Hide: &hide, Transit: &transit}
 	var err error
 	if in.Keepalive, err = formIntOpt(r, "keepalive"); err == nil {
 		in.MTU, err = formIntOpt(r, "mtu")
@@ -123,7 +137,7 @@ func (m *Module) postClientSave(w http.ResponseWriter, r *http.Request) {
 		m.clientFail(w, r, err, uid)
 		return
 	}
-	m.audit(r, "vpn64.client_save", l.Name, "nat="+onOff(nat)+" hide="+onOff(hide))
+	m.audit(r, "vpn64.client_save", l.Name, "nat="+onOff(nat)+" hide="+onOff(hide)+" transit="+onOff(transit))
 	m.ok(w, r, "client_saved", clientPath+"#cl-"+uid, "name", l.Name)
 }
 

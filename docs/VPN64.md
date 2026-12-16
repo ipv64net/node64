@@ -216,8 +216,31 @@ für Geräte in deinem Heimnetz – unter *Routen im Router zu Hause*.
   Handy. Ausschalten, wenn die Gegenstelle eine Route zu deinem Netz hat und die echten Adressen sehen soll. Geräte an
   einem VPN-Server mit NAT treten unabhängig davon immer mit der Adresse der Node auf.
 
+- *Verkehr zu anderen Gegenstellen weiterleiten* (Standard aus): siehe unten.
+
 Was aus dem Tunnel kommt, darf nur von den angenommenen Netzen stammen und nur ins Heimnetz, in die eigenen VPN-Netze
-und auf die Node selbst; alles andere verwirft Node64.
+und auf die Node selbst; alles andere verwirft Node64 – auch Verkehr zu einer anderen Gegenstelle, solange die
+Weiterleitung nicht an ist.
+
+### Zwischen zwei Gegenstellen weiterleiten
+
+Ist die Node als Client mit mehreren Gegenstellen verbunden, kann sie zwischen deren Netzen vermitteln. Dafür an
+**beiden** Verbindungen unter *Bearbeiten* den Schalter *Verkehr zu anderen Gegenstellen weiterleiten* einschalten. Bei
+mehr als zwei Verbindungen gilt er zwischen allen, die ihn haben.
+
+- Weitergeleitet wird nur zwischen den Netzen, die an den beiden Verbindungen stehen und geroutet werden. Die
+  Weiterleitung steht als eigene Zeile im Reiter *Routing*.
+- **Die Gegenstellen müssen mitmachen:** Jede muss die Netze der anderen Seite zu dieser Node schicken, also in den
+  AllowedIPs ihres Eintrags für diese Node haben. Sonst kommt trotz Schalter nichts an. Die Seite *VPN-Client* nennt je
+  Verbindung die Netze. Ist die Gegenstelle eine Node64: dort im Reiter *Routing* je Netz eine Route zum Gerät für diese
+  Node setzen. Geräte im Netz der Gegenstelle brauchen wie immer einen Router, der das fremde Netz dorthin schickt.
+- *Eigene Netze hinter der Tunnel-Adresse* gilt auch hier, und zwar der Schalter der Verbindung, **in** die der Verkehr
+  geht: an = die Gegenstelle sieht die Tunnel-Adresse der Node, aus = die echte Adresse aus dem Netz der anderen Seite.
+  *NAT ins Heimnetz* spielt dafür keine Rolle.
+- Haben beide Seiten dasselbe Netz (oder eines, das sich überschneidet), nimmt Node64 es nur an der ersten Verbindung an;
+  zu dem anderen wird nicht weitergeleitet. Ein Netz muss dann umgestellt werden.
+- Der CloudRouter64 ist nicht beteiligt: Zwischen einer Client-Verbindung und der Cloud-Verbindung leitet Node64 nicht
+  weiter.
 
 ### Zwei Node64 verbinden (Site-to-Site)
 
@@ -353,6 +376,21 @@ Die Übersicht zeigt, wohin welches Netz fließt: An der Karte eines Geräts und
 Netze, die die Node dorthin schickt; an der Cloud-Verbindung steht, was die Node am CloudRouter meldet.
 
 Zwei Node64 verbindest du direkt über den Reiter *VPN-Client* (siehe oben); das frühere Verbinden per Einladung ist nicht Teil der Oberfläche.
+
+## Verkehr und Gesamtsumme
+
+WireGuard zählt den Verkehr je Peer nur, solange es den Peer im Kernel gibt. Ein Verbindungsabbruch ändert daran nichts;
+Gerät aus- und einschalten, VPN-Server stoppen, Cloud-Verbindung trennen, neue Schlüssel oder ein Neustart des Hosts
+beginnen aber bei 0. VPN64 zählt deshalb selbst mit und speichert die Summen: je Gerät, je Client-Verbindung und für die
+Cloud-Verbindung. Alle Seiten zeigen diese Summen. Gezählt wird ab VPN64 0.21.0.
+
+- Die Übersicht zeigt **Empfangen gesamt** und **Gesendet gesamt** mit dem Datum, seit dem gezählt wird – aus Sicht der
+  Node, über alle ihre Tunnel. Was von einem Tunnel in einen anderen läuft (ein Gerät am VPN-Server erreicht ein Netz
+  hinter der Cloud-Verbindung), zählt in beiden. Die Zahlen des CloudRouters sind nicht eingerechnet.
+- Wird ein Gerät, ein VPN-Server oder eine Client-Verbindung gelöscht, bleibt ihr Verkehr in der Gesamtsumme.
+- Stürzt die Node ab, während der Host mit neu startet, können bis zu fünf Minuten fehlen.
+- Lokale API: `rx_total_bytes` und `tx_total_bytes` neben `rx_bytes`/`tx_bytes` (diese weiter direkt aus dem Kernel),
+  Gesamtsumme unter `traffic` in `GET /api/vpn64/status`. Die Summen gehören zur Node und stehen nicht im Export.
 
 ## Sicherheit
 

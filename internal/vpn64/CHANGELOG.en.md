@@ -1,5 +1,17 @@
 # VPN64 – Changelog
 
+## 0.22.0 – unreleased
+
+- VPN client: the node can relay between the networks of two remote sides. Each connection has the switch *Forward traffic to other remote sides* (off by default); it applies when both connections have it, and only between the networks entered and routed there (#337).
+- VPN client: the connection shows which networks the other side needs in its AllowedIPs for this. On the tab *Routing* the forwarding has its own row.
+- Local API and AI interface: `transit` on `/api/vpn64/clients` and `/api/vpn64/routing`.
+
+## 0.21.0 – unreleased
+
+- Traffic: Node64 now counts traffic permanently – per device, per client connection and for the cloud connection. So far it went back to 0 as soon as the peer was created anew in the kernel (device off and on, VPN server stopped, cloud connection disconnected, host restarted). Counting starts with this version.
+- Overview: two new cards *Received in total* and *Sent in total* over all tunnels of this Node64, with the date counting started. Deleted devices and connections stay in the total. Traffic passing from one tunnel into another counts in both.
+- Local API and AI interface: `rx_total_bytes`, `tx_total_bytes` and `traffic`; Prometheus: `node64_vpn64_traffic_receive_bytes_total` and `node64_vpn64_traffic_transmit_bytes_total`.
+
 ## 0.20.0 – unreleased
 
 - Routing: home networks are now part of the routing table. *Add route* also offers *Home network – behind this Node64*, e.g. for another VLAN. The detected home network stays alongside it; *Detect home network again* brings it back if it was removed. So far the list in the settings replaced the detected network. Existing lists keep working unchanged.

@@ -148,6 +148,7 @@ type UplinkRules struct {
 	Devices  []CloudDev     // eigene Geraete mit einem Peer am Gateway: fuer sie gilt ihre Auswahl
 	Hidden   []netip.Prefix // eigene Netze, die am Cloud Router nicht gemeldet sind: von dort mit der Tunnel-Adresse hinaus (NAT)
 	Portmap  bool           // Verkehr ueber ein Portmapping des CloudRouters (Absender = Adresse des Gateways) durchlassen
+	Transit  []TransitTo    // andere Client-Verbindungen, zu deren Netzen Verkehr weitergeleitet wird (transit.go)
 	Extra    []netip.Prefix // von Hand gemeldete Netze: auch dorthin darf Verkehr aus der Cloud-Verbindung
 	Iface    string         // Schnittstelle; leer = Cloud-Verbindung (n64cr0)
 }
@@ -436,6 +437,7 @@ type UplinkStatus struct {
 	Running   bool   // Schnittstelle steht
 	Error     string
 	Stat      PeerStat
+	Total     Traffic // dauerhafte Summe, auch ueber Trennen und neu Verbinden
 	Connected bool
 	Routes    []netip.Prefix // was gemeldet sein soll
 	Unsent    []SkippedNet
@@ -467,10 +469,11 @@ func (m *Module) Uplink(ctx context.Context) (UplinkStatus, bool, error) {
 	case running && last.UplinkUp:
 		st.Running = true
 	}
-	if stats, err := m.eng.Stats(); err == nil {
+	if stats, err := m.stats(ctx); err == nil {
 		st.Stat = stats[UplinkIface][st.Conf.PeerKey]
 		st.Connected = st.Running && st.Stat.Connected(m.now())
 	}
+	st.Total = m.trafficOf(trafUp, st.Stat)
 	if cs := m.CloudPeek(ctx); cs != nil && cs.Err == "" {
 		r := cs.Router(row.Router)
 		if _, _, p := cs.Peer(row.Peer); r == nil || p == nil {

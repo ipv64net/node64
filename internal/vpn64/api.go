@@ -157,8 +157,10 @@ type deviceOut struct {
 	Connected     bool      `json:"connected"`
 	Endpoint      string    `json:"endpoint,omitempty"`
 	LastHandshake string    `json:"last_handshake,omitempty"`
-	Rx            int64     `json:"rx_bytes"`
+	Rx            int64     `json:"rx_bytes"` // seit der Peer im Kernel steht
 	Tx            int64     `json:"tx_bytes"`
+	RxTotal       int64     `json:"rx_total_bytes"` // dauerhafte Summe
+	TxTotal       int64     `json:"tx_total_bytes"`
 	Way           string    `json:"way"`              // direct | cloud | both
 	Direct        bool      `json:"direct_connected"` // gerade direkt verbunden
 	Cloud         *cloudOut `json:"cloud,omitempty"`  // Cloud-Profil (Peer am Cloud Router)
@@ -197,6 +199,8 @@ type serverOut struct {
 	Running   bool        `json:"running"`
 	Error     string      `json:"error,omitempty"`
 	Connected int         `json:"connected"`
+	RxTotal   int64       `json:"rx_total_bytes"` // dauerhafte Summe der Geraete, auch geloeschter
+	TxTotal   int64       `json:"tx_total_bytes"`
 	Devices   []deviceOut `json:"devices"`
 }
 
@@ -210,7 +214,7 @@ func rfc(t time.Time) string {
 func toDeviceOut(d DeviceStatus, hasKey bool) deviceOut {
 	out := deviceOut{UID: d.Device.UID, Server: d.Device.Server, Name: d.Device.Name, Address4: d.Addr4.String(), Address6: d.Addr6.String(), Access: d.Device.Access,
 		PublicKey: d.Device.PublicKey, HasPrivateKey: hasKey, Enabled: d.Device.Enabled, Expires: rfc(d.Device.Expires), Expired: d.Expired, Connected: d.Connected,
-		Endpoint: d.Stat.Endpoint, LastHandshake: rfc(d.Stat.LastHandshake), Rx: d.Stat.Rx, Tx: d.Stat.Tx, Way: d.Device.Way, Direct: d.Direct}
+		Endpoint: d.Stat.Endpoint, LastHandshake: rfc(d.Stat.LastHandshake), Rx: d.Stat.Rx, Tx: d.Stat.Tx, RxTotal: d.Total.Rx, TxTotal: d.Total.Tx, Way: d.Device.Way, Direct: d.Direct}
 	if c := d.Cloud; c != nil {
 		out.Cloud = &cloudOut{Peer: c.Peer, Address4: c.Addr4, Address6: c.Addr6, Pending: c.Pending, Lost: c.Lost, Connected: c.Connected, Last: c.Last, Rx: c.Rx, Tx: c.Tx}
 	}
@@ -234,7 +238,7 @@ func (m *Module) serversOut(r *http.Request) ([]serverOut, error) {
 		s := st.Server
 		o := serverOut{UID: s.UID, Name: s.Name, Interface: st.IfName, Port: s.Port, Net4: s.Net4.String(), Net6: s.Net6.String(), Address4: s.Addr4().Addr().String(),
 			Address6: s.Addr6().Addr().String(), MTU: s.MTU, NAT: s.NAT, Local: s.Local, Enabled: s.Enabled, Endpoint: s.Endpoint, DNS: s.DNS, Access: s.Access,
-			PublicKey: s.PublicKey, Running: st.Running, Error: st.Error, Connected: st.Connected, Devices: []deviceOut{}}
+			PublicKey: s.PublicKey, Running: st.Running, Error: st.Error, Connected: st.Connected, RxTotal: st.Total.Rx, TxTotal: st.Total.Tx, Devices: []deviceOut{}}
 		for _, d := range st.Devices {
 			o.Devices = append(o.Devices, toDeviceOut(d, withKey[d.Device.UID]))
 		}
@@ -259,6 +263,7 @@ func (m *Module) apiStatus(w http.ResponseWriter, r *http.Request) {
 	for _, c := range p.Checks {
 		checks = append(checks, check{c.Key, c.State, c.Value})
 	}
+	total := m.TrafficTotal(r.Context())
 	nets := m.Nets(r.Context())
 	home := make([]string, 0, len(nets.Home))
 	for _, n := range nets.Home {
@@ -268,7 +273,8 @@ func (m *Module) apiStatus(w http.ResponseWriter, r *http.Request) {
 	docker, rulesErr := m.last.Docker, m.last.Rules
 	m.mu.Unlock()
 	out := map[string]any{"ready": p.Ready(), "supported": p.Supported, "checks": checks, "endpoint": m.Endpoint(r.Context()), "home_nets": home,
-		"home_nets_detected": nets.Detected, "home_nets_manual": prefixStrings(nets.HomeOwn), "docker_forward": docker, "servers": servers}
+		"home_nets_detected": nets.Detected, "home_nets_manual": prefixStrings(nets.HomeOwn), "docker_forward": docker, "servers": servers,
+		"traffic": map[string]any{"rx_total_bytes": total.Rx, "tx_total_bytes": total.Tx, "since": rfc(total.Since)}}
 	if rulesErr != nil {
 		out["rules_error"] = rulesErr.Error()
 	}
@@ -723,7 +729,7 @@ func (m *Module) uplinkOut(ctx context.Context) (map[string]any, error) {
 	out := map[string]any{"configured": true, "interface": UplinkIface, "router": st.Router, "gateway": st.Gateway, "peer": st.Peer, "nat": st.NAT, "portmap": m.UplinkPortmap(ctx), "mtu": st.MTU,
 		"running": st.Running, "connected": st.Connected, "lost": st.Lost, "addresses": prefixStrings(st.Conf.Addrs), "endpoint": st.Conf.Endpoint,
 		"allowed_ips": prefixStrings(st.Conf.Allowed), "announced": prefixStrings(st.Routes), "missing": prefixStrings(st.Missing), "not_announced": skippedOut(st.Unsent),
-		"rejected": skippedOut(st.Rejected), "current_endpoint": st.Stat.Endpoint, "last_handshake": rfc(st.Stat.LastHandshake), "rx_bytes": st.Stat.Rx, "tx_bytes": st.Stat.Tx,
+		"rejected": skippedOut(st.Rejected), "current_endpoint": st.Stat.Endpoint, "last_handshake": rfc(st.Stat.LastHandshake), "rx_bytes": st.Stat.Rx, "tx_bytes": st.Stat.Tx, "rx_total_bytes": st.Total.Rx, "tx_total_bytes": st.Total.Tx,
 		"config_at": rfc(st.ConfigAt)}
 	if st.Error != "" {
 		out["error"] = st.Error
@@ -855,7 +861,27 @@ func (m *Module) apiRouting(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, e)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"routes": out})
+	res := map[string]any{"routes": out}
+	pairs, err := m.Transit(r.Context())
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	if len(pairs) > 0 { // Weiterleitung zwischen Client-Verbindungen
+		end := func(e TransitEnd) map[string]any {
+			return map[string]any{"client": e.UID, "name": e.Name, "networks": prefixStrings(e.Nets)}
+		}
+		list := make([]map[string]any, 0, len(pairs))
+		for _, p := range pairs {
+			e := map[string]any{"a": end(p.A), "b": end(p.B), "state": p.State}
+			if p.Why != "" {
+				e["reason"] = p.Why
+			}
+			list = append(list, e)
+		}
+		res["transit"] = list
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // routingIn: eine Route von Hand - ein Heimnetz ("home": true), zu einem Geraet an einem VPN-Server ("device"), ueber einen Peer am CloudRouter
@@ -1113,7 +1139,7 @@ func clientOut(s DirectSite) map[string]any {
 	}
 	out := map[string]any{"uid": s.UID, "name": s.Name, "interface": s.IfName, "endpoint": s.Endpoint, "address": s.Self, "addresses": s.SelfAddrs, "public_key": s.PublicKey,
 		"peer_public_key": s.PeerKey, "has_preshared_key": s.HasPSK, "keepalive": s.Keepalive, "mtu": s.MTU, "enabled": s.Enabled,
-		"nat": s.NAT, "hide_own_networks": s.Hide, "connected": s.Connected, "last_handshake": rfc(s.Last), "rx_bytes": s.Rx, "tx_bytes": s.Tx, "networks": nets}
+		"nat": s.NAT, "hide_own_networks": s.Hide, "transit": s.Transit, "connected": s.Connected, "last_handshake": rfc(s.Last), "rx_bytes": s.Rx, "tx_bytes": s.Tx, "rx_total_bytes": s.Total.Rx, "tx_total_bytes": s.Total.Tx, "networks": nets}
 	if s.Error != "" {
 		out["error"] = s.Error
 	}
@@ -1196,6 +1222,7 @@ func (m *Module) apiClientSave(w http.ResponseWriter, r *http.Request) {
 		Enabled   *bool   `json:"enabled"`
 		NAT       *bool   `json:"nat"`
 		Hide      *bool   `json:"hide_own_networks"`
+		Transit   *bool   `json:"transit"` // zu anderen Client-Verbindungen mit diesem Schalter weiterleiten
 		Confirm   string  `json:"confirm"`
 		Unconfirm string  `json:"unconfirm"`
 
@@ -1222,7 +1249,7 @@ func (m *Module) apiClientSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	l, err = m.ClientSave(r.Context(), uid, ClientEdit{Name: in.Name, Endpoint: in.Endpoint, Nets: in.Networks, Enabled: in.Enabled, NAT: in.NAT, Hide: in.Hide,
+	l, err = m.ClientSave(r.Context(), uid, ClientEdit{Name: in.Name, Endpoint: in.Endpoint, Nets: in.Networks, Enabled: in.Enabled, NAT: in.NAT, Hide: in.Hide, Transit: in.Transit,
 		Address: in.Address, Keepalive: in.Keepalive, MTU: in.MTU, PrivateKey: in.PrivateKey, PeerKey: in.PeerKey, PSK: in.PSK, NewKey: in.NewKey})
 	if err == nil && in.AddNet != "" {
 		l, _, err = m.ClientAddNet(r.Context(), uid, in.AddNet)
