@@ -10,6 +10,7 @@
 	<h2 class="h5 mb-0"><i class="bi {{$dv.Icon}} text-body-secondary"></i> {{$dv.Name}}</h2>
 	<span class="small text-body-secondary d-inline-flex align-items-center gap-2" id="vpn64-dev-state" data-live><span class="vpn-dot {{$dv.Dot}}"></span> {{template "vpn64-devstate" (dict "V" . "D" $dv)}}</span>
 </div>
+<div id="vpn64-pending" data-live>{{template "vpn64-pending" (dict "V" . "P" (or $d.CloudPend $d.Pend))}}</div>
 
 <div class="row g-3">
 	<div class="col-lg-6">
@@ -22,6 +23,8 @@
 				<div class="small text-body-secondary">{{.T "vpn64.device.cloud_only"}}</div>
 				{{else if not $d.Secrets}}
 				<div class="small text-body-secondary">{{.T "vpn64.device.admin_only"}}</div>
+				{{else if eq $d.Pend "busy"}}
+				{{template "vpn64-pendconf" (dict "V" .)}}
 				{{else if $d.NoEndpoint}}
 				<div class="alert alert-warning small mb-0" id="vpn64-no-endpoint"><i class="bi bi-globe2"></i> {{.T "vpn64.device.no_endpoint"}} <a class="alert-link" href="/vpn64/settings">{{.T "vpn64.device.no_endpoint_link"}}</a></div>
 				{{else}}
@@ -64,6 +67,8 @@
 				<div class="alert alert-warning small mb-0">{{.T "vpn64.device.cloud_lost"}}</div>
 				{{else if or $d.CloudBusy (not $dv.CloudPeer)}}
 				<div class="small text-body-secondary d-flex align-items-center gap-2" id="vpn64-cloud-busy"><span class="vpn-dot wait"></span> {{.T "vpn64.device.cloud_busy"}}</div>
+				{{else if eq $d.CloudPend "busy"}}
+				{{template "vpn64-pendconf" (dict "V" .)}}
 				{{else if $d.CloudErr}}
 				<div class="alert alert-warning small mb-0">{{$d.CloudErr}}</div>
 				{{else if $d.CloudConfig}}

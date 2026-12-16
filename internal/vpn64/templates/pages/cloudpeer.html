@@ -3,12 +3,13 @@
 {{$p := $d.Peer}}
 {{$g := $d.Gateway}}
 {{template "vpn64-head" (dict "V" . "Tab" "cloud")}}
-<div data-vpn64-live="/vpn64/cloud/peers/{{$p.ID}}?live=1" data-vpn64-shape="{{$p.State}}">
+<div data-vpn64-live="/vpn64/cloud/peers/{{$p.ID}}?live=1" data-vpn64-shape="{{$d.Shape}}">
 <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
 	<a class="btn btn-sm btn-outline-secondary" href="/vpn64/cloud#gw-{{$g.ID}}"><i class="bi bi-arrow-left"></i> {{$g.Name}}</a>
 	<h2 class="h5 mb-0"><i class="bi {{if $p.S2S}}bi-buildings{{else}}bi-phone{{end}} text-body-secondary"></i> {{$p.Name}}</h2>
-	<span class="small d-inline-flex align-items-center gap-2" id="vpn64-peer-state" data-live><span class="vpn-dot {{$p.Dot}}"></span>{{template "vpn64-cstate" (dict "V" . "State" $p.State "Disabled" $p.Disabled)}}</span>
+	<span class="small d-inline-flex align-items-center gap-2" id="vpn64-peer-state" data-live><span class="vpn-dot {{$p.Dot}}"></span>{{template "vpn64-cstate" (dict "V" . "State" $p.State "Disabled" $p.Disabled "Busy" (eq $d.Pend "busy"))}}</span>
 </div>
+<div id="vpn64-pending" data-live>{{template "vpn64-pending" (dict "V" . "P" $d.Pend)}}</div>
 <div id="vpn64-jobs" data-live>{{template "vpn64-jobs" (dict "V" . "Jobs" $d.Jobs "ReadOnly" $d.ReadOnly)}}</div>
 
 <div class="row g-3">
@@ -20,6 +21,8 @@
 				<div class="small text-body-secondary">{{.T "vpn64.device.admin_only"}}</div>
 				{{else if $d.Busy}}
 				<div class="small text-body-secondary d-flex align-items-center gap-2" id="vpn64-peer-busy"><span class="vpn-dot wait"></span> {{.T "vpn64.cloud.peer_busy"}}</div>
+				{{else if eq $d.Pend "busy"}}
+				{{template "vpn64-pendconf" (dict "V" .)}}
 				{{else if $d.ConfigErr}}
 				<div class="alert alert-warning small mb-0">{{$d.ConfigErr}}</div>
 				{{else if $d.Config}}
@@ -48,17 +51,18 @@
 
 		<div class="card mb-3" id="vpn64-routing">
 			<div class="card-header"><i class="bi bi-signpost-split text-primary"></i> {{.T "vpn64.cloud.routing_title"}}</div>
-			<div class="card-body small">
+			<div class="card-body small" id="vpn64-peer-nets" data-live>
 				<div class="row g-3">
 					<div class="col-sm-6">
 						<div class="fw-semibold">{{.T "vpn64.cloud.routing_to"}}</div>
 						<div class="text-body-secondary mb-1">{{.T "vpn64.cloud.routing_to_hint"}}</div>
-						{{range $d.RoutesTo}}<div class="font-monospace{{if .Disabled}} text-body-secondary{{end}}">{{.Destination}}{{if .Disabled}} ({{$.T "vpn64.cloud.state.stopped"}}){{end}}</div>{{else}}<div class="text-body-secondary">–</div>{{end}}
+						{{range $d.RoutesTo}}<div class="font-monospace{{if .Disabled}} text-body-secondary{{end}}">{{.Destination}}{{if .Disabled}} ({{$.T "vpn64.cloud.state.stopped"}}){{end}}{{if ne .State "ready"}} {{template "vpn64-cstate" (dict "V" $ "State" .State)}}{{end}}</div>{{else}}<div class="text-body-secondary">–</div>{{end}}
 						<div class="font-monospace text-body-secondary">{{$p.IPv4}}{{if $p.IPv6}}, {{$p.IPv6}}{{end}}</div>
 					</div>
 					<div class="col-sm-6">
 						<div class="fw-semibold">{{.T "vpn64.cloud.routing_from"}}</div>
 						<div class="text-body-secondary mb-1">{{.T "vpn64.cloud.routing_from_hint"}}</div>
+						{{if eq $d.Pend "busy"}}<div class="mb-1">{{template "vpn64-cstate" (dict "V" . "State" "ready" "Busy" true)}}</div>{{end}}
 						{{range $d.Allowed}}<div class="font-monospace">{{.}}</div>{{else}}<div class="text-body-secondary">–</div>{{end}}
 						{{if eq $d.Follow "auto"}}<div class="text-success mt-1" id="vpn64-peer-follow"><i class="bi bi-arrow-repeat"></i> {{.T "vpn64.cloud.follow_auto"}}</div>
 						{{else if eq $d.Follow "manual"}}<div class="mt-1" id="vpn64-peer-follow"><span class="text-body-secondary">{{.T "vpn64.cloud.follow_manual"}}</span>

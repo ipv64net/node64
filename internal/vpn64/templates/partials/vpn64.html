@@ -43,6 +43,12 @@
      sieht dann oefter nach). */}}
 {{define "vpn64-cstate"}}{{if eq .State "deleting"}}<span class="badge text-bg-warning" data-vpn64-busy><span class="spinner-border vpn-spin" aria-hidden="true"></span> {{.V.T "vpn64.cloud.state.deleting"}}</span>{{else if or (ne .State "ready") .Busy}}<span class="badge text-bg-warning" data-vpn64-busy><span class="spinner-border vpn-spin" aria-hidden="true"></span> {{.V.T "vpn64.cloud.state.applying"}}</span>{{else if .Disabled}}<span class="badge text-bg-secondary">{{.V.T "vpn64.cloud.state.stopped"}}</span>{{else}}<span class="badge text-bg-success">{{.V.T "vpn64.cloud.state.ready"}}</span>{{end}}{{end}}
 
+{{/* Am CloudRouter laeuft noch etwas, das die Konfiguration aendert (pending.go). P = busy | stuck | leer. */}}
+{{define "vpn64-pending"}}{{if eq .P "busy"}}<div class="alert alert-warning small py-2 d-flex align-items-center gap-2" role="status" data-vpn64-busy><span class="spinner-border vpn-spin" aria-hidden="true"></span><span>{{.V.T "vpn64.cloud.pend_busy"}}</span></div>{{else if eq .P "stuck"}}<div class="alert alert-warning small py-2"><i class="bi bi-exclamation-triangle"></i> {{.V.T "vpn64.cloud.pend_stuck"}} <a class="alert-link" href="/vpn64/cloud#vpn64-jobs">{{.V.T "vpn64.cloud.pend_link"}}</a></div>{{end}}{{end}}
+
+{{/* ... an der Stelle von QR-Code und Konfiguration. */}}
+{{define "vpn64-pendconf"}}<div class="small text-body-secondary d-flex align-items-center gap-2"><span class="spinner-border vpn-spin text-warning" aria-hidden="true" data-vpn64-busy></span> {{.V.T "vpn64.cloud.pend_conf"}}</div>{{end}}
+
 {{/* Auftraege am CloudRouter. Jobs = []jobView. */}}
 {{define "vpn64-jobs"}}
 {{if .Jobs}}

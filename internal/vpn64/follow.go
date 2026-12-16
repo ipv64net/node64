@@ -42,6 +42,7 @@ func (m *Module) savePeersAuto(ctx context.Context, auto map[string]string) erro
 func (m *Module) setPeerAuto(ctx context.Context, peer, list string) error {
 	m.autoMu.Lock()
 	defer m.autoMu.Unlock()
+	delete(m.followSeen, peer) // beim naechsten Abgleich neu lesen
 	auto := m.peersAuto(ctx)
 	if list = normNets(list); list == auto[peer] {
 		return nil
@@ -51,7 +52,6 @@ func (m *Module) setPeerAuto(ctx context.Context, peer, list string) error {
 	} else {
 		auto[peer] = list
 	}
-	delete(m.followSeen, peer)
 	return m.savePeersAuto(ctx, auto)
 }
 

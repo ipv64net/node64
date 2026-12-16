@@ -826,6 +826,10 @@ func (m *Module) runJobsOnce(ctx context.Context) (wait time.Duration, more bool
 			_ = m.st.PruneJobs(ctx)
 			m.cloudDirty()
 			m.log.Info("cloud router job done", "id", j.ID, "kind", j.Kind)
+			select {
+			case m.driftWake <- struct{}{}:
+			default:
+			}
 			return 0, true
 		}
 		wait, err := m.doStep(ctx, c, key, &j, i)

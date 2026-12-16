@@ -1,5 +1,13 @@
 # VPN64 – Changelog
 
+## 0.20.0 – unreleased
+
+- Routing: home networks are now part of the routing table. *Add route* also offers *Home network – behind this Node64*, e.g. for another VLAN. The detected home network stays alongside it; *Detect home network again* brings it back if it was removed. So far the list in the settings replaced the detected network. Existing lists keep working unchanged.
+- Settings: the field for the home networks is gone; *Reachability* and *Requirements* are next to each other.
+- CloudRouter64: while a change is still being applied there, the affected peers and devices show a spinner instead of QR code and configuration until these are correct – also between two jobs. If it makes no progress, the configuration appears with a note. The overview shows the running change at the VPN gateway.
+- CloudRouter64: after a changed route Node64 updates its own peer and the AllowedIPs of the other peers immediately instead of waiting for the next minute.
+- Local API: `home` on `/api/vpn64/routing`, `home_nets_manual` in `/api/vpn64/status`, `pending` on the configuration of a device. The API now reports an existing route with 409 `route_exists` instead of 500, and an own network with 409 `own_network`.
+
 ## 0.19.1 – 2026-12-14
 
 - Fixed: the overview did not show the diagram when there was only the cloud connection to the CloudRouter64 – without a local VPN server and without a client connection only the list of gateways was shown. Now this Node64, the VPN gateway and the peers on the CloudRouter appear with lines and traffic.

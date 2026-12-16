@@ -355,21 +355,20 @@ func TestPages(t *testing.T) {
 
 	// Einstellungen
 	body = page("/vpn64/settings")
-	for _, want := range []string{`id="vpn64-prereq"`, `data-check="net_admin"`, `value="vpn.example.org"`, "192.168.178.0/24"} {
+	for _, want := range []string{`id="vpn64-prereq"`, `data-check="net_admin"`, `value="vpn.example.org"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("Einstellungen ohne %s", want)
 		}
 	}
-	post("/vpn64/settings", url.Values{"endpoint": {"vpn.example.org"}, "home_nets": {"kein netz"}})
-	if body = page("/vpn64/settings"); !strings.Contains(body, "alert-danger") {
-		t.Fatal("keine Meldung zu falschen Heimnetzen")
+	if strings.Contains(body, "home_nets") { // Heimnetze stehen in der Routing-Tabelle (homenets_test.go)
+		t.Fatal("Feld fuer Heimnetze noch in den Einstellungen")
 	}
-	post("/vpn64/settings", url.Values{"endpoint": {"neu.example.org"}, "home_nets": {"192.168.1.0/24, 192.168.2.0/24"}})
-	if nets := m.Nets(ctx); m.Endpoint(ctx) != "neu.example.org" || nets.Detected || len(nets.Home) != 2 {
+	if err := m.SetHomeNets(ctx, "192.168.1.0/24, 192.168.2.0/24"); err != nil {
+		t.Fatal(err)
+	}
+	post("/vpn64/settings", url.Values{"endpoint": {"neu.example.org"}})
+	if nets := m.Nets(ctx); m.Endpoint(ctx) != "neu.example.org" || nets.Detected || len(nets.Home) != 2 { // speichern laesst sie stehen
 		t.Fatalf("Einstellungen: %s %+v", m.Endpoint(ctx), nets)
-	}
-	if body = page("/vpn64/settings"); !strings.Contains(body, `value="192.168.1.0/24, 192.168.2.0/24"`) {
-		t.Fatal("Heimnetze stehen nicht im Formular")
 	}
 
 	// loeschen

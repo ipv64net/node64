@@ -13,7 +13,7 @@ import (
 
 // Arten einer Zeile der Routing-Tabelle.
 const (
-	RouteHome    = "home"    // Heimnetz: liegt an der Node an
+	RouteHome    = "home"    // Heimnetz: ermittelt oder von Hand eingetragen (homenets.go)
 	RouteVPN     = "vpn"     // VPN-Netz eines VPN-Servers
 	RouteDevice  = "device"  // Netz hinter einem Geraet an einem VPN-Server (von Hand)
 	RouteGateway = "gateway" // Netz des Gateways am CloudRouter
@@ -32,6 +32,7 @@ type RouteRow struct {
 	Peer   string // Kennung des Peers (RoutePeer)
 	Router string // CloudRouter (RouteGateway, RoutePeer, RouteCloud)
 	Manual bool   // von Hand gesetzt (laesst sich entfernen)
+	Drop   bool   // RouteHome: laesst sich herausnehmen (auch ein ermitteltes, solange ein anderes bleibt)
 	State  string // LocalOn, LocalOff, LocalPaused, LocalConfirm, LocalRejected
 	Why    string
 	Routed bool // RouteCloud: der CloudRouter kennt den Weg
@@ -46,7 +47,11 @@ func (m *Module) RoutingTable(ctx context.Context) ([]RouteRow, error) {
 	}
 	var out []RouteRow
 	nets := m.Nets(ctx)
-	for _, p := range append(append([]netip.Prefix{}, nets.Home...), nets.Global6...) {
+	for _, p := range nets.Home {
+		own := containsPrefix(nets.HomeOwn, p)
+		out = append(out, RouteRow{Net: p, Kind: RouteHome, State: LocalOn, Manual: own, Drop: own || len(nets.Home) > 1})
+	}
+	for _, p := range nets.Global6 {
 		out = append(out, RouteRow{Net: p, Kind: RouteHome, State: LocalOn})
 	}
 	byUID := map[string]Server{}

@@ -268,7 +268,7 @@ func (m *Module) apiStatus(w http.ResponseWriter, r *http.Request) {
 	docker, rulesErr := m.last.Docker, m.last.Rules
 	m.mu.Unlock()
 	out := map[string]any{"ready": p.Ready(), "supported": p.Supported, "checks": checks, "endpoint": m.Endpoint(r.Context()), "home_nets": home,
-		"home_nets_detected": nets.Detected, "docker_forward": docker, "servers": servers}
+		"home_nets_detected": nets.Detected, "home_nets_manual": prefixStrings(nets.HomeOwn), "docker_forward": docker, "servers": servers}
 	if rulesErr != nil {
 		out["rules_error"] = rulesErr.Error()
 	}
@@ -565,12 +565,16 @@ func (m *Module) apiDeviceConfig(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(conf))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"uid": d.UID, "name": d.Name, "has_private_key": d.PrivateKey != "", "config": conf})
+	out := map[string]any{"uid": d.UID, "name": d.Name, "has_private_key": d.PrivateKey != "", "config": conf}
+	if m.devicePending(r.Context(), d, cloud) { // am CloudRouter laeuft noch etwas: die Konfiguration aendert sich gleich
+		out["pending"] = true
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 type settingsIn struct {
 	Endpoint *string `json:"endpoint"`
-	HomeNets *string `json:"home_nets"` // Liste mit Komma oder Leerzeichen; leer = ermitteln
+	HomeNets *string `json:"home_nets"` // Liste mit Komma oder Leerzeichen; leer = ermitteln, "auto" darin = die ermittelten dazu
 }
 
 func (m *Module) apiSettings(w http.ResponseWriter, r *http.Request) {
@@ -751,6 +755,14 @@ func (m *Module) cloudFail(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "uplink_exists"})
 	case errors.Is(err, ErrNoUplink), errors.Is(err, ErrCloudUnknown):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error(), "code": "not_found"})
+	case errors.Is(err, ErrRouteDup):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "route_exists"})
+	case errors.Is(err, ErrLocalOwn):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "own_network"})
+	case errors.Is(err, ErrHomeKnown):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "home_net_known"})
+	case errors.Is(err, ErrHomeLast):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error(), "code": "home_net_last"})
 	default:
 		var ae *ipv64api.APIError
 		if errors.As(err, &ae) {
@@ -846,12 +858,13 @@ func (m *Module) apiRouting(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"routes": out})
 }
 
-// routingIn: eine Route von Hand - zu einem Geraet an einem VPN-Server ("device"), ueber einen Peer am CloudRouter
+// routingIn: eine Route von Hand - ein Heimnetz ("home": true), zu einem Geraet an einem VPN-Server ("device"), ueber einen Peer am CloudRouter
 // ("peer": legt die Route am CloudRouter an) oder, ohne beides, in die Cloud-Verbindung.
 type routingIn struct {
 	Network string `json:"network"`
 	Device  string `json:"device"`
 	Peer    string `json:"peer"`
+	Home    bool   `json:"home"`
 }
 
 func (m *Module) apiRoutingAdd(w http.ResponseWriter, r *http.Request) {
@@ -861,6 +874,13 @@ func (m *Module) apiRoutingAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	switch {
+	case in.Home:
+		p, err := m.AddHomeNet(ctx, in.Network)
+		if err != nil {
+			m.cloudFail(w, err)
+			return
+		}
+		m.audit(r, "vpn64.settings", p.String(), "home_net_add")
 	case in.Device != "":
 		d, p, err := m.AddDeviceRoute(ctx, in.Device, in.Network)
 		if err != nil {
@@ -898,7 +918,11 @@ func (m *Module) apiRoutingDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var err error
-	if in.Device != "" {
+	if in.Home {
+		if err = m.RemoveHomeNet(r.Context(), in.Network); err == nil {
+			m.audit(r, "vpn64.settings", in.Network, "home_net_delete")
+		}
+	} else if in.Device != "" {
 		var d Device
 		if d, err = m.RemoveDeviceRoute(r.Context(), in.Device, in.Network); err == nil {
 			m.audit(r, "vpn64.device_save", d.Name, "route_delete="+in.Network)
