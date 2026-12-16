@@ -163,10 +163,9 @@ func TestPendingForgets(t *testing.T) {
 	}
 }
 
-// TestDriftDoesNotBlockPages: waehrend der Abgleich bei ipv64 nachfragt, warten die Seiten nicht auf ihn. Wer einen Peer
-// in dieser Zeit von Hand einstellt, behaelt seine Liste.
-func TestDriftDoesNotBlockPages(t *testing.T) {
-	c, _, _, tablet := pendSetup(t)
+// slowDrift startet einen Abgleich, der bei der Abfrage des Peers stehen bleibt; done laesst ihn zu Ende laufen.
+func slowDrift(t *testing.T, c *cloudTest, peer string) (done func()) {
+	t.Helper()
 	ctx := context.Background()
 	m := c.m
 	target, err := url.Parse(c.srv.URL)
@@ -177,26 +176,36 @@ func TestDriftDoesNotBlockPages(t *testing.T) {
 	var hold atomic.Bool
 	asked, release := make(chan struct{}), make(chan struct{})
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/peers/"+tablet) && hold.CompareAndSwap(true, false) {
+		if r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/peers/"+peer) && hold.CompareAndSwap(true, false) {
 			close(asked)
 			<-release
 		}
 		base.ServeHTTP(w, r)
 	}))
-	defer slow.Close()
+	t.Cleanup(slow.Close)
 	c.key.c = ipv64api.NewClient(slow.URL, "test")
 	m.Cloud(ctx, true)
 	m.autoMu.Lock()
 	m.followSeen = nil // wie nach einem Neustart: alle Peers neu lesen
 	m.autoMu.Unlock()
 	hold.Store(true)
-	done := make(chan struct{})
-	go func() { defer close(done); m.uplinkDrift(ctx) }()
+	end := make(chan struct{})
+	go func() { defer close(end); m.uplinkDrift(ctx) }()
 	select {
 	case <-asked:
 	case <-time.After(5 * time.Second):
 		t.Fatal("der Abgleich fragt den Peer nicht ab")
 	}
+	return func() { close(release); <-end }
+}
+
+// TestDriftDoesNotBlockPages: waehrend der Abgleich bei ipv64 nachfragt, warten die Seiten nicht auf ihn. Wer einen Peer
+// in dieser Zeit von Hand einstellt, behaelt seine Liste.
+func TestDriftDoesNotBlockPages(t *testing.T) {
+	c, _, _, tablet := pendSetup(t)
+	ctx := context.Background()
+	m := c.m
+	done := slowDrift(t, c, tablet)
 	page := make(chan error, 1)
 	go func() { m.loadPend(ctx); page <- m.setPeerAuto(ctx, tablet, "") }()
 	select {
@@ -207,9 +216,31 @@ func TestDriftDoesNotBlockPages(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Error("die Seite wartet auf den Abgleich")
 	}
-	close(release)
-	<-done
+	done()
 	if got := m.peersAuto(ctx)[tablet]; got != "" {
 		t.Fatalf("von Hand eingestellter Peer folgt wieder: %q", got)
+	}
+}
+
+// TestDriftOutdated: stellt ein Auftrag den Peer um, waehrend ein Abgleich noch liest, haelt der das nicht fuer eine
+// Aenderung von Hand - der Peer folgt weiter dem Routing.
+func TestDriftOutdated(t *testing.T) {
+	c, router, buero, tablet := pendSetup(t)
+	ctx := context.Background()
+	m := c.m
+	done := slowDrift(t, c, tablet)
+	if _, err := m.CloudAddRoute(ctx, "admin", router, RouteInput{Destination: "192.168.50.0/24", Peer: buero, Distance: 1}); err != nil {
+		t.Fatal(err)
+	}
+	c.run(3 * time.Second)
+	_, g, _ := m.Cloud(ctx, true).Peer(tablet)
+	want := peerWant(m.CloudPeek(ctx).Router(router), g, tablet)
+	// der Auftrag hat den Peer bei ipv64 schon umgestellt, aber noch nicht vermerkt
+	if err := m.setAllowed(ctx, c.key.c, c.key.key, tablet, want); err != nil {
+		t.Fatal(err)
+	}
+	done()
+	if m.peersAuto(ctx)[tablet] == "" {
+		t.Fatal("der Peer folgt dem Routing nicht mehr")
 	}
 }

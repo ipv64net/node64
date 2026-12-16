@@ -159,7 +159,7 @@ func (m *Module) peersDrift(ctx context.Context, row UplinkRow, r *CloudRouter, 
 			found = append(found, result{id: p.ID, name: p.Name, want: want, was: auto[p.ID], managed: managed, have: crAllowed(full)})
 		}
 	}
-	steps, names := m.peersApply(ctx, func(auto map[string]string) (steps []Step, names []string, dirty bool) {
+	steps, names := m.peersApply(ctx, before, func(auto map[string]string) (steps []Step, names []string, dirty bool) {
 		for _, f := range found {
 			if !f.managed && auto[f.id] != f.was { // inzwischen von Hand umgestellt
 				continue
@@ -192,10 +192,14 @@ func (m *Module) peersDrift(ctx context.Context, row UplinkRow, r *CloudRouter, 
 }
 
 // peersApply traegt das Ergebnis eines Abgleichs in die Liste der folgenden Peers ein (unter autoMu) und raeumt Eintraege
-// geloeschter Peers weg.
-func (m *Module) peersApply(ctx context.Context, f func(auto map[string]string) ([]Step, []string, bool)) ([]Step, []string) {
+// geloeschter Peers weg. Kam seit dem Beginn (before) ein Auftrag dazu, ist das Gelesene ueberholt und zaehlt nicht: Ein
+// Peer, den dieser Auftrag gerade umgestellt hat, saehe sonst aus wie von Hand geaendert und folgte dem Routing nicht mehr.
+func (m *Module) peersApply(ctx context.Context, before int64, f func(auto map[string]string) ([]Step, []string, bool)) ([]Step, []string) {
 	m.autoMu.Lock()
 	defer m.autoMu.Unlock()
+	if last, err := m.st.LastJob(ctx); err != nil || last != before {
+		return nil, nil
+	}
 	if m.followSeen == nil {
 		m.followSeen = map[string]string{}
 	}
