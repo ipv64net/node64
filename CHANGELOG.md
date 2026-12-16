@@ -4,6 +4,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+## 1.7.29 – 2026-12-16
+
 - VPN64: Die Dashboard-Karte zeigt jetzt auch Cloud-Verbindung, Anzahl und Verkehr der CloudRouter64 und den Gesamtverkehr. Im Menü pulsiert ein grüner Punkt neben VPN64, solange etwas verbunden ist.
 - VPN64: Behoben – bei vielen CloudRouter-Anfragen in kurzer Zeit lehnte ipv64.net einzelne ab (HTTP 429); Node64 hält jetzt selbst Abstand zur Grenze.
 - VPN64: Hat der CloudRouter64 mehrere VPN Gateways, stehen die Netze aller Gateways von selbst im Routing – je Gateway eine Zeile mit seinem Namen, einzeln abschaltbar. Eine neue Spalte *Gateway* nennt für jedes Netz den nächsten Halt.

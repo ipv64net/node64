@@ -1,6 +1,6 @@
 # Changes – PROXY64
 
-## 1.60.0 – unreleased
+## 1.60.0 – 2026-12-16
 
 ### New
 - Access lists for streams, TCP and UDP: the IP rules of the list apply, including DNS names, `self` and IPv6 /64, as for proxy hosts. The visitor's real address is checked, via CDN64 too and – if the proxy in front is entered under Settings → Ports – from the PROXY protocol. A change to the list applies to new connections without restarting the stream. Streams have no login: lists that require one cannot be selected; if a login is added later, the stream rejects everything and shows that (forum 4974).

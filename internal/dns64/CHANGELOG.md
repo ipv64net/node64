@@ -1,6 +1,6 @@
 # Änderungen – DNS64
 
-## 1.47.0 – unveröffentlicht
+## 1.47.0 – 2026-12-16
 
 ### Neu
 - Ganze TLDs sperren: `||zip^`, `||*.zip^` und `*.zip` sperren alle Namen unter `.zip` – in „Eigene Filterregeln“ und in Blocklisten, auch Punycode- und internationale TLDs. Ein einzelnes Wort in einer Domain- oder hosts-Liste („zip“, „0.0.0.0 zip“) sperrt weiterhin keine TLD (#340).

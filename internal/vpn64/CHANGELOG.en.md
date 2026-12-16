@@ -1,16 +1,16 @@
 # VPN64 – Changelog
 
-## 0.24.0 – unreleased
+## 0.24.0 – 2026-12-16
 
 - Dashboard: the VPN64 card also shows whether this Node64 is connected to the CloudRouter64, the number of CloudRouters, their traffic (with the limit of the account class), connected VPN client connections and the total traffic across all tunnels of this Node64.
 - Menu: a green dot pulses next to *VPN64* as soon as something is connected to this Node64 – a device, a VPN client connection or the cloud connection. If nothing is connected, there is no dot.
 
-## 0.23.2 – unreleased
+## 0.23.2 – 2026-12-16
 
 - Routing: the routing table of this Node64 has its own column *Gateway* with the next hop – the address the node sends the packet to. For everything behind the cloud connection this is the node's own VPN gateway, also for the networks of other gateways and peers; networks attached to the node show *direct*.
 - Local API and AI interface: `next_hop` and `direct` on `/api/vpn64/routing`.
 
-## 0.23.0 – unreleased
+## 0.23.0 – 2026-12-16
 
 - CloudRouter64: if the CloudRouter has several VPN gateways, Node64 now adds the networks of all gateways to the routing by itself (IPv4 and IPv6) – so far only the network of the gateway the node is connected to. When a gateway is added, removed or changes its network, the node follows. Peers on the other gateways therefore reach the announced home network, too.
 - CloudRouter64: peers that follow the routing, cloud profiles with *Home network and networks on the CloudRouter* and the default for new peers also contain the networks of all gateways. Devices need their configuration again afterwards. Lists set by hand stay as they are.
@@ -20,19 +20,19 @@
 - Fixed: when disconnecting the cloud connection, a job *Update cloud connection* could be left behind as failed (“Peer not found”) if the sync was just running.
 - Local API: `gateway` on `/api/vpn64/routing` and `/api/vpn64/uplink/networks`.
 
-## 0.22.0 – unreleased
+## 0.22.0 – 2026-12-16
 
 - VPN client: the node can relay between the networks of two remote sides. Each connection has the switch *Forward traffic to other remote sides* (off by default); it applies when both connections have it, and only between the networks entered and routed there (#337).
 - VPN client: the connection shows which networks the other side needs in its AllowedIPs for this. On the tab *Routing* the forwarding has its own row.
 - Local API and AI interface: `transit` on `/api/vpn64/clients` and `/api/vpn64/routing`.
 
-## 0.21.0 – unreleased
+## 0.21.0 – 2026-12-16
 
 - Traffic: Node64 now counts traffic permanently – per device, per client connection and for the cloud connection. So far it went back to 0 as soon as the peer was created anew in the kernel (device off and on, VPN server stopped, cloud connection disconnected, host restarted). Counting starts with this version.
 - Overview: two new cards *Received in total* and *Sent in total* over all tunnels of this Node64, with the date counting started. Deleted devices and connections stay in the total. Traffic passing from one tunnel into another counts in both.
 - Local API and AI interface: `rx_total_bytes`, `tx_total_bytes` and `traffic`; Prometheus: `node64_vpn64_traffic_receive_bytes_total` and `node64_vpn64_traffic_transmit_bytes_total`.
 
-## 0.20.0 – unreleased
+## 0.20.0 – 2026-12-16
 
 - Routing: home networks are now part of the routing table. *Add route* also offers *Home network – behind this Node64*, e.g. for another VLAN. The detected home network stays alongside it; *Detect home network again* brings it back if it was removed. So far the list in the settings replaced the detected network. Existing lists keep working unchanged.
 - Settings: the field for the home networks is gone; *Reachability* and *Requirements* are next to each other.

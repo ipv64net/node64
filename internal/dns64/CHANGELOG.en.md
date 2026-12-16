@@ -1,6 +1,6 @@
 # Changes – DNS64
 
-## 1.47.0 – unreleased
+## 1.47.0 – 2026-12-16
 
 ### New
 - Block whole TLDs: `||zip^`, `||*.zip^` and `*.zip` block every name under `.zip` – in “Custom filter rules” and in blocklists, including punycode and internationalised TLDs. A single word in a domain or hosts list (“zip”, “0.0.0.0 zip”) still never blocks a TLD (#340).

@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+## 1.7.29 – 2026-12-16
+
 - VPN64: the dashboard card now also shows the cloud connection, number and traffic of the CloudRouter64 and the total traffic. In the menu a green dot pulses next to VPN64 while something is connected.
 - VPN64: fixed – with many CloudRouter requests in a short time ipv64.net rejected some of them (HTTP 429); Node64 now keeps its distance to the limit itself.
 - VPN64: if the CloudRouter64 has several VPN gateways, the networks of all gateways are part of the routing by themselves – one row per gateway with its name, each can be switched off. A new column *Gateway* shows the next hop for every network.

@@ -1,6 +1,6 @@
 # Änderungen – DynDNS-Updater
 
-## 1.7.4 – unveröffentlicht
+## 1.7.4 – 2026-12-16
 
 ### Geändert
 - Der Hinweis bei DS-Lite und CGNAT verweist als Lösung jetzt auf CDN64 (Tunnel ohne Portfreigabe) statt auf den bisherigen ipv64 Portmapper.

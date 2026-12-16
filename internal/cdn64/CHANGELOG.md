@@ -1,6 +1,6 @@
 # Änderungen – PROXY64
 
-## 1.60.0 – unveröffentlicht
+## 1.60.0 – 2026-12-16
 
 ### Neu
 - Zugriffslisten für Streams, TCP und UDP: Es gelten die IP-Regeln der Liste, auch DNS-Namen, `self` und IPv6-/64, wie bei den Proxy-Hosts. Geprüft wird die echte Adresse des Besuchers, auch über CDN64 und – wenn der Proxy davor unter Einstellungen → Ports eingetragen ist – aus dem PROXY-Protokoll. Eine Änderung der Liste gilt ohne Neustart des Streams für neue Verbindungen. Eine Anmeldung gibt es bei Streams nicht: Listen, die sie verlangen, lassen sich nicht wählen; kommt die Anmeldung später dazu, weist der Stream alles ab und zeigt das an (Forum 4974).
