@@ -2380,7 +2380,7 @@
       "ok": "Path to the internet checked: no sign of CGNAT or DS-Lite.",
       "link_article": "What is CGNAT?",
       "link_faq": "FAQ: DS-Lite and CG-NAT",
-      "link_portmapper": "Solution: ipv64 Portmapper"
+      "link_cdn64": "Solution: CDN64 (tunnel without port forwarding)"
     },
     "api": {
       "title": "ipv64 access",

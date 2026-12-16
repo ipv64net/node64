@@ -1,5 +1,11 @@
 # Monitor64 – Changes
 
+## 0.1.36 – unreleased
+
+Fixed:
+
+- Proxmox VE, PBS and Mail Gateway: the CPU load in the graph kept dropping to 0 % for a moment (#338). When Proxmox starts a new worker process internally, its first query reports 0. Node64 now discards that value; for VMs and containers 0 % only counts once the next query confirms it.
+
 ## 0.1.35 – 2026-12-15
 
 Fixed:

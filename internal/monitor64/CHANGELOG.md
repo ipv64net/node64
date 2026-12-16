@@ -1,5 +1,11 @@
 # Monitor64 – Änderungen
 
+## 0.1.36 – unveröffentlicht
+
+Behoben:
+
+- Proxmox VE, PBS und Mail Gateway: Die CPU-Last fiel im Graphen immer wieder kurz auf 0 % (#338). Startet Proxmox intern einen neuen Arbeitsprozess, meldet dessen erste Abfrage 0. Node64 verwirft diesen Wert jetzt; bei VMs und Containern gilt 0 % erst, wenn die nächste Abfrage es bestätigt.
+
 ## 0.1.35 – 2026-12-15
 
 Behoben:

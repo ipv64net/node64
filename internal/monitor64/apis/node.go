@@ -48,9 +48,13 @@ type fsUsage struct {
 func nodeServices(st nodeStatus) []model.Service {
 	var out []model.Service
 	cpus := float64(st.CPUInfo.CPUs)
-	cpu := model.Service{Key: "cpu", Name: "CPU", Kind: "cpu", Default: true,
-		Metrics: []model.Metric{{Name: "util", Value: round2(float64(st.CPU) * 100), Unit: "%", Rule: model.RuleCPU},
-			{Name: "iowait", Value: round2(float64(st.Wait) * 100), Unit: "%"}}}
+	cpu := model.Service{Key: "cpu", Name: "CPU", Kind: "cpu", Default: true}
+	// Beides genau 0 ist keine Messung (#338): Proxmox rechnet die Last aus zwei Abfragen desselben Arbeitsprozesses,
+	// ein frisch gestarteter antwortet beim ersten Mal mit 0. Dann fehlt der Wert in dieser Runde (letzter Stand gilt).
+	if st.CPU != 0 || st.Wait != 0 {
+		cpu.Metrics = []model.Metric{{Name: "util", Value: round2(float64(st.CPU) * 100), Unit: "%", Rule: model.RuleCPU},
+			{Name: "iowait", Value: round2(float64(st.Wait) * 100), Unit: "%"}}
+	}
 	if cpus > 0 {
 		cpu.Text = model.T("monitor64.txt.cores", "n", fmt.Sprintf("%.0f", cpus))
 	}

@@ -1032,8 +1032,13 @@ func (p *PVE) guestService(it guestItem, cfg guestCfg, cfgKnown bool) model.Serv
 	}
 	s.Metrics = append(s.Metrics, model.Metric{Name: "running", Value: run}, model.Metric{Name: "locked", Value: locked})
 	if running {
-		s.Metrics = append(s.Metrics, model.Metric{Name: "cpu", Value: round2(float64(g.CPU) * 100), Unit: "%", Rule: model.RuleCPU})
-		parts = append(parts, fmt.Sprintf("CPU %.0f %%", float64(g.CPU)*100))
+		prev := p.counters[it.key]
+		// Wie bei der Node (#338): die erste Abfrage eines neuen Arbeitsprozesses von Proxmox liefert 0. Ein Gast kann
+		// aber wirklich nichts tun, darum gilt 0 ab der zweiten Runde in Folge.
+		if g.CPU != 0 || prev != nil && prev.v["cpu"] == 0 {
+			s.Metrics = append(s.Metrics, model.Metric{Name: "cpu", Value: round2(float64(g.CPU) * 100), Unit: "%", Rule: model.RuleCPU})
+			parts = append(parts, fmt.Sprintf("CPU %.0f %%", float64(g.CPU)*100))
+		}
 		if mx := float64(g.MaxMem); mx > 0 {
 			rule := model.RuleMem
 			if isQEMU { // Proxmox zaehlt bei VMs den Cache des Gastes mit: eigene Regel, im Standard ohne Schwelle
@@ -1047,8 +1052,7 @@ func (p *PVE) guestService(it guestItem, cfg guestCfg, cfgKnown bool) model.Serv
 			s.Metrics = append(s.Metrics, model.Metric{Name: "disk", Value: pct(float64(g.Disk), mx), Unit: "%", Rule: model.RuleFS, Max: mx})
 			parts = append(parts, model.T("monitor64.txt.disk_pct", "v", fmt.Sprintf("%.0f", pct(float64(g.Disk), mx))))
 		}
-		prev := p.counters[it.key]
-		cur := &counter{t: now, v: map[string]float64{"netin": float64(g.NetIn), "netout": float64(g.NetOut),
+		cur := &counter{t: now, v: map[string]float64{"cpu": float64(g.CPU), "netin": float64(g.NetIn), "netout": float64(g.NetOut),
 			"diskread": float64(g.DiskRead), "diskwrite": float64(g.DiskWrite), "uptime": float64(g.Uptime)}}
 		if prev != nil && float64(g.Uptime) < prev.v["uptime"] {
 			prev = nil // neu gestartet: Zaehler von vorn
