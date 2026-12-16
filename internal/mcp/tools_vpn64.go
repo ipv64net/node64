@@ -21,7 +21,7 @@ func vpn64Tools() []Tool {
 			Schema: schema(nil, pStr("server", "Only this VPN server (name or uid).", 64), pBool("connected_only", "Only devices that are connected right now.")),
 			Run:    vpn64Overview},
 		{Name: "vpn64_routing", Area: AreaVPN64, Title: "VPN64 routing",
-			Desc:   "Routing table of this node for VPN64: where it sends which network (home network, VPN networks, networks behind a device, networks behind a client connection, the gateway network and networks behind peers of the CloudRouter, routes set by hand) with state and reason, what this node does with the routes of the CloudRouter, and the routes the home router needs with the result of the last check.",
+			Desc:   "Routing table of this node for VPN64: where it sends which network (home network, VPN networks, networks behind a device, networks behind a client connection, the gateway network and networks behind peers of the CloudRouter, routes set by hand) with state and reason, forwarding between client connections, what this node does with the routes of the CloudRouter, and the routes the home router needs with the result of the last check.",
 			Schema: noArgs, Run: vpn64Routing},
 		{Name: "vpn64_cloud", Area: AreaVPN64, Title: "CloudRouter64",
 			Desc:   "CloudRouter64 of the ipv64.net account as Node64 last read it: account limits and traffic, cloud routers with their VPN gateways, peers (address, connected, last handshake, traffic, whether their AllowedIPs follow the routing), routes and public IPs, and the jobs Node64 runs on the CloudRouter (queued, running, failed). No keys, no peer configurations. Objects are given by name; a change through the REST API needs their ids from GET /api/vpn64/cloud.",
@@ -121,7 +121,7 @@ func vpn64Overview(c *call, a map[string]any) (map[string]any, error) {
 		clients := []any{}
 		for _, e := range asArr(co["clients"]) {
 			x := asObj(e)
-			o := pick(x, "uid", "interface", "endpoint", "address", "enabled", "nat", "hide_own_networks", "keepalive", "mtu", "has_preshared_key", "connected", "last_handshake", "rx_bytes", "tx_bytes", "rx_total_bytes", "tx_total_bytes", "error")
+			o := pick(x, "uid", "interface", "endpoint", "address", "enabled", "nat", "hide_own_networks", "transit", "keepalive", "mtu", "has_preshared_key", "connected", "last_handshake", "rx_bytes", "tx_bytes", "rx_total_bytes", "tx_total_bytes", "error")
 			o["name"] = clean(str(x, "name"), 64)
 			o["networks"] = pickList(x["networks"], 50, "network", "state", "reason")
 			clients = append(clients, o)
@@ -144,6 +144,19 @@ func vpn64Routing(c *call, _ map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	out := obj{"routes": pickList(ro["routes"], 500, "network", "kind", "state", "via", "via_detail", "reason", "device", "manual", "routed")}
+	if list := asArr(ro["transit"]); len(list) > 0 { // Weiterleitung zwischen Client-Verbindungen
+		pairs := []any{}
+		for _, e := range list {
+			p := asObj(e)
+			o := pick(p, "state", "reason")
+			for _, k := range []string{"a", "b"} {
+				x := asObj(p[k])
+				o[k] = obj{"name": clean(str(x, "name"), 64), "networks": x["networks"]}
+			}
+			pairs = append(pairs, o)
+		}
+		out["forwarding_between_clients"] = pairs
+	}
 	if ho, err := c.getObj("/api/vpn64/routes", nil); err == nil { // was der Router zu Hause braucht
 		home := pick(ho, "checked", "router", "port")
 		home["routes"] = pickList(ho["routes"], 100, "network", "gateway", "server", "state", "reason")

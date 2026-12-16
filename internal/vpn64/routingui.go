@@ -35,6 +35,7 @@ type routingData struct {
 	ReadOnly   bool
 	Bridge     bool
 	Rows       []RouteRow
+	Transit    []TransitPair  // Weiterleitung zwischen Client-Verbindungen
 	Devices    []viaOpt       // Geraete mit einem Peer an einem VPN-Server
 	Peers      []viaOpt       // andere Peers am CloudRouter der Cloud-Verbindung
 	Uplink     bool           // die Cloud-Verbindung steht zur Wahl
@@ -55,6 +56,9 @@ func (m *Module) routingData(r *http.Request) routingData {
 		m.logErr("routing table", err)
 	}
 	d.Rows = rows
+	if d.Transit, err = m.Transit(ctx); err != nil {
+		m.logErr("transit not readable", err)
+	}
 	d.HomeFixed = !m.Nets(ctx).Detected && !d.Bridge
 	if servers, devices, _, _, err := m.direct(ctx); err == nil {
 		byUID := map[string]Server{}
@@ -95,7 +99,7 @@ func (m *Module) routingData(r *http.Request) routingData {
 			}
 		}
 	}
-	d.Shape = d.Cloud.Shape + "|" + strconv.Itoa(len(d.Rows))
+	d.Shape = d.Cloud.Shape + "|" + strconv.Itoa(len(d.Rows)+len(d.Transit))
 	return d
 }
 

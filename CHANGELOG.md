@@ -4,6 +4,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- VPN64: Die Node kann Verkehr zwischen zwei VPN-Client-Verbindungen weiterleiten – je Verbindung ein Schalter, Standard aus (#337).
 - VPN64: Gesamtsumme des Verkehrs, die nach einem Neuaufbau der Verbindung nicht wieder bei 0 beginnt – zwei Karten in der Übersicht und die Summen je Gerät und Verbindung.
 - VPN64: Heimnetze trägst du jetzt direkt in der Routing-Tabelle ein (*Route hinzufügen* → *Heimnetz*), zusätzlich zum ermittelten Netz; in den Einstellungen entfällt das Feld.
 - VPN64: Läuft am CloudRouter64 noch eine Änderung, zeigen betroffene Peers und Geräte einen Spinner statt einer veralteten Konfiguration. Nach einer neuen Route sind die Peers schneller auf dem neuen Stand.

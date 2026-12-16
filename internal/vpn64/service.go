@@ -412,12 +412,15 @@ func (m *Module) Sync(ctx context.Context) {
 		ups = append(ups, *up)
 	}
 	var linkRules []*UplinkRules
+	for i := range links {
+		links[i].Accepted = acceptedNets(rated[links[i].UID])
+	}
 	for _, l := range links {
 		if !l.Enabled {
 			continue
 		}
-		l.Accepted = acceptedNets(rated[l.UID])
 		lu, lr := l.Kernel()
+		lr.Transit = transitTo(l, links)
 		if l.Hide { // eigene Netze gehen mit der Tunnel-Adresse der Node hinaus: die Gegenstelle braucht keine Route zurueck
 			lr.Hidden = ownNets(nets, servers)
 		}

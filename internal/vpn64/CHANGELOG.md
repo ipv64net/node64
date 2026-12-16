@@ -1,5 +1,11 @@
 # VPN64 – Änderungen
 
+## 0.22.0 – unveröffentlicht
+
+- VPN-Client: Die Node kann zwischen den Netzen zweier Gegenstellen vermitteln. Dafür gibt es je Verbindung den Schalter *Verkehr zu anderen Gegenstellen weiterleiten* (Standard aus); er gilt, wenn beide Verbindungen ihn haben, und nur zwischen den dort eingetragenen und gerouteten Netzen (#337).
+- VPN-Client: An der Verbindung steht, welche Netze die Gegenstelle dafür in ihren AllowedIPs braucht. Im Reiter *Routing* hat die Weiterleitung eine eigene Zeile.
+- Lokale API und KI-Schnittstelle: `transit` an `/api/vpn64/clients` und `/api/vpn64/routing`.
+
 ## 0.21.0 – unveröffentlicht
 
 - Verkehr: Node64 zählt den Verkehr jetzt dauerhaft – je Gerät, je Client-Verbindung und für die Cloud-Verbindung. Bisher stand er wieder auf 0, sobald der Peer im Kernel neu entstand (Gerät aus und an, VPN-Server gestoppt, Cloud-Verbindung getrennt, Neustart des Hosts). Gezählt wird ab dieser Version.

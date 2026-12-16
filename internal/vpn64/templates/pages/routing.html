@@ -73,6 +73,15 @@
 			{{else}}
 			<tr><td colspan="5" class="text-body-secondary ps-3">{{.T "vpn64.routing.none"}}</td></tr>
 			{{end}}
+			{{range $d.Transit}}
+			<tr data-transit="{{.A.UID}}-{{.B.UID}}" data-route-state="{{.State}}"{{if ne .State "on"}} class="text-body-secondary"{{end}}>
+				<td class="font-monospace ps-3">{{range .A.Nets}}<div>{{.}}</div>{{end}}<div><i class="bi bi-arrow-down-up" aria-hidden="true"></i></div>{{range .B.Nets}}<div>{{.}}</div>{{end}}</td>
+				<td><i class="bi bi-shuffle text-body-secondary"></i> {{$.T "vpn64.routing.transit"}}: <a class="text-reset text-decoration-none" href="/vpn64/client#cl-{{.A.UID}}">{{.A.Name}}</a> ↔ <a class="text-reset text-decoration-none" href="/vpn64/client#cl-{{.B.UID}}">{{.B.Name}}</a></td>
+				<td><span class="badge text-bg-light border">{{$.T "vpn64.routing.manual"}}</span></td>
+				<td>{{if eq .State "on"}}<span class="text-success text-nowrap"><i class="bi bi-check-circle-fill"></i> {{$.T "vpn64.routing.state_on"}}</span>{{else if eq .State "off"}}{{$.T "vpn64.routing.state_off"}}{{else}}<span class="text-danger">{{$.T "vpn64.routing.transit_nonets"}}</span>{{end}}</td>
+				<td></td>
+			</tr>
+			{{end}}
 		</tbody>
 	</table></div>
 	{{if and $d.HomeFixed (not $d.ReadOnly)}}

@@ -40,9 +40,11 @@
 					<dt class="col-5">{{$.T "vpn64.servers.traffic_total"}}</dt><dd class="col-7 font-monospace"><span title="{{$.T "vpn64.topo.traffic_in"}}"><i class="bi bi-arrow-down"></i> {{$.Bytes .Rx}}</span> <span title="{{$.T "vpn64.topo.traffic_out"}}"><i class="bi bi-arrow-up"></i> {{$.Bytes .Tx}}</span></dd>
 					<dt class="col-5">Keepalive</dt><dd class="col-7">{{if .Keepalive}}{{$.T "vpn64.client.keepalive_s" "n" .Keepalive}}{{else}}{{$.T "vpn64.client.keepalive_off"}}{{end}}</dd>
 					<dt class="col-5">NAT</dt><dd class="col-7 mb-0">{{if .NAT}}{{$.T "vpn64.direct.nat_on"}}{{else}}{{$.T "vpn64.direct.nat_off"}}{{end}}{{if .Hide}} · {{$.T "vpn64.client.hide_short"}}{{end}}</dd>
+					{{if .Transit}}<dt class="col-5">{{$.T "vpn64.client.transit_short"}}</dt><dd class="col-7 mb-0" data-cl-transit>{{if .TransitWith}}{{$.T "vpn64.client.transit_with" "names" (join .TransitWith ", ")}}{{else}}<span class="text-warning-emphasis">{{$.T "vpn64.client.transit_alone"}}</span>{{end}}</dd>{{end}}
 				</dl>
 			</div>
 		</div>
+		<div id="vpn64-cl-transit-{{.UID}}" data-live>{{if .TransitNeed}}<div class="alert alert-info small py-2 mt-3 mb-0"><i class="bi bi-info-circle"></i> {{$.T "vpn64.client.transit_need"}} <span class="font-monospace">{{join .TransitNeed ", "}}</span>. {{$.T "vpn64.client.transit_need_node"}}</div>{{end}}</div>
 		<div class="fw-semibold mt-3 mb-1">{{$.T "vpn64.client.nets"}}</div>
 		{{$c := .}}
 		<div id="vpn64-cl-nets-{{.UID}}" data-live>
@@ -79,6 +81,7 @@
 					<div class="col-6 col-md-3"><label class="form-label" for="vpn64-cl-mtu-{{.UID}}">MTU</label><input class="form-control form-control-sm" type="number" min="1280" max="1500" id="vpn64-cl-mtu-{{.UID}}" name="mtu" value="{{.MTU}}"><div class="form-text">{{$.T "vpn64.client.mtu_hint"}}</div></div>
 					<div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="vpn64-cl-nat-{{.UID}}" name="nat" value="1"{{if .NAT}} checked{{end}}><label class="form-check-label" for="vpn64-cl-nat-{{.UID}}">{{$.T "vpn64.client.nat"}}</label></div><div class="form-text">{{$.T "vpn64.client.nat_hint"}}</div></div>
 					<div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="vpn64-cl-hide-{{.UID}}" name="hide" value="1"{{if .Hide}} checked{{end}}><label class="form-check-label" for="vpn64-cl-hide-{{.UID}}">{{$.T "vpn64.client.hide"}}</label></div><div class="form-text">{{$.T "vpn64.client.hide_hint"}}</div></div>
+					<div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="vpn64-cl-transit-sw-{{.UID}}" name="transit" value="1"{{if .Transit}} checked{{end}}><label class="form-check-label" for="vpn64-cl-transit-sw-{{.UID}}">{{$.T "vpn64.client.transit"}}</label></div><div class="form-text">{{$.T "vpn64.client.transit_hint"}}</div></div>
 					<div class="col-12"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-check-lg"></i> {{$.T "common.save"}}</button></div>
 				</div>
 			</form>

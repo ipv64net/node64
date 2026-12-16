@@ -861,7 +861,27 @@ func (m *Module) apiRouting(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, e)
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"routes": out})
+	res := map[string]any{"routes": out}
+	pairs, err := m.Transit(r.Context())
+	if err != nil {
+		m.apiFail(w, err)
+		return
+	}
+	if len(pairs) > 0 { // Weiterleitung zwischen Client-Verbindungen
+		end := func(e TransitEnd) map[string]any {
+			return map[string]any{"client": e.UID, "name": e.Name, "networks": prefixStrings(e.Nets)}
+		}
+		list := make([]map[string]any, 0, len(pairs))
+		for _, p := range pairs {
+			e := map[string]any{"a": end(p.A), "b": end(p.B), "state": p.State}
+			if p.Why != "" {
+				e["reason"] = p.Why
+			}
+			list = append(list, e)
+		}
+		res["transit"] = list
+	}
+	writeJSON(w, http.StatusOK, res)
 }
 
 // routingIn: eine Route von Hand - ein Heimnetz ("home": true), zu einem Geraet an einem VPN-Server ("device"), ueber einen Peer am CloudRouter
@@ -1119,7 +1139,7 @@ func clientOut(s DirectSite) map[string]any {
 	}
 	out := map[string]any{"uid": s.UID, "name": s.Name, "interface": s.IfName, "endpoint": s.Endpoint, "address": s.Self, "addresses": s.SelfAddrs, "public_key": s.PublicKey,
 		"peer_public_key": s.PeerKey, "has_preshared_key": s.HasPSK, "keepalive": s.Keepalive, "mtu": s.MTU, "enabled": s.Enabled,
-		"nat": s.NAT, "hide_own_networks": s.Hide, "connected": s.Connected, "last_handshake": rfc(s.Last), "rx_bytes": s.Rx, "tx_bytes": s.Tx, "rx_total_bytes": s.Total.Rx, "tx_total_bytes": s.Total.Tx, "networks": nets}
+		"nat": s.NAT, "hide_own_networks": s.Hide, "transit": s.Transit, "connected": s.Connected, "last_handshake": rfc(s.Last), "rx_bytes": s.Rx, "tx_bytes": s.Tx, "rx_total_bytes": s.Total.Rx, "tx_total_bytes": s.Total.Tx, "networks": nets}
 	if s.Error != "" {
 		out["error"] = s.Error
 	}
@@ -1202,6 +1222,7 @@ func (m *Module) apiClientSave(w http.ResponseWriter, r *http.Request) {
 		Enabled   *bool   `json:"enabled"`
 		NAT       *bool   `json:"nat"`
 		Hide      *bool   `json:"hide_own_networks"`
+		Transit   *bool   `json:"transit"` // zu anderen Client-Verbindungen mit diesem Schalter weiterleiten
 		Confirm   string  `json:"confirm"`
 		Unconfirm string  `json:"unconfirm"`
 
@@ -1228,7 +1249,7 @@ func (m *Module) apiClientSave(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	l, err = m.ClientSave(r.Context(), uid, ClientEdit{Name: in.Name, Endpoint: in.Endpoint, Nets: in.Networks, Enabled: in.Enabled, NAT: in.NAT, Hide: in.Hide,
+	l, err = m.ClientSave(r.Context(), uid, ClientEdit{Name: in.Name, Endpoint: in.Endpoint, Nets: in.Networks, Enabled: in.Enabled, NAT: in.NAT, Hide: in.Hide, Transit: in.Transit,
 		Address: in.Address, Keepalive: in.Keepalive, MTU: in.MTU, PrivateKey: in.PrivateKey, PeerKey: in.PeerKey, PSK: in.PSK, NewKey: in.NewKey})
 	if err == nil && in.AddNet != "" {
 		l, _, err = m.ClientAddNet(r.Context(), uid, in.AddNet)

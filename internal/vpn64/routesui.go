@@ -48,18 +48,22 @@ type directView struct {
 	Error     string
 	Nets      []siteNetView
 	Connected bool
-	Client    bool   // Client-Verbindung aus einer eingefuegten Konfiguration
-	Hide      bool   // eigene Netze hinter der Tunnel-Adresse (NAT in den Tunnel)
-	Self      string // eigene Adresse im Tunnel
-	PeerKey   string
-	PublicKey string // eigener oeffentlicher Schluessel der Verbindung
-	HasPSK    bool
-	Keepalive int
-	MTU       int
-	SelfAddrs string // eigene Adressen im Tunnel (fuer das Formular)
-	Config    string // Konfiguration als Text, Schluessel verdeckt (nur Seite VPN-Client)
-	Routes    string // angenommene Netze, kurz (Karte der Uebersicht)
-	Rx, Tx    int64
+	Client    bool // Client-Verbindung aus einer eingefuegten Konfiguration
+	Hide      bool // eigene Netze hinter der Tunnel-Adresse (NAT in den Tunnel)
+	Transit   bool // Schalter "Verkehr zu anderen Gegenstellen weiterleiten" (nur Seite VPN-Client)
+	// ... womit gerade weitergeleitet wird und welche Netze die Gegenstelle dafuer in ihren AllowedIPs braucht
+	TransitWith []string
+	TransitNeed []string
+	Self        string // eigene Adresse im Tunnel
+	PeerKey     string
+	PublicKey   string // eigener oeffentlicher Schluessel der Verbindung
+	HasPSK      bool
+	Keepalive   int
+	MTU         int
+	SelfAddrs   string // eigene Adressen im Tunnel (fuer das Formular)
+	Config      string // Konfiguration als Text, Schluessel verdeckt (nur Seite VPN-Client)
+	Routes      string // angenommene Netze, kurz (Karte der Uebersicht)
+	Rx, Tx      int64
 }
 
 func toDirectView(s DirectSite) directView {
@@ -78,6 +82,7 @@ func toDirectView(s DirectSite) directView {
 		v.State, v.Dot = "fresh", dotWait
 	}
 	v.Client, v.Hide, v.Self, v.PeerKey, v.Rx, v.Tx = s.Client, s.Hide, s.Self, s.PeerKey, s.Total.Rx, s.Total.Tx
+	v.Transit = s.Transit
 	v.PublicKey, v.HasPSK, v.Keepalive, v.MTU, v.SelfAddrs = s.PublicKey, s.HasPSK, s.Keepalive, s.MTU, s.SelfAddrs
 	on := 0
 	for _, n := range s.Nets {

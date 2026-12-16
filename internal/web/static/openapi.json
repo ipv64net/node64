@@ -12200,6 +12200,66 @@
                 }
               }
             }
+          },
+          "transit": {
+            "type": "array",
+            "description": "Weiterleitung zwischen Client-Verbindungen, die beide den Schalter `transit` haben; fehlt, wenn es keine gibt",
+            "items": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "object",
+                  "properties": {
+                    "client": {
+                      "type": "string",
+                      "description": "Kennung der Client-Verbindung"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "networks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "angenommene Netze hinter der Gegenstelle"
+                    }
+                  }
+                },
+                "b": {
+                  "type": "object",
+                  "properties": {
+                    "client": {
+                      "type": "string",
+                      "description": "Kennung der Client-Verbindung"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "networks": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      },
+                      "description": "angenommene Netze hinter der Gegenstelle"
+                    }
+                  }
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "on",
+                    "off",
+                    "rejected"
+                  ],
+                  "description": "`off`: eine der Verbindungen ist ausgeschaltet"
+                },
+                "reason": {
+                  "type": "string",
+                  "description": "`nonets`: auf einer Seite ist kein passendes Netz angenommen"
+                }
+              }
+            }
           }
         },
         "description": "Routing-Tabelle dieser Node (Reiter Routing): wohin sie welches Netz schickt"
@@ -12365,6 +12425,10 @@
           "hide_own_networks": {
             "type": "boolean",
             "description": "eigene Netze gehen mit der Tunnel-Adresse der Node in den Tunnel (NAT): die Gegenstelle braucht keine Route zurück"
+          },
+          "transit": {
+            "type": "boolean",
+            "description": "Verkehr zu den Netzen anderer Client-Verbindungen weiterleiten, die diesen Schalter auch haben (Standard `false`). Nur zwischen den angenommenen Netzen beider Verbindungen; die Gegenstellen brauchen das jeweils andere Netz in ihren AllowedIPs."
           },
           "connected": {
             "type": "boolean"
@@ -39347,6 +39411,10 @@
                   },
                   "hide_own_networks": {
                     "type": "boolean"
+                  },
+                  "transit": {
+                    "type": "boolean",
+                    "description": "Verkehr zu den Netzen anderer Client-Verbindungen weiterleiten, die diesen Schalter auch haben (Standard `false`). Nur zwischen den angenommenen Netzen beider Verbindungen; die Gegenstellen brauchen das jeweils andere Netz in ihren AllowedIPs."
                   },
                   "confirm": {
                     "type": "string",

@@ -148,6 +148,7 @@ type ClientEdit struct {
 	Enabled  *bool
 	NAT      *bool // Verkehr von der Gegenstelle ins Heimnetz mit der Adresse der Node
 	Hide     *bool // eigene Netze im Tunnel hinter der Tunnel-Adresse der Node (NAT)
+	Transit  *bool // Verkehr zu anderen Client-Verbindungen mit diesem Schalter weiterleiten
 
 	Address    *string // eigene Adressen im Tunnel (IPv4 und/oder IPv6), durch Komma getrennt
 	Keepalive  *int    // Sekunden, 0 = aus
@@ -203,6 +204,9 @@ func (m *Module) ClientSave(ctx context.Context, uid string, in ClientEdit) (Lin
 	}
 	if in.Hide != nil {
 		l.Hide = *in.Hide
+	}
+	if in.Transit != nil {
+		l.Transit = *in.Transit
 	}
 	if in.Keepalive != nil {
 		if *in.Keepalive < 0 || *in.Keepalive > 3600 {

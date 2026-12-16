@@ -148,6 +148,7 @@ type UplinkRules struct {
 	Devices  []CloudDev     // eigene Geraete mit einem Peer am Gateway: fuer sie gilt ihre Auswahl
 	Hidden   []netip.Prefix // eigene Netze, die am Cloud Router nicht gemeldet sind: von dort mit der Tunnel-Adresse hinaus (NAT)
 	Portmap  bool           // Verkehr ueber ein Portmapping des CloudRouters (Absender = Adresse des Gateways) durchlassen
+	Transit  []TransitTo    // andere Client-Verbindungen, zu deren Netzen Verkehr weitergeleitet wird (transit.go)
 	Extra    []netip.Prefix // von Hand gemeldete Netze: auch dorthin darf Verkehr aus der Cloud-Verbindung
 	Iface    string         // Schnittstelle; leer = Cloud-Verbindung (n64cr0)
 }

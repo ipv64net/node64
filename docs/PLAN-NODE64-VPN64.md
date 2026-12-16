@@ -1605,3 +1605,14 @@ im Bridge-Netz.
   gälte sonst als Neuanfang und zählte doppelt. `Sync` liest vor dem Abgleich (danach sind entfernte Peers weg).
 - Geschrieben wird alle fünf Minuten, beim Beenden und nach dem Löschen. Gelöschte Geräte gehen in `gone/<server>` auf,
   gelöschte VPN-Server und Client-Verbindungen in `gone`; `up` (Cloud-Verbindung) bleibt über Trennen und Verbinden.
+
+### 19.22 Weiterleitung zwischen zwei Client-Verbindungen (VPN64 0.22.0, #337)
+
+Wunsch aus dem Issue #337, von Dennis am 2026-12-16 beauftragt. Der CloudRouter als Transitweg gehört nicht dazu.
+
+- Spalte `transit` (Migration `0009_transit.sql`), `transit.go`: je Paar von Verbindungen mit Schalter und angenommenen
+  Netzen eine Freigabe je Richtung, an Ein- und Ausgangsschnittstelle gebunden. Überschneidungen kann es nicht geben:
+  `directNets` nimmt jedes Netz nur hinter einer Verbindung an.
+- NAT: Die Regel „NAT ins Heimnetz“ maskiert alles, was nicht in dieselbe Schnittstelle zurückgeht, also auch
+  weitergeleiteten Verkehr. Deshalb steht davor je Paar eine eigene Regel nach dem Schalter *Eigene Netze hinter der
+  Tunnel-Adresse* der Verbindung, in die es geht (`masquerade` oder `accept`).
