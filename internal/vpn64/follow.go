@@ -120,15 +120,20 @@ func (m *Module) peersDrift(ctx context.Context, row UplinkRow, r *CloudRouter, 
 			dev[d.CloudPeer] = d
 		}
 	}
-	m.autoMu.Lock()
-	defer m.autoMu.Unlock()
-	if m.followSeen == nil {
-		m.followSeen = map[string]string{}
+	// Die Abfragen bei ipv64 laufen ohne autoMu: Sie koennen dauern (Tempo, 429), und die Seiten lesen unter derselben
+	// Sperre (pending.go). Was sich ergibt, gilt danach nur fuer Peers, die inzwischen niemand umgestellt hat.
+	type result struct {
+		id, name, want, was string // was: zuletzt selbst gesetzte AllowedIPs beim Nachsehen
+		managed             bool
+		have                string
 	}
-	auto := m.peersAuto(ctx)
-	dirty := false
-	var steps []Step
-	var names []string
+	m.autoMu.Lock()
+	auto, seen := m.peersAuto(ctx), make(map[string]string, len(m.followSeen))
+	for k, v := range m.followSeen {
+		seen[k] = v
+	}
+	m.autoMu.Unlock()
+	var found []result
 	for gi := range r.Gateways {
 		g := &r.Gateways[gi]
 		for _, p := range g.Peers {
@@ -144,28 +149,58 @@ func (m *Module) peersDrift(ctx context.Context, row UplinkRow, r *CloudRouter, 
 			} else {
 				want = peerWant(r, g, p.ID)
 			}
-			if m.followSeen[p.ID] == want {
+			if seen[p.ID] == want {
 				continue
 			}
 			full, err := c.Peer(ctx, key, p.ID)
 			if err != nil {
 				return // spaeter noch einmal
 			}
-			switch have := crAllowed(full); {
-			case have == want:
-				m.followSeen[p.ID] = want
-				if !managed && auto[p.ID] != want {
-					auto[p.ID], dirty = want, true
+			found = append(found, result{id: p.ID, name: p.Name, want: want, was: auto[p.ID], managed: managed, have: crAllowed(full)})
+		}
+	}
+	steps, names := m.peersApply(ctx, func(auto map[string]string) (steps []Step, names []string, dirty bool) {
+		for _, f := range found {
+			if !f.managed && auto[f.id] != f.was { // inzwischen von Hand umgestellt
+				continue
+			}
+			switch {
+			case f.have == f.want:
+				m.followSeen[f.id] = f.want
+				if !f.managed && f.was != f.want {
+					auto[f.id], dirty = f.want, true
 				}
-			case managed || have == auto[p.ID]:
-				steps = append(steps, step("peer.allowed", "peer", p.ID, "networks", want, "auto", onOff(!managed)))
-				names = append(names, p.Name)
+			case f.managed || f.have == f.was:
+				steps = append(steps, step("peer.allowed", "peer", f.id, "networks", f.want, "auto", onOff(!f.managed)))
+				names = append(names, f.name)
 			default: // ausserhalb von Node64 geaendert: ab jetzt von Hand
-				delete(auto, p.ID)
+				delete(auto, f.id)
 				dirty = true
 			}
 		}
+		return steps, names, dirty
+	})
+	if len(steps) == 0 {
+		return
 	}
+	if len(names) > 3 {
+		names = append(names[:3], "…")
+	}
+	if err := m.enqueueDrift(ctx, before, "peers_follow", strings.Join(names, ", "), steps...); err != nil {
+		m.log.Error("peers follow not queued", "err", err)
+	}
+}
+
+// peersApply traegt das Ergebnis eines Abgleichs in die Liste der folgenden Peers ein (unter autoMu) und raeumt Eintraege
+// geloeschter Peers weg.
+func (m *Module) peersApply(ctx context.Context, f func(auto map[string]string) ([]Step, []string, bool)) ([]Step, []string) {
+	m.autoMu.Lock()
+	defer m.autoMu.Unlock()
+	if m.followSeen == nil {
+		m.followSeen = map[string]string{}
+	}
+	auto := m.peersAuto(ctx)
+	steps, names, dirty := f(auto)
 	if cs := m.cloudCached(); cs != nil && cs.Linked && cs.Err == "" { // Eintraege geloeschter Peers wegraeumen
 		for id := range auto {
 			if _, _, p := cs.Peer(id); p == nil {
@@ -180,15 +215,7 @@ func (m *Module) peersDrift(ctx context.Context, row UplinkRow, r *CloudRouter, 
 			m.log.Error("peer list not saved", "err", err)
 		}
 	}
-	if len(steps) == 0 {
-		return
-	}
-	if len(names) > 3 {
-		names = append(names[:3], "…")
-	}
-	if err := m.enqueueDrift(ctx, before, "peers_follow", strings.Join(names, ", "), steps...); err != nil {
-		m.log.Error("peers follow not queued", "err", err)
-	}
+	return steps, names
 }
 
 // PeerFollow sagt, ob die AllowedIPs eines Peers dem Routing folgen: "auto", "manual" oder "" (verwaltet Node64

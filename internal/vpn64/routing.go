@@ -37,7 +37,7 @@ type RouteRow struct {
 	Router string     // CloudRouter (RouteGateway, RoutePeer, RouteCloud)
 	Manual bool       // von Hand gesetzt (laesst sich entfernen)
 	Switch bool       // RouteGateway: Netz eines anderen Gateways, laesst sich ab- und anschalten
-	Drop   bool       // RouteHome: laesst sich herausnehmen (auch ein ermitteltes, solange ein anderes bleibt)
+	Drop   bool       // RouteHome: laesst sich herausnehmen (auch ein ermitteltes; nie das einzige)
 	State  string     // LocalOn, LocalOff, LocalPaused, LocalConfirm, LocalRejected
 	Why    string
 	Routed bool // RouteCloud: der CloudRouter kennt den Weg
@@ -54,6 +54,15 @@ func hopAddr(net netip.Prefix, v4, v6 string) netip.Addr {
 	return a
 }
 
+// hopProbe: die Adresse im Netz, nach deren Weg der Kernel gefragt wird - die erste, bei einer einzelnen sie selbst.
+func hopProbe(p netip.Prefix) netip.Addr {
+	a := p.Masked().Addr()
+	if p.IsSingleIP() {
+		return a
+	}
+	return a.Next()
+}
+
 // RoutingTable liefert die Routing-Tabelle dieser Node.
 func (m *Module) RoutingTable(ctx context.Context) ([]RouteRow, error) {
 	servers, devices, links, rated, err := m.direct(ctx)
@@ -68,7 +77,7 @@ func (m *Module) RoutingTable(ctx context.Context) ([]RouteRow, error) {
 	}
 	for _, p := range nets.Home {
 		own := containsPrefix(nets.HomeOwn, p)
-		row := RouteRow{Net: p, Kind: RouteHome, State: LocalOn, Manual: own, Drop: own || len(nets.Home) > 1, Direct: !own || withinAny(p, attached)}
+		row := RouteRow{Net: p, Kind: RouteHome, State: LocalOn, Manual: own, Drop: len(nets.Home) > 1 || own && nets.Detected, Direct: !own || withinAny(p, attached)}
 		if !row.Direct { // z. B. ein VLAN hinter dem Router: dorthin geht es ueber ihn
 			if hop, ok := m.homeHop(p); ok {
 				row.Hop, row.Direct = hop, !hop.IsValid()

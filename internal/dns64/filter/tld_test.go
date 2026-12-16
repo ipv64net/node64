@@ -108,7 +108,7 @@ func TestMatcherTLDDenyallow(t *testing.T) {
 }
 
 // $important: eine wichtige Sperre schlaegt Ausnahmen (@@) der Listen, eine wichtige Ausnahme schlaegt alles; ohne
-// $important gewinnt wie bisher die Ausnahme. Gerätegruppen ohne die wichtige Liste: die Ausnahme gilt.
+// $important gewinnt wie bisher die Ausnahme. Geraetegruppen ohne die wichtige Liste: die Ausnahme gilt.
 func TestMatcherImportant(t *testing.T) {
 	m := newMatcher([]string{"a", "b", "c"})
 	m.load(0, strings.NewReader("||imp.example^$important\n||norm.example^\n||both.example^$important\n|exact.example^$important\n"))

@@ -83,6 +83,7 @@ type CloudState struct {
 	UpgradeURL    string // Preisseite bzw. naechste Kontoklasse
 	Routers       []CloudRouter
 	took          time.Duration // so lange hat das Lesen gedauert
+	retry         time.Duration // so lange soll Node64 nach einer Ablehnung warten (nur mit Err)
 }
 
 // Router sucht einen Cloud Router.
@@ -139,6 +140,9 @@ func (m *Module) cloudDirty() {
 // Wie lange ein gelesener Stand gilt. Solange Auftraege laufen, ist er ohnehin "dirty".
 const cloudMaxAge = 15 * time.Second
 
+// cloudMaxRetry: laenger wartet Node64 auf Ansage von ipv64 nicht bis zum naechsten Lesen.
+const cloudMaxRetry = 5 * time.Minute
+
 // Cloud liefert den Stand bei ipv64. Ohne Aenderung hoechstens alle cloudMaxAge neu gelesen; fresh erzwingt es
 // (vor dem Anlegen, damit die Grenzen stimmen). Bei einem Fehler bleibt der letzte Stand mit dem Fehlertext.
 func (m *Module) Cloud(ctx context.Context, fresh bool) *CloudState {
@@ -158,6 +162,11 @@ func (m *Module) Cloud(ctx context.Context, fresh bool) *CloudState {
 	began := time.Now()
 	s, err := m.fetchCloud(ctx, c, key)
 	if err != nil {
+		var ae *ipv64api.APIError
+		var retry time.Duration
+		if errors.As(err, &ae) {
+			retry = ae.RetryAfter
+		}
 		if cur != nil && cur.Linked {
 			cp := *cur
 			cp.Err, cp.At = err.Error(), m.now()
@@ -165,6 +174,7 @@ func (m *Module) Cloud(ctx context.Context, fresh bool) *CloudState {
 		} else {
 			s = &CloudState{Linked: true, Err: err.Error(), At: m.now()}
 		}
+		s.retry = retry
 	}
 	s.took = time.Since(began)
 	m.cmu.Lock()
@@ -174,8 +184,14 @@ func (m *Module) Cloud(ctx context.Context, fresh bool) *CloudState {
 }
 
 // maxAge: wie lange ein gelesener Stand gilt. Dauert das Lesen laenger (viele Cloud Router: der Client haelt ein festes
-// Tempo ein), gilt er entsprechend laenger - sonst wuerde Node64 ununterbrochen lesen.
-func (s *CloudState) maxAge() time.Duration { return max(cloudMaxAge, 4*s.took) }
+// Tempo ein), gilt er entsprechend laenger - sonst wuerde Node64 ununterbrochen lesen. Nach einem Fehler geht es nach
+// cloudMaxAge weiter, es sei denn, ipv64 hat eine laengere Wartezeit genannt.
+func (s *CloudState) maxAge() time.Duration {
+	if s.Err != "" {
+		return max(cloudMaxAge, min(s.retry, cloudMaxRetry))
+	}
+	return max(cloudMaxAge, 4*s.took)
+}
 
 // CloudPeek liefert den zuletzt gelesenen Stand, ohne auf ipv64 zu warten (nil = kein Key oder noch nichts gelesen).
 // Ist er veraltet, liest eine Abfrage im Hintergrund neu - so haelt die Uebersicht nie an, wenn ipv64 langsam ist.

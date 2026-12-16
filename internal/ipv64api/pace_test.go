@@ -2,6 +2,7 @@ package ipv64api
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -80,5 +81,33 @@ func TestPacedRequests(t *testing.T) {
 	n = 0
 	if _, err := c.Domains(ctx, "k"); !RateLimited(err) || n != 1 {
 		t.Fatalf("andere Aufrufe: %v nach %d Anfragen", err, n)
+	}
+}
+
+// TestPacedLongWait: nennt ipv64.net eine laengere Wartezeit (Kontingent der API), kommt die Ablehnung sofort beim
+// Aufrufer an - ohne weitere Versuche und ohne die Seite anzuhalten. Eine kurze haelt der Client ein.
+func TestPacedLongWait(t *testing.T) {
+	n, after := 0, "300"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if n++; n == 1 {
+			w.Header().Set("Retry-After", after)
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		_, _ = w.Write([]byte(`{"data":[]}`))
+	}))
+	defer srv.Close()
+	c := NewClient(srv.URL, "test")
+	var clock *time.Time
+	c.pace, clock = testPacer()
+	start := *clock
+	_, err := c.CloudRouters(context.Background(), "k")
+	var e *APIError
+	if !errors.As(err, &e) || e.RetryAfter != 5*time.Minute || n != 1 || clock.Sub(start) != 0 {
+		t.Fatalf("lange Wartezeit: %v, %d Anfragen, %s", err, n, clock.Sub(start))
+	}
+	n, after = 0, "10"
+	if _, err := c.CloudRouters(context.Background(), "k"); err != nil || n != 2 || clock.Sub(start) < 10*time.Second {
+		t.Fatalf("kurze Wartezeit: %v, %d Anfragen, %s", err, n, clock.Sub(start))
 	}
 }

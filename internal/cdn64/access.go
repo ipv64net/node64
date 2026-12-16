@@ -541,16 +541,16 @@ func (m *Module) deleteAccessList(ctx context.Context, id int64) error {
 }
 
 // guards: je Liste ein Pruefer (beim Aufbau der Routen).
-func (m *Module) guards(ctx context.Context) map[int64]*guard {
+func (m *Module) guards(ctx context.Context) (map[int64]*guard, error) {
 	out := map[int64]*guard{}
 	list, err := m.accessLists(ctx)
 	if err != nil {
-		return out
+		return nil, err
 	}
 	for _, a := range list {
 		g := newGuard(a)
 		g.dyn = m.dyn
 		out[a.ID] = g
 	}
-	return out
+	return out, nil
 }

@@ -14,8 +14,9 @@ import (
 const (
 	paceMax    = 35
 	paceWindow = 10 * time.Second
-	paceHold   = 6 * time.Second // Pause nach 429 ohne Angabe
-	paceTries  = 3               // so oft insgesamt, bevor 429 beim Aufrufer ankommt
+	paceHold   = 6 * time.Second  // Pause nach 429 ohne Angabe
+	paceTries  = 3                // so oft insgesamt, bevor 429 beim Aufrufer ankommt
+	paceLong   = 15 * time.Second // verlangt ipv64.net mehr, kommt 429 gleich beim Aufrufer an (Kontingent der API)
 )
 
 type pacer struct {
@@ -77,7 +78,7 @@ func (p *pacer) wait(ctx context.Context) error {
 
 // blocked merkt eine Ablehnung wegen zu vieler Anfragen.
 func (p *pacer) blocked(after time.Duration) {
-	if after <= 0 || after > time.Minute {
+	if after <= 0 {
 		after = paceHold
 	}
 	p.mu.Lock()

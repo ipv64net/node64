@@ -502,6 +502,7 @@ func (m *Module) loop(ctx context.Context, done chan struct{}) {
 			burst = 0
 			m.Sync(ctx)
 			m.uplinkDrift(ctx) // neues Heimnetz, neues IPv6-Praefix, neuer VPN-Server: am Cloud Router nachziehen
+			m.pendTidy(ctx)
 			m.linkSyncAll(ctx) // ... und mit direkt verbundenen Standorten abgleichen
 		case <-m.linkWake: // eine Einladung wurde eingefuegt: gleich abgleichen, bis die Gegenstelle antwortet
 			for i := 0; i < 6 && !m.linkSyncAll(ctx); i++ {

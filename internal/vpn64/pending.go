@@ -86,6 +86,7 @@ func (c *cloudPend) peer(ctx context.Context, id string) string {
 	}
 	r, g, p := c.cs.Peer(id)
 	if p == nil {
+		c.m.pendClear(id)
 		return ""
 	}
 	d, managed := c.dev[id]
@@ -99,6 +100,7 @@ func (c *cloudPend) peer(ctx context.Context, id string) string {
 		}
 		for _, st := range j.Steps {
 			if st.State != stepDone && touches(st, j.Vars, r.ID, g.ID, id, follows) {
+				c.m.pendClear(id) // die Wartezeit zaehlt nur ohne Auftrag
 				return pendBusy
 			}
 		}
@@ -128,12 +130,12 @@ func (c *cloudPend) peer(ctx context.Context, id string) string {
 			open = open || (c.seen[id] != "" && c.seen[id] != want)
 		}
 	}
-	c.m.pendMu.Lock()
-	defer c.m.pendMu.Unlock()
 	if !open {
-		delete(c.m.pendSince, id)
+		c.m.pendClear(id)
 		return ""
 	}
+	c.m.pendMu.Lock()
+	defer c.m.pendMu.Unlock()
 	if c.m.pendSince == nil {
 		c.m.pendSince = map[string]time.Time{}
 	}
@@ -146,6 +148,30 @@ func (c *cloudPend) peer(ctx context.Context, id string) string {
 		return pendStuck
 	}
 	return pendBusy
+}
+
+func (m *Module) pendClear(id string) {
+	m.pendMu.Lock()
+	defer m.pendMu.Unlock()
+	delete(m.pendSince, id)
+}
+
+// pendTidy prueft die Peers, auf deren Uebertragung zuletzt jemand gewartet hat (Minutentakt): Ist sie fertig, faengt die
+// Wartezeit bei der naechsten Aenderung von vorn an - auch wenn inzwischen niemand die Seite offen hat.
+func (m *Module) pendTidy(ctx context.Context) {
+	m.pendMu.Lock()
+	ids := make([]string, 0, len(m.pendSince))
+	for id := range m.pendSince {
+		ids = append(ids, id)
+	}
+	m.pendMu.Unlock()
+	if len(ids) == 0 {
+		return
+	}
+	c := m.loadPend(ctx)
+	for _, id := range ids {
+		c.peer(ctx, id)
+	}
 }
 
 // uplinkOpen: die Cloud-Verbindung dieser Node nimmt noch nicht an, was sie nach den Routen annehmen soll.

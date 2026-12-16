@@ -21,7 +21,7 @@ const homeAuto = "auto"
 var (
 	// ErrHomeKnown: das Netz gehoert schon zu den Heimnetzen.
 	ErrHomeKnown = errors.New("vpn64: this network is already a home network")
-	// ErrHomeLast: das einzige ermittelte Heimnetz laesst sich nicht abwaehlen.
+	// ErrHomeLast: das einzige Heimnetz laesst sich nicht entfernen.
 	ErrHomeLast = errors.New("vpn64: the only detected home network cannot be removed")
 )
 
@@ -156,8 +156,8 @@ func (m *Module) addHomeNet(ctx context.Context, network string) (netip.Prefix, 
 	return p, nil
 }
 
-// RemoveHomeNet nimmt ein Heimnetz heraus. Bei einem ermittelten gelten danach nur noch die uebrigen als feste Liste
-// (AutoHomeNets kehrt das um).
+// RemoveHomeNet nimmt ein Heimnetz heraus, nie das einzige. Bei einem ermittelten gelten danach nur noch die uebrigen als
+// feste Liste (erst AutoHomeNets kehrt das um).
 func (m *Module) RemoveHomeNet(ctx context.Context, network string) error {
 	err := m.removeHomeNet(ctx, network)
 	if err == nil {
@@ -185,8 +185,9 @@ func (m *Module) removeHomeNet(ctx context.Context, network string) error {
 	nets, h := m.Nets(ctx), m.homeSet(ctx)
 	switch {
 	case containsPrefix(h.Own, p):
-		if h.Own = without(h.Own); len(h.Own) == 0 {
-			h.Auto = true
+		// ohne ermittelte Netze bleibt das letzte stehen: sonst waere das abgewaehlte (bzw. das Netz von Docker) wieder offen
+		if h.Own = without(h.Own); len(h.Own) == 0 && !h.Auto {
+			return ErrHomeLast
 		}
 	case containsPrefix(nets.Home, p):
 		if h = (homeSet{Own: without(nets.Home)}); len(h.Own) == 0 {

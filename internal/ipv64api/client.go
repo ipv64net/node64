@@ -189,6 +189,9 @@ func (c *Client) do(ctx context.Context, method, key, path string, in any, out a
 		}
 		var e *APIError
 		errors.As(err, &e)
+		if e.RetryAfter > paceLong { // so lange haelt der Client niemanden an: der Aufrufer versucht es spaeter
+			return err
+		}
 		c.pace.blocked(e.RetryAfter)
 		if try >= paceTries {
 			return err

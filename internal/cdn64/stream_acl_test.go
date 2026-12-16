@@ -309,3 +309,32 @@ func TestStreamACLFormExport(t *testing.T) {
 		t.Fatalf("stream without its list must be off: %+v", list)
 	}
 }
+
+// TestAbortedSaveKeepsACL: bricht der Browser die Anfrage beim Speichern ab, gelten die Zugriffslisten weiter - und der
+// gespeicherte Stand wird trotzdem angewandt.
+func TestAbortedSaveKeepsACL(t *testing.T) {
+	e := newEnv(t)
+	e.enable(t)
+	a := aclList(t, e, "Heimnetz", "allow 192.168.0.0/16")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := e.m.core.Writer().ExecContext(context.Background(), `UPDATE cdn_access_lists SET rules = '[{"action":"allow","cidr":"10.0.0.0/8"}]' WHERE id = ?`, a.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.m.apply(ctx)
+	g, bad := e.m.streamACL(a.ID)
+	if bad != "" {
+		t.Fatalf("Zugriffsliste nach abgebrochener Anfrage: %q", bad)
+	}
+	if !g.list.ipAllowed(netip.MustParseAddr("10.1.2.3")) || g.list.ipAllowed(netip.MustParseAddr("192.168.1.2")) {
+		t.Fatalf("gespeicherter Stand gilt nicht: %+v", g.list.Rules)
+	}
+	// die Datenbank antwortet nicht: der letzte Stand bleibt
+	if _, err := e.m.core.Writer().ExecContext(context.Background(), `ALTER TABLE cdn_access_lists RENAME TO cdn_access_lists_x`); err != nil {
+		t.Fatal(err)
+	}
+	e.m.apply(context.Background())
+	if _, bad := e.m.streamACL(a.ID); bad != "" {
+		t.Fatalf("Zugriffsliste nach einem Lesefehler: %q", bad)
+	}
+}

@@ -9,7 +9,7 @@ import (
 // kernelHop fragt den Kernel, ueber welche Adresse die Node ein Netz erreicht (ungueltig = es liegt an). ok = false: der
 // Kernel kennt keinen Weg.
 func kernelHop(p netip.Prefix) (hop netip.Addr, ok bool) {
-	routes, err := netlink.RouteGet(p.Masked().Addr().Next().AsSlice())
+	routes, err := netlink.RouteGet(hopProbe(p).AsSlice())
 	if err != nil || len(routes) == 0 {
 		return hop, false
 	}

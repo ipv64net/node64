@@ -1356,7 +1356,12 @@ func (m *Module) apply(ctx context.Context) {
 	if !on {
 		return
 	}
-	guards := m.guards(ctx) // auch fuer Streams
+	ctx = context.WithoutCancel(ctx) // der Stand ist gespeichert: auch anwenden, wenn der Browser die Anfrage abbricht
+	guards, err := m.guards(ctx)     // auch fuer Streams
+	if err != nil {                  // die bisherigen Listen gelten weiter (ohne Liste waere alles zu)
+		m.log.Error("access lists not readable", "err", err)
+		return
+	}
 	m.mu.Lock()
 	m.acl = guards
 	m.mu.Unlock()
