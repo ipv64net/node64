@@ -284,7 +284,7 @@ type IncidentProvider interface {
 }
 
 // NavStateProvider liefert den Gesamtzustand eines Moduls fuer einen kleinen Punkt neben seinem Menuepunkt
-// (NavOK, NavWarn, NavCrit; leer = kein Punkt). Wird bei jedem Seitenaufbau gefragt: schnell, ohne Datenbank.
+// (NavOK, NavWarn, NavCrit, NavOn; leer = kein Punkt). Wird bei jedem Seitenaufbau gefragt: schnell, ohne Datenbank.
 type NavStateProvider interface {
 	NavState() string
 }
@@ -294,6 +294,7 @@ const (
 	NavOK   = "ok"
 	NavWarn = "warn"
 	NavCrit = "crit"
+	NavOn   = "on" // etwas ist verbunden (VPN64), gruen wie NavOK
 )
 
 // Status ist der Zustand eines Moduls fuer die Anzeige.

@@ -1,5 +1,10 @@
 # VPN64 – Änderungen
 
+## 0.24.0 – unveröffentlicht
+
+- Dashboard: Die Karte von VPN64 zeigt zusätzlich, ob diese Node64 mit dem CloudRouter64 verbunden ist, die Anzahl der CloudRouter, deren Verkehr (mit der Grenze der Account-Klasse), verbundene VPN-Client-Verbindungen und die Gesamtsumme des Verkehrs über alle Tunnel dieser Node64.
+- Menü: Neben *VPN64* pulsiert ein grüner Punkt, sobald an dieser Node64 etwas verbunden ist – ein Gerät, eine VPN-Client-Verbindung oder die Cloud-Verbindung. Ist nichts verbunden, gibt es keinen Punkt.
+
 ## 0.23.2 – unveröffentlicht
 
 - Routing: Die Routing-Tabelle dieser Node64 hat eine eigene Spalte *Gateway* mit dem nächsten Halt – der Adresse, an die die Node das Paket schickt. Für alles hinter der Cloud-Verbindung ist das das eigene VPN Gateway, auch für die Netze anderer Gateways und Peers; *direkt* steht bei Netzen, die an der Node anliegen.

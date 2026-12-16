@@ -70,6 +70,7 @@
     "state_ok": "All fine",
     "state_warn": "Warning",
     "state_crit": "Critical",
+    "state_on": "Connected",
     "ipam64": "IPAM64",
     "vpn64": "VPN64",
     "group_overview": "Overview",
@@ -5801,7 +5802,13 @@
     "card": {
       "servers": "VPN servers running",
       "devices": "Devices",
-      "connected": "connected"
+      "connected": "Devices connected",
+      "clients": "VPN client connected",
+      "uplink": "Cloud connection",
+      "uplink_on": "connected",
+      "uplink_off": "not connected",
+      "routers": "CloudRouter64",
+      "traffic": "Cloud traffic"
     },
     "cloud": {
       "intro": "The CloudRouter64 is your VPN node at ipv64.net: reachable without port forwarding, even behind DS-Lite or CGNAT. Node64 manages it completely here – CloudRouters, VPN gateways, peers and routes.",

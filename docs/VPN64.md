@@ -377,6 +377,14 @@ mit einer Absender-Adresse aus dem Netz. Die Antwort findet nur zurück, wenn de
 Die Prüfung ändert nichts und schickt nichts in einen Tunnel; sie dauert wenige Sekunden. Das Ergebnis bleibt in der
 Liste stehen, bis neu geprüft wird oder Node64 neu startet.
 
+### Auf dem Dashboard und im Menü
+
+Die Karte von VPN64 auf dem Dashboard zeigt laufende VPN-Server, Geräte und Verbundene, dazu – mit ipv64-Key – ob diese
+Node mit dem CloudRouter64 verbunden ist, die Anzahl der CloudRouter des Kontos und deren Verkehr mit der Grenze der
+Account-Klasse (wie im Reiter *CloudRouter64*). *Empfangen gesamt* und *Gesendet gesamt* sind die Summen dieser Node über
+alle Tunnel. Im Menü pulsiert neben *VPN64* ein grüner Punkt, solange an dieser Node etwas verbunden ist: ein Gerät mit
+direktem Weg, eine VPN-Client-Verbindung oder die Cloud-Verbindung. Geräte, die nur am CloudRouter hängen, zählen nicht.
+
 ### In der Übersicht
 
 Rechts unten an einer Karte steht der übertragene Verkehr, sobald etwas geflossen ist: am Gerät und am Peer aus seiner

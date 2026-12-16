@@ -37,7 +37,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.23.2"
+const version = "0.24.0"
 
 // Module ist VPN64.
 type Module struct {
@@ -62,6 +62,10 @@ type Module struct {
 	probeGW   netip.Addr            // ... und der Router, fuer den sie gelten
 	checked   *RouteCheck           // letzte Pruefung der Routen im Router
 	peerAddrs map[string]netip.Addr // zuletzt bekannte Adresse der Gegenstelle je direkt verbundenem Standort (direct.go)
+
+	navMu sync.Mutex // Zustandspunkt im Menue (card.go): kurz gemerkt
+	navAt time.Time
+	navOn bool
 
 	ports      *ports.Registry
 	dnsRunning func() bool

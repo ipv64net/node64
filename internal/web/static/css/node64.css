@@ -363,7 +363,7 @@ tr.ipam-hit > * { --bs-table-bg-state: var(--bs-primary-bg-subtle); }
 /* Zustandspunkt neben einem Menuepunkt (z. B. Monitor64): pulsiert in der Farbe des Zustands; eingeklappt am Symbol */
 .nav-state, .nav-mini .sidebar .nav-link[data-state]::after { display: inline-block; width: .5rem; height: .5rem; border-radius: 50%; background: var(--n64-ns); animation: n64-ns-pulse 2s ease-out infinite; }
 .nav-state { margin-left: .45rem; vertical-align: middle; position: relative; top: -.05rem; }
-.nav-state.ok, .nav-link[data-state="ok"] { --n64-ns: var(--bs-success); --n64-ns-rgb: var(--bs-success-rgb); }
+.nav-state.ok, .nav-state.on, .nav-link[data-state="ok"], .nav-link[data-state="on"] { --n64-ns: var(--bs-success); --n64-ns-rgb: var(--bs-success-rgb); }
 .nav-state.warn, .nav-link[data-state="warn"] { --n64-ns: #f59c1a; --n64-ns-rgb: 245, 156, 26; }
 .nav-state.crit, .nav-link[data-state="crit"] { --n64-ns: var(--bs-danger); --n64-ns-rgb: var(--bs-danger-rgb); }
 .nav-mini .sidebar .nav-link[data-state] { position: relative; }
