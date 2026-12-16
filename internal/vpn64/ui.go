@@ -158,8 +158,7 @@ type pageData struct {
 	Servers      []serverView
 	Endpoint     string
 	Home         []string
-	HomeSet      string // eingestellte Heimnetze (leer = ermittelt)
-	HomeDetected bool
+	HomeDetected bool // ermittelte Heimnetze gelten
 	Bridge       bool
 	NodeIP       string
 	New          serverView // Vorschlag fuer einen neuen VPN-Server
@@ -174,7 +173,7 @@ type pageData struct {
 	ReadOnly     bool
 	CrumbText    string            // letzte Stufe der Brotkrumen (Reiter), leer = Modulname
 	Cloud        []cloudRouterView // Cloud Router 64 (zuletzt gelesener Stand), fuer die Karte der Uebersicht
-	CloudBusy    bool              // am Cloud Router laeuft ein Auftrag
+	CloudBusy    bool              // am Cloud Router wird gerade etwas uebertragen
 	Uplink       *uplinkView       // Cloud-Verbindung dieser Node (nil = keine): dann gibt es den Weg ueber den Cloud Router
 	Ways         []string
 	CanConnect   bool // ipv64-Key hinterlegt, aber noch keine Cloud-Verbindung: Knopf "Mit CloudRouter64 verbinden"
@@ -448,9 +447,6 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 		d.Home = append(d.Home, n.String())
 	}
 	d.HomeDetected = nets.Detected
-	if !nets.Detected {
-		d.HomeSet = strings.Join(d.Home, ", ")
-	}
 	if nets.Addr4.IsValid() {
 		d.NodeIP = nets.Addr4.String()
 	}
@@ -479,9 +475,7 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 		for _, cr := range cs.Routers {
 			d.Cloud = append(d.Cloud, toRouterView(cr))
 		}
-		if j, ok, _ := m.st.NextJob(ctx); ok && j.Active() {
-			d.CloudBusy = true
-		}
+		d.CloudBusy = m.loadPend(ctx).router()
 	}
 	return d, nil
 }
@@ -535,7 +529,7 @@ func (m *Module) errText(r *http.Request, err error) string {
 	}
 	var le *LimitError
 	var ce *ClashError
-	if errors.As(err, &le) || errors.As(err, &ce) || errors.Is(err, ErrWay) || errors.Is(err, ErrWayNoUplink) || errors.Is(err, ErrWayAccess) || errors.Is(err, ErrWayBusy) || errors.Is(err, ErrNoKey) {
+	if errors.As(err, &le) || errors.As(err, &ce) || errors.Is(err, ErrWay) || errors.Is(err, ErrWayNoUplink) || errors.Is(err, ErrWayAccess) || errors.Is(err, ErrWayBusy) || errors.Is(err, ErrNoKey) || errors.Is(err, ErrPending) {
 		return m.cloudErrText(r, err)
 	}
 	_, code := errCode(err)
@@ -561,10 +555,6 @@ func (m *Module) ok(w http.ResponseWriter, r *http.Request, key, back string, ar
 func (m *Module) postSettings(w http.ResponseWriter, r *http.Request) {
 	const back = "/vpn64/settings"
 	if err := m.SetEndpoint(r.Context(), r.PostFormValue("endpoint")); err != nil {
-		m.fail(w, r, err, back)
-		return
-	}
-	if err := m.SetHomeNets(r.Context(), r.PostFormValue("home_nets")); err != nil {
 		m.fail(w, r, err, back)
 		return
 	}
@@ -840,6 +830,8 @@ type deviceData struct {
 	CloudConfig string
 	CloudBusy   bool // der Peer am Cloud Router wird noch eingerichtet
 	CloudErr    string
+	Pend        string // am CloudRouter laeuft noch etwas, das die direkte Konfiguration aendert (pendBusy, pendStuck)
+	CloudPend   string // ... bzw. das Cloud-Profil
 	Shape       string // aendert sich, wenn das Cloud-Profil fertig ist: dann laedt die Seite neu
 }
 
@@ -887,9 +879,11 @@ func (m *Module) pageDevice(w http.ResponseWriter, r *http.Request) {
 		data.Ways = Ways
 	}
 	data.CloudBusy = d.CloudPending
-	data.Shape = d.Way + ":" + d.CloudPeer + ":" + map[bool]string{true: "wait"}[d.CloudPending]
+	pend := m.loadPend(r.Context())
+	data.Pend, data.CloudPend = pend.direct(r.Context(), d.Access), pend.peer(r.Context(), d.CloudPeer)
+	data.Shape = d.Way + ":" + d.CloudPeer + ":" + map[bool]string{true: "wait"}[d.CloudPending] + ":" + data.Pend + ":" + data.CloudPend
 	live := r.URL.Query().Get("live") != ""
-	if data.Secrets && !live && d.CloudPeer != "" && !d.CloudPending && !d.CloudLost {
+	if data.Secrets && !live && d.CloudPeer != "" && !d.CloudPending && !d.CloudLost && data.CloudPend != pendBusy {
 		conf, _, err := m.DeviceCloudConfig(r.Context(), d.UID)
 		switch {
 		case errors.Is(err, ErrWayBusy):
@@ -901,7 +895,7 @@ func (m *Module) pageDevice(w http.ResponseWriter, r *http.Request) {
 			m.audit(r, "vpn64.device_config", d.Name, "cloud")
 		}
 	}
-	if data.Secrets && !live && d.Way != WayCloud && !d.SiteNode { // eine Node64 als Gegenstelle hat ihre Konfiguration aus der Einladung
+	if data.Secrets && !live && d.Way != WayCloud && !d.SiteNode && data.Pend != pendBusy { // eine Node64 als Gegenstelle hat ihre Konfiguration aus der Einladung
 		conf, _, err := m.DeviceConfig(r.Context(), d.UID)
 		switch {
 		case errors.Is(err, ErrNoEndpoint):
@@ -948,6 +942,9 @@ func (m *Module) downloadConfig(w http.ResponseWriter, r *http.Request) {
 	cloud := r.URL.Query().Get("way") == "cloud"
 	if cloud {
 		conf, d, err = m.DeviceCloudConfig(r.Context(), r.PathValue("uid"))
+	}
+	if err == nil && m.devicePending(r.Context(), d, cloud) {
+		err = ErrPending
 	}
 	if err != nil {
 		back := "/vpn64/servers"

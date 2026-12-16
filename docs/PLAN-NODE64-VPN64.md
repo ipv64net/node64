@@ -1574,3 +1574,18 @@ Eine zweite Verbindung, deren Adresse in einem Netz hinter einer vorhandenen Ver
 
 Nicht geprüft: das Entfernen eines Preshared Keys mit Paketen (nur der Kernel-Aufruf ist geändert, kein echter Lauf
 dazu), IPv6-Adresse im Tunnel ändern mit Paketen.
+
+### 19.20 Heimnetze in der Routing-Tabelle, Spinner bei laufenden Änderungen (VPN64 0.20.0)
+
+Wunsch von Dennis am 2026-12-16: Heimnetze nicht mehr in den Einstellungen, sondern über *Route hinzufügen* im Reiter
+Routing eintragen; die beiden übrigen Karten der Einstellungen nebeneinander. Fund dazu: Wer auf einen Peer klickt,
+während am CloudRouter noch Routen oder AllowedIPs übertragen werden, sah eine veraltete Konfiguration ohne Hinweis.
+
+- `homenets.go`: eine Einstellung (`vpn64.home_nets`) für beides – leer = ermitteln, `auto, <Netze>` = ermittelte und
+  diese dazu, `<Netze>` = genau diese (Stand von früher, Bridge-Netz). `AddHomeNet`, `RemoveHomeNet`, `AutoHomeNets`.
+  Abgelehnt: schon enthalten, überschneidet sich mit VPN-Netzen oder Netzen hinter Geräten, Client- oder
+  Cloud-Verbindung.
+- `pending.go`: ob die Konfiguration eines Peers stimmt – offene Aufträge, die ihn betreffen, Zustände am CloudRouter
+  und der Vergleich von Soll und zuletzt gelesenem Stand (schließt die Lücke zwischen zwei Aufträgen). Ohne Fortschritt
+  nach fünf Minuten oder mit gescheitertem Abgleich: Konfiguration mit Hinweis statt ewigem Spinner.
+- `driftWake`: Nach einem fertigen Auftrag zieht Node64 sofort nach, höchstens fünfmal zwischen zwei Minutentakten.

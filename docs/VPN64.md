@@ -23,7 +23,8 @@ services:
 ```
 
 - **Bridge-Netz:** Weiterleitung per `sysctls` am Container einschalten, jeden UDP-Port mit `-p` veröffentlichen und
-  unter *VPN64 → Einstellungen* das Heimnetz eintragen (Node64 sieht dort nur das Netz von Docker).
+  unter *VPN64 → Routing → Route hinzufügen* das Heimnetz eintragen (Node64 sieht dort nur das Netz von Docker; das
+  eingetragene ersetzt es).
 - **Host-Netz und direkt auf Linux (.deb):** Die Weiterleitung gehört dem Host: `net.ipv4.ip_forward=1` (und für IPv6
   `net.ipv6.conf.all.forwarding=1` plus `accept_ra=2` an der LAN-Schnittstelle, sonst verliert der Host seine
   IPv6-Route). Node64 ändert diese Werte nicht selbst. Die nötige Freigabe in Dockers Kette `DOCKER-USER` setzt VPN64
@@ -256,7 +257,7 @@ Wohin die Node welches Netz schickt:
 
 | Über | Woher die Zeile kommt |
 |---|---|
-| Heimnetz | von selbst – liegt direkt an der Node |
+| Heimnetz | von selbst – das Netz an der Schnittstelle mit der Standardroute; weitere **von Hand** |
 | VPN-Server | von selbst – das VPN-Netz jedes VPN-Servers |
 | Gerät an einem VPN-Server | **von Hand**: ein Netz hinter einem Gerät |
 | Cloud-Verbindung – Netz des Gateways | von selbst, sobald die Node am CloudRouter hängt |
@@ -265,6 +266,11 @@ Wohin die Node welches Netz schickt:
 
 *Route hinzufügen* fragt nach dem Ziel-Netz und worüber es laufen soll:
 
+- **Heimnetz** – „dieses Netz liegt hinter dieser Node“, z. B. ein weiteres VLAN am Router. Geräte mit der Auswahl
+  *Heimnetz* erreichen es (nach dem Eintragen die Konfiguration neu einlesen), und mit einer Cloud-Verbindung meldet
+  Node64 es am CloudRouter. Das ermittelte Heimnetz bleibt daneben bestehen; nur im Bridge-Netz von Docker ersetzt das
+  eingetragene es. Der Papierkorb nimmt ein Heimnetz heraus. Nimmst du ein ermitteltes heraus, ermittelt Node64 keine
+  mehr, bis du *Heimnetz wieder ermitteln* wählst. Das einzige Heimnetz lässt sich nicht entfernen.
 - **Gerät an einem VPN-Server** – „schick `192.168.100.0/24` zu diesem Gerät“: Der VPN-Server schickt das Netz durch
   den Tunnel zum Gerät und nimmt Verkehr aus dem Netz von ihm an (AllowedIPs und Route setzt Node64). Das Gerät muss
   das Netz selbst weiterleiten – ein Router oder ein Rechner mit Weiterleitung. Für Verkehr aus dem Netz gilt die
@@ -308,8 +314,10 @@ Routen (Netz des Gateways und alle Routen, ohne die Netze hinter dem Peer selbst
   wie sie sind.
 
 Kommt eine Route dazu oder fällt eine weg, läuft dafür ein Auftrag *AllowedIPs ans Routing angleichen*; das dauert
-ein bis drei Minuten. Die Konfiguration auf dem Gerät ändert sich dadurch nicht von selbst: Sie muss dort neu
-eingelesen werden (QR-Code bzw. Datei).
+ein bis drei Minuten. Solange zeigen die Seiten der betroffenen Peers und Geräte einen Spinner statt QR-Code und
+Konfiguration – sie erscheinen von selbst, sobald sie stimmen. Geht es nicht voran, steht die Konfiguration mit einem
+Hinweis da. Die Konfiguration auf dem Gerät ändert sich nicht von selbst: Sie muss dort neu eingelesen werden (QR-Code
+bzw. Datei).
 
 **Gleiche Netze:** Meldet ein anderer Peer schon ein Netz dieser Node (zwei Mal `192.168.178.0/24`), verbindet Node64
 nicht und sagt es – an einer Seite muss das Netz umgestellt werden. Ein VPN-Netz, das schon ein anderer Peer meldet,
@@ -362,7 +370,7 @@ Alle Funktionen gibt es unter `/api/vpn64/…` (API-Key wie überall):
 | Aufruf | Zweck |
 |---|---|
 | `GET /api/vpn64/status` | Voraussetzungen, Einstellungen, alle VPN-Server mit Geräten und Zustand |
-| `PUT /api/vpn64/settings` | `endpoint`, `home_nets` |
+| `PUT /api/vpn64/settings` | `endpoint`, `home_nets` (Liste; leer = ermitteln, `auto` darin = die ermittelten dazu) |
 | `GET` / `POST /api/vpn64/servers`, `PUT` / `DELETE /api/vpn64/servers/{uid}` | VPN-Server (fehlende Felder beim Anlegen = Vorschlag) |
 | `POST /api/vpn64/servers/{uid}/rotate-key` | Schlüssel des Servers erneuern |
 | `POST /api/vpn64/servers/{uid}/devices`, `PUT` / `DELETE /api/vpn64/devices/{uid}` | Geräte |

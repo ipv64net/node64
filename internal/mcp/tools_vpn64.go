@@ -88,7 +88,7 @@ func vpn64Overview(c *call, a map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	want, onlyOn := strings.ToLower(argStr(a, "server")), argBool(a, "connected_only")
-	out := pick(st, "ready", "supported", "endpoint", "home_nets", "home_nets_detected", "docker_forward", "rules_error")
+	out := pick(st, "ready", "supported", "endpoint", "home_nets", "home_nets_detected", "home_nets_manual", "docker_forward", "rules_error")
 	out["checks"] = pickList(st["checks"], 20, "key", "state", "value")
 	servers := []any{}
 	devices, connected := 0, 0

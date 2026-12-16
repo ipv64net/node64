@@ -52,7 +52,8 @@ type HostNets struct {
 	Local    []NetUse       // alle Netze an den Schnittstellen der Node (fuer die Pruefung auf Ueberschneidung)
 	Gateway  netip.Addr     // Standard-Gateway (IPv4), ungueltig = unbekannt
 	Addr4    netip.Addr     // IPv4-Adresse der Node an der Schnittstelle mit der Standardroute (Ziel der Portweiterleitung)
-	Detected bool           // Home wurde ermittelt, nicht eingestellt
+	Detected bool           // ermittelte Heimnetze gelten (sonst nur die eingetragenen)
+	HomeOwn  []netip.Prefix // von Hand eingetragene Heimnetze (stehen auch in Home)
 	Sites    []netip.Prefix // ueber die Cloud-Verbindung erreichbar: Netz des Gateways und angenommene Netze anderer Standorte
 }
 

@@ -12,7 +12,7 @@
 	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/servers"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.tabs.servers"}}</div><div class="stat-value">{{len $d.Servers}}</div><div class="stat-sub">{{.T "vpn64.stats.running" "n" $d.Running}}</div></div><i class="bi bi-hdd-network stat-icon"></i></div></a></div>
 	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/servers"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.connected"}}</div><div class="stat-value">{{.T "vpn64.stats.of" "n" $d.Connected "all" $d.Devices}}</div><div class="stat-sub">{{.T "vpn64.stats.devices_sub"}}</div></div><i class="bi bi-phone stat-icon"></i></div></a></div>
 	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/settings"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.stats.endpoint"}}</div><div class="stat-value stat-value-sm font-monospace text-truncate text-nowrap">{{if $d.Endpoint}}{{$d.Endpoint}}{{else}}<span class="text-danger">{{.T "vpn64.stats.endpoint_none"}}</span>{{end}}</div><div class="stat-sub">{{$d.Ports}}</div></div><i class="bi bi-globe2 stat-icon"></i></div></a></div>
-	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/settings"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.topo.home"}}</div><div class="stat-value stat-value-sm font-monospace text-truncate text-nowrap">{{if $d.Home}}{{index $d.Home 0}}{{else}}<span class="text-danger">{{.T "vpn64.stats.endpoint_none"}}</span>{{end}}</div><div class="stat-sub">{{if $d.HomeDetected}}{{.T "vpn64.stats.home_detected"}}{{else}}{{.T "vpn64.stats.home_set"}}{{end}}{{if gt (len $d.Home) 1}} · +{{sub (len $d.Home) 1}}{{end}}</div></div><i class="bi bi-house stat-icon"></i></div></a></div>
+	<div class="col-6 col-lg-3"><a class="card stat stat-primary" href="/vpn64/routing#vpn64-routing"><div class="card-body"><div class="stat-text"><div class="stat-label">{{.T "vpn64.topo.home"}}</div><div class="stat-value stat-value-sm font-monospace text-truncate text-nowrap">{{if $d.Home}}{{index $d.Home 0}}{{else}}<span class="text-danger">{{.T "vpn64.stats.endpoint_none"}}</span>{{end}}</div><div class="stat-sub">{{if $d.HomeDetected}}{{.T "vpn64.stats.home_detected"}}{{else}}{{.T "vpn64.stats.home_set"}}{{end}}{{if gt (len $d.Home) 1}} · +{{sub (len $d.Home) 1}}{{end}}</div></div><i class="bi bi-house stat-icon"></i></div></a></div>
 </div>
 
 {{end}}
@@ -62,7 +62,7 @@
 				<a class="vpn-card" id="vpn64-n-gw" href="/vpn64/cloud#gw-{{$u.Gateway}}">
 					<span class="vpn-ct"><i class="bi bi-cloud text-body-secondary"></i><span class="vpn-cn">{{if $u.GatewayName}}{{$u.GatewayName}}{{else}}VPN Gateway{{end}}</span><span class="vpn-dot {{if $u.Lost}}err{{else if $u.Connected}}on{{else}}idle{{end}}"></span></span>
 					<span class="vpn-cs font-monospace">{{$d.Topo.GatewayNet}}{{if $u.Server}} · {{$u.Server}}{{end}}</span>
-					<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{if $u.Lost}}{{.T "vpn64.uplink.state_lost"}}{{else}}{{.T "vpn64.topo.gateway_text"}}{{end}}</span>{{template "vpn64-traf" (dict "V" $ "Down" $d.Topo.GwDown "Up" $d.Topo.GwUp "TD" "vpn64.topo.traffic_gw" "TU" "vpn64.topo.traffic_gw")}}</span>
+					<span class="vpn-cs vpn-cf"><span class="vpn-cft">{{if $u.Lost}}{{.T "vpn64.uplink.state_lost"}}{{else if $d.CloudBusy}}<span class="spinner-border vpn-spin text-warning" aria-hidden="true" data-vpn64-busy></span> {{.T "vpn64.topo.gateway_busy"}}{{else}}{{.T "vpn64.topo.gateway_text"}}{{end}}</span>{{template "vpn64-traf" (dict "V" $ "Down" $d.Topo.GwDown "Up" $d.Topo.GwUp "TD" "vpn64.topo.traffic_gw" "TU" "vpn64.topo.traffic_gw")}}</span>
 				</a>
 			</div>
 			<div class="vpn-col">
@@ -111,7 +111,7 @@
 			</div>
 			<div class="vpn-col">
 				<div class="vpn-colh"><i class="bi bi-signpost-split"></i> {{.T "vpn64.topo.col_reach"}}</div>
-				<a class="vpn-card" id="vpn64-t-home" href="/vpn64/settings">
+				<a class="vpn-card" id="vpn64-t-home" href="/vpn64/routing#vpn64-routing">
 					<span class="vpn-ct"><i class="bi bi-house text-body-secondary"></i><span class="vpn-cn">{{.T "vpn64.topo.home"}}</span><span class="vpn-dot {{if $d.Topo.Home}}{{$d.Topo.Home}}{{else}}off{{end}}"></span></span>
 					<span class="vpn-cs font-monospace">{{if $d.Home}}{{join $d.Home ", "}}{{else}}{{.T "vpn64.stats.endpoint_none"}}{{end}}</span>
 					<span class="vpn-cs">{{if eq $d.Topo.Home "on"}}{{.T "vpn64.topo.reach_on"}}{{else if $d.Topo.Home}}{{.T "vpn64.topo.reach_idle"}}{{else}}{{.T "vpn64.topo.reach_none"}}{{end}}</span>

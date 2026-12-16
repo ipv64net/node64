@@ -37,7 +37,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.19.1"
+const version = "0.20.0"
 
 // Module ist VPN64.
 type Module struct {
@@ -80,6 +80,12 @@ type Module struct {
 	poll        time.Duration // Abstand der Abfragen, solange ein Schritt wartet
 	stepTimeout time.Duration // Wartegrenze je Schritt
 
+	driftWake chan struct{} // ein Auftrag ist fertig: gleich nachziehen (loop)
+
+	// seit wann ein Peer auf eine Uebertragung wartet, zu der es keinen Auftrag gibt (pending.go)
+	pendMu    sync.Mutex
+	pendSince map[string]time.Time
+
 	// Standorte direkt (direct.go, directsync.go)
 	linkWake  chan struct{}
 	lmu       sync.Mutex // schuetzt listeners
@@ -103,7 +109,7 @@ func New(core *store.Store, log *slog.Logger, box *secrets.Box) *Module {
 	l := log.With("module", Name)
 	m := &Module{core: core, log: l, st: newStore(core, box), eng: newEngine(l), prereq: checkPrereq, hostNets: detectHostNets,
 		probe: func(port int) error { return ports.Probe(ports.UDP, "", port) }, now: time.Now,
-		jobWake: make(chan struct{}, 1), poll: defaultPoll, stepTimeout: defaultStepTimeout,
+		jobWake: make(chan struct{}, 1), driftWake: make(chan struct{}, 1), poll: defaultPoll, stepTimeout: defaultStepTimeout,
 		linkWake: make(chan struct{}, 1), listen: net.Listen, pause: time.Sleep, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
 		// der Abgleich geht immer direkt durch den Tunnel, nie ueber einen Proxy aus der Umgebung
 		s2sClient: &http.Client{Timeout: syncTimeout, Transport: &http.Transport{Proxy: nil, DisableKeepAlives: true}}}

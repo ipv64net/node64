@@ -373,6 +373,16 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 		d.Busy = d.Busy || j.Active()
 		d.Jobs = append(d.Jobs, jv)
 	}
+	// Peers, deren AllowedIPs noch nachgezogen werden, zeigen das schon, bevor ihr Auftrag an der Reihe ist
+	pend := m.loadPend(r.Context())
+	for i := range d.Routers {
+		for j := range d.Routers[i].Gateways {
+			g := &d.Routers[i].Gateways[j]
+			for k := range g.Peers {
+				g.Peers[k].Busy = pend.peer(r.Context(), g.Peers[k].ID) == pendBusy
+			}
+		}
+	}
 	// woran gerade ein Auftrag arbeitet, zeigt dort einen Spinner - auch solange der CloudRouter noch "bereit" meldet
 	if busy := jobTargets(jobs); len(busy) > 0 {
 		for i := range d.Routers {
@@ -385,7 +395,7 @@ func (m *Module) cloudData(r *http.Request) cloudData {
 				g := &rv.Gateways[j]
 				g.Busy = busy["gateway:"+g.ID]
 				for k := range g.Peers {
-					g.Peers[k].Busy = busy["peer:"+g.Peers[k].ID]
+					g.Peers[k].Busy = g.Peers[k].Busy || busy["peer:"+g.Peers[k].ID]
 				}
 			}
 		}
@@ -454,7 +464,7 @@ func (m *Module) cloudErrText(r *http.Request, err error) string {
 	for key, e := range map[string]error{"uplink_exists": ErrUplinkExists, "no_uplink": ErrNoUplink, "way": ErrWay, "way_no_uplink": ErrWayNoUplink, "way_access": ErrWayAccess,
 		"way_busy": ErrWayBusy, "no_key": ErrNoKey, "unknown": ErrCloudUnknown, "action": ErrCloudAction, "peer_addr": ErrPeerAddr, "keepalive": ErrKeepalive,
 		"gateway_net": ErrGatewayNet, "route_dest": ErrRouteDest, "route_gateway": ErrRouteGateway, "route_dup": ErrRouteDup, "route_overlap": ErrRouteOverlap,
-		"route_system": ErrRouteSystem, "route_self": ErrRouteSelf, "local_own": ErrLocalOwn, "route_device": ErrRouteDevice, "forward": ErrForward, "ospf": ErrOSPF, "job_state": ErrJobState, "nets": ErrHomeNets} {
+		"route_system": ErrRouteSystem, "route_self": ErrRouteSelf, "local_own": ErrLocalOwn, "route_device": ErrRouteDevice, "forward": ErrForward, "ospf": ErrOSPF, "job_state": ErrJobState, "nets": ErrHomeNets, "home_known": ErrHomeKnown, "home_last": ErrHomeLast, "pending": ErrPending} {
 		if errors.Is(err, e) {
 			return m.g.T(r, "vpn64.cloud.err."+key)
 		}
@@ -763,7 +773,9 @@ type cloudPeerData struct {
 	Follow    string           // "auto" = die AllowedIPs folgen dem Routing, "manual" = von Hand gesetzt, leer = nicht zutreffend
 	RoutesTo  []cloudRouteView // Routen: was der Cloud Router zu diesem Peer schickt
 	Secrets   bool
-	Busy      bool // der Peer wird gerade eingerichtet: Konfiguration folgt
+	Busy      bool   // der Peer wird gerade eingerichtet: Konfiguration folgt
+	Pend      string // am CloudRouter laeuft noch etwas, das seine Konfiguration aendert (pendBusy, pendStuck)
+	Shape     string // aendert sich, wenn die Konfiguration fertig ist bzw. sich aendert: dann laedt die Seite neu
 	QR        template.URL
 	Config    string
 	ConfigErr string
@@ -809,11 +821,14 @@ func (m *Module) pageCloudPeer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	d.Secrets, d.Busy = !d.ReadOnly, p.State != ipv64api.CRReady
-	if d.Secrets && !d.Busy && r.URL.Query().Get("live") == "" {
+	d.Pend = m.loadPend(r.Context()).peer(r.Context(), id)
+	d.Shape = p.State + ":" + d.Pend
+	if d.Secrets && !d.Busy && d.Pend != pendBusy && r.URL.Query().Get("live") == "" {
 		conf, err := m.CloudPeerConfig(r.Context(), id)
 		switch {
 		case err != nil && ipv64api.CRBusy(err):
 			d.Busy = true
+			d.Shape += ":wait"
 		case err != nil:
 			d.ConfigErr = m.cloudErrText(r, err)
 		default:
@@ -830,6 +845,9 @@ func (m *Module) downloadCloudConfig(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	_, _, p, err := m.CloudPeer(r.Context(), id)
 	var conf string
+	if err == nil && m.loadPend(r.Context()).peer(r.Context(), id) == pendBusy {
+		err = ErrPending
+	}
 	if err == nil {
 		conf, err = m.CloudPeerConfig(r.Context(), id)
 	}

@@ -96,7 +96,7 @@ func TestHybridPages(t *testing.T) {
 		t.Fatalf("Seite des Geraets: %d", resp.StatusCode)
 	}
 	for _, want := range []string{`id="vpn64-qr"`, `id="vpn64-cloudqr"`, "Profil „Zuhause“ (direkt)", "Profil „Zuhause über Cloud“", `<option value="both" selected>`, "Address = 10.7.0.3/32",
-		`href="/vpn64/devices/` + d.UID + `/config?way=cloud"`, "10.7.0.3", `data-vpn64-shape="both:` + d.CloudPeer + `:"`} {
+		`href="/vpn64/devices/` + d.UID + `/config?way=cloud"`, "10.7.0.3", `data-vpn64-shape="both:` + d.CloudPeer + `:::"`} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("Seite des Geraets ohne %s", want)
 		}

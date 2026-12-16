@@ -11233,7 +11233,7 @@
           },
           "code": {
             "type": "string",
-            "description": "Kurzcode, z. B. `not_found`, `invalid_body`, `invalid_name`, `invalid_port`, `invalid_net4`, `invalid_net6`, `invalid_access`, `invalid_key`, `invalid_home_nets`, `network_overlap`, `port_in_use`, `key_in_use`, `network_full`, `no_endpoint`, `no_api_key`, `uplink_exists`, `limit_reached`, `home_network_clash`, `invalid_way`, `no_cloud_connection`, `cloud_way_not_for_guests`, `cloud_profile_pending`, `invalid_config`, `client_own`, `client_dup`, `client_max`, `invalid_keepalive`, `invalid_network`, `job_state`, `invalid_action`, `ipv64_<code>` (Fehler der API von ipv64, Status 502), `internal`."
+            "description": "Kurzcode, z. B. `not_found`, `invalid_body`, `invalid_name`, `invalid_port`, `invalid_net4`, `invalid_net6`, `invalid_access`, `invalid_key`, `invalid_home_nets`, `network_overlap`, `port_in_use`, `key_in_use`, `network_full`, `no_endpoint`, `no_api_key`, `uplink_exists`, `limit_reached`, `home_network_clash`, `invalid_way`, `no_cloud_connection`, `cloud_way_not_for_guests`, `cloud_profile_pending`, `invalid_config`, `client_own`, `client_dup`, `client_max`, `invalid_keepalive`, `invalid_network`, `route_exists`, `own_network`, `home_net_known`, `home_net_last`, `job_state`, `invalid_action`, `ipv64_<code>` (Fehler der API von ipv64, Status 502), `internal`."
           },
           "network": {
             "type": "string",
@@ -11592,11 +11592,18 @@
             "items": {
               "type": "string"
             },
-            "description": "Heimnetze"
+            "description": "Heimnetze, die gelten: ermittelte und von Hand eingetragene"
           },
           "home_nets_detected": {
             "type": "boolean",
-            "description": "true: ermittelt; false: eingestellt"
+            "description": "true: ermittelte Heimnetze gelten (dazu die von Hand eingetragenen); false: nur die eingetragenen"
+          },
+          "home_nets_manual": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "von Hand eingetragene Heimnetze"
           },
           "docker_forward": {
             "type": "string",
@@ -12171,9 +12178,13 @@
           "peer": {
             "type": "string",
             "description": "Kennung eines Peers am CloudRouter der Cloud-Verbindung: legt dort die Route an (Auftrag). Der eigene Peer der Node: meldet das Netz über sie."
+          },
+          "home": {
+            "type": "boolean",
+            "description": "true: das Netz ist ein Heimnetz und liegt hinter dieser Node"
           }
         },
-        "description": "Ohne `device` und `peer`: das Netz nur von dieser Node in die Cloud-Verbindung schicken.",
+        "description": "Ohne `home`, `device` und `peer`: das Netz nur von dieser Node in die Cloud-Verbindung schicken.",
         "required": [
           "network"
         ]
@@ -37745,7 +37756,7 @@
                   },
                   "home_nets": {
                     "type": "string",
-                    "description": "Liste in CIDR, durch Komma oder Leerzeichen getrennt; leer = wieder ermitteln"
+                    "description": "Liste in CIDR, durch Komma oder Leerzeichen getrennt; leer = ermitteln. Mit `auto` in der Liste gelten die ermittelten Netze zusätzlich (`auto, 192.168.20.0/24`), ohne `auto` nur die genannten. Einzelne Netze gehen einfacher über `/vpn64/routing` mit `home`."
                   }
                 }
               }
@@ -38301,6 +38312,10 @@
                     "config": {
                       "type": "string",
                       "description": "WireGuard-Konfiguration"
+                    },
+                    "pending": {
+                      "type": "boolean",
+                      "description": "true: Am CloudRouter läuft noch eine Änderung, die Konfiguration ändert sich gleich noch einmal – später neu abrufen. Fehlt sonst."
                     }
                   }
                 }
@@ -38913,7 +38928,7 @@
           "VPN64"
         ],
         "summary": "Route von Hand setzen",
-        "description": "Zu einem Gerät an einem VPN-Server (200 mit der Tabelle), über einen Peer am CloudRouter (202 mit dem Auftrag) oder nur in die Cloud-Verbindung (200 mit der Tabelle).",
+        "description": "Ein Heimnetz (`home`, 200 mit der Tabelle), zu einem Gerät an einem VPN-Server (200 mit der Tabelle), über einen Peer am CloudRouter (202 mit dem Auftrag) oder nur in die Cloud-Verbindung (200 mit der Tabelle).",
         "requestBody": {
           "required": true,
           "content": {
@@ -39007,7 +39022,7 @@
           "VPN64"
         ],
         "summary": "Route von Hand entfernen",
-        "description": "Mit `device`: die Route zu diesem Gerät; ohne: die lokale Route in die Cloud-Verbindung. Routen am CloudRouter entfernt die Oberfläche bzw. die API von ipv64.net.",
+        "description": "Mit `home`: das Heimnetz (bei einem ermittelten gelten danach nur noch die übrigen als feste Liste); mit `device`: die Route zu diesem Gerät; ohne beides: die lokale Route in die Cloud-Verbindung. Routen am CloudRouter entfernt die Oberfläche bzw. die API von ipv64.net.",
         "requestBody": {
           "required": true,
           "content": {
@@ -39021,6 +39036,10 @@
                   },
                   "device": {
                     "type": "string"
+                  },
+                  "home": {
+                    "type": "boolean",
+                    "description": "true: ein Heimnetz herausnehmen"
                   }
                 },
                 "required": [

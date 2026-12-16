@@ -4,6 +4,9 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- VPN64: Heimnetze trägst du jetzt direkt in der Routing-Tabelle ein (*Route hinzufügen* → *Heimnetz*), zusätzlich zum ermittelten Netz; in den Einstellungen entfällt das Feld.
+- VPN64: Läuft am CloudRouter64 noch eine Änderung, zeigen betroffene Peers und Geräte einen Spinner statt einer veralteten Konfiguration. Nach einer neuen Route sind die Peers schneller auf dem neuen Stand.
+
 ## 1.7.28 – 2026-12-15
 
 - Node64: Antwortet der DNS-Server des Hosts nicht – etwa weil DNS64 derselben Node noch startet –, erreicht die Node ipv64.net trotzdem: DynDNS, Blocklisten, Update-Prüfung und ipv64-API fragen dann Cloudflare oder Quad9 direkt. Das gilt nur für Namen von ipv64.net und nicht für Healthchecks (DynDNS 1.7.3, PROXY64 1.59.1, #334).

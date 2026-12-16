@@ -20,11 +20,12 @@ func (m *Module) routingRoutes(mux *http.ServeMux, g module.Guards) {
 	mux.Handle("GET /vpn64/routing", page(m.pageRouting))
 	mux.Handle("POST /vpn64/routing/add", page(m.postRouteAdd))
 	mux.Handle("POST /vpn64/routing/delete", page(m.postRouteDelete))
+	mux.Handle("POST /vpn64/routing/home/auto", page(m.postHomeAuto))
 }
 
 // viaOpt ist eine Auswahl im Feld "Ueber" einer neuen Route.
 type viaOpt struct {
-	Value string // dev:<uid>, peer:<id>, cloud
+	Value string // home, dev:<uid>, peer:<id>, cloud
 	Label string
 }
 
@@ -37,6 +38,7 @@ type routingData struct {
 	Devices    []viaOpt       // Geraete mit einem Peer an einem VPN-Server
 	Peers      []viaOpt       // andere Peers am CloudRouter der Cloud-Verbindung
 	Uplink     bool           // die Cloud-Verbindung steht zur Wahl
+	HomeFixed  bool           // es gelten nur eingetragene Heimnetze: Knopf "wieder ermitteln"
 	Cloud      cloudData      // CloudRouter mit ihren Routen
 	HomeRoutes homeRoutesView // Routen im Router zu Hause
 	Shape      string
@@ -53,6 +55,7 @@ func (m *Module) routingData(r *http.Request) routingData {
 		m.logErr("routing table", err)
 	}
 	d.Rows = rows
+	d.HomeFixed = !m.Nets(ctx).Detected && !d.Bridge
 	if servers, devices, _, _, err := m.direct(ctx); err == nil {
 		byUID := map[string]Server{}
 		for _, s := range servers {
@@ -100,7 +103,7 @@ func (m *Module) pageRouting(w http.ResponseWriter, r *http.Request) {
 	m.g.Render(w, r, http.StatusOK, "vpn64/routing", "vpn64.title", m.routingData(r))
 }
 
-// postRouteAdd setzt eine Route dieser Node: zu einem Geraet an einem VPN-Server (via = dev:<uid>), in die
+// postRouteAdd setzt eine Route dieser Node: ein Heimnetz (via = home), zu einem Geraet an einem VPN-Server (via = dev:<uid>), in die
 // Cloud-Verbindung (cloud) oder ueber einen Peer am CloudRouter (peer:<id> - legt die Route am CloudRouter an; die
 // Node schickt Verkehr dorthin danach von selbst in die Cloud-Verbindung).
 func (m *Module) postRouteAdd(w http.ResponseWriter, r *http.Request) {
@@ -112,6 +115,14 @@ func (m *Module) postRouteAdd(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, back, http.StatusSeeOther)
 	}
 	switch kind, id, _ := strings.Cut(via, ":"); kind {
+	case "home":
+		p, err := m.AddHomeNet(ctx, net)
+		if err != nil {
+			fail(err)
+			return
+		}
+		m.audit(r, "vpn64.settings", p.String(), "home_net_add")
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.routing.flash_home_added", "net", p.String()))
 	case "dev":
 		d, p, err := m.AddDeviceRoute(ctx, id, net)
 		if err != nil {
@@ -144,23 +155,43 @@ func (m *Module) postRouteAdd(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, back, http.StatusSeeOther)
 }
 
-// postRouteDelete nimmt eine von Hand gesetzte Route zurueck (kind = device mit uid, sonst cloud).
+// postRouteDelete nimmt eine Route zurueck (kind = home, device mit uid, sonst cloud).
 func (m *Module) postRouteDelete(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	net := strings.TrimSpace(r.PostFormValue("network"))
 	var err error
-	if r.PostFormValue("kind") == RouteDevice {
+	done := "vpn64.routing.flash_removed"
+	switch r.PostFormValue("kind") {
+	case RouteHome:
+		done = "vpn64.routing.flash_home_removed"
+		if err = m.RemoveHomeNet(ctx, net); err == nil {
+			m.audit(r, "vpn64.settings", net, "home_net_delete")
+		}
+	case RouteDevice:
 		var d Device
 		if d, err = m.RemoveDeviceRoute(ctx, r.PostFormValue("uid"), net); err == nil {
 			m.audit(r, "vpn64.device_save", d.Name, "route_delete="+net)
 		}
-	} else if err = m.RemoveLocalRoute(ctx, net); err == nil {
-		m.audit(r, "vpn64.cloud_change", net, "local_route_delete")
+	default:
+		if err = m.RemoveLocalRoute(ctx, net); err == nil {
+			m.audit(r, "vpn64.cloud_change", net, "local_route_delete")
+		}
 	}
 	if err != nil {
 		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
 	} else {
-		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.routing.flash_removed", "net", net))
+		m.g.Flash(w, r, "success", m.g.T(r, done, "net", net))
+	}
+	http.Redirect(w, r, routingPath+"#vpn64-routing", http.StatusSeeOther)
+}
+
+// postHomeAuto: ermittelte Heimnetze gelten wieder, eingetragene bleiben.
+func (m *Module) postHomeAuto(w http.ResponseWriter, r *http.Request) {
+	if err := m.AutoHomeNets(r.Context()); err != nil {
+		m.g.Flash(w, r, "danger", m.cloudErrText(r, err))
+	} else {
+		m.audit(r, "vpn64.settings", "", "home_net_auto")
+		m.g.Flash(w, r, "success", m.g.T(r, "vpn64.routing.flash_home_auto"))
 	}
 	http.Redirect(w, r, routingPath+"#vpn64-routing", http.StatusSeeOther)
 }

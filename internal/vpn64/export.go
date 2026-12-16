@@ -32,7 +32,7 @@ const exportVersion = 1
 type exportData struct {
 	Version  int            `json:"version"`
 	Endpoint string         `json:"endpoint,omitempty"`
-	HomeNets string         `json:"home_nets,omitempty"` // nur eingestellte; ermittelte gehoeren zur Node
+	HomeNets string         `json:"home_nets,omitempty"` // nur eingetragene ("auto" = dazu die ermittelten der Node)
 	Servers  []exportServer `json:"servers"`
 	Clients  []exportClient `json:"clients,omitempty"` // Client-Verbindungen (Reiter VPN-Client); nur mit Export-Passwort
 }
@@ -200,8 +200,8 @@ func (m *Module) Import(ctx context.Context, raw json.RawMessage) (int, error) {
 		}
 	}
 	if d.HomeNets != "" && m.core.SettingOr(ctx, setHome, "") == "" {
-		if nets, err := ParseNets(d.HomeNets); err == nil && len(nets) > 0 {
-			if err := m.core.SetSetting(ctx, setHome, joinPrefixes(nets)); err != nil {
+		if h, err := parseHome(d.HomeNets); err == nil {
+			if err := m.saveHome(ctx, h); err != nil {
 				return 0, err
 			}
 		}

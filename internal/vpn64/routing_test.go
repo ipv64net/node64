@@ -141,7 +141,7 @@ func TestRoutingPage(t *testing.T) {
 	}
 	// ohne alles: der Reiter erklaert, was fehlt; den Reiter Standorte gibt es nicht mehr
 	body := w.page("/vpn64/routing", `href="/vpn64/routing"><i class="bi bi-signpost-split"></i> Routing`, `id="vpn64-routing"`, "Routing-Tabelle dieser Node64", `data-route-kind="home"`,
-		"Heimnetz – liegt direkt an dieser Node64", "Zum Hinzufügen braucht es ein Gerät")
+		"Heimnetz – von Node64 ermittelt", `<option value="home">Heimnetz – liegt hinter dieser Node64</option>`, "braucht es ein Gerät an einem VPN-Server")
 	if strings.Contains(body, `id="vpn64-home-routes"`) || strings.Contains(body, "/vpn64/sites") {
 		t.Fatal("Routen fuer den Router ohne Anlass bzw. Reiter Standorte")
 	}
