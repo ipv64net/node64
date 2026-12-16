@@ -102,6 +102,18 @@
 						<div class="form-text">{{.T "cdn64.f.target_path_hint"}}</div></div></div>
 					<div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" name="verify_target" id="verify_target"{{if $h.VerifyTarget}} checked{{end}}><label class="form-check-label" for="verify_target">{{.T "cdn64.f.verify_target"}}</label>
 						<div class="form-text">{{.T "cdn64.f.verify_target_hint"}}</div></div>
+					<input type="hidden" name="has_target_tls" value="1">
+					<details class="mb-3" data-target-tls{{if or $h.Advanced.TargetCA $h.Advanced.TargetTLSName (index $d.Errors "target_ca") (index $d.Errors "target_tls_name")}} open{{end}}><summary>{{.T "cdn64.f.target_tls"}}</summary>
+						<div class="mt-2"><label class="form-label fw-semibold" for="target_ca">{{.T "cdn64.f.target_ca"}}</label>
+							<textarea class="form-control form-control-sm font-monospace{{if index $d.Errors "target_ca"}} is-invalid{{end}}" id="target_ca" name="target_ca" rows="4" spellcheck="false" maxlength="65536" placeholder="-----BEGIN CERTIFICATE-----">{{$h.Advanced.TargetCA}}</textarea>
+							{{with index $d.Errors "target_ca"}}<div class="invalid-feedback">{{.}}</div>{{end}}
+							{{range $d.TargetCerts}}<div class="small{{if .Expired}} text-danger{{end}}"><i class="bi bi-patch-check"></i> {{$.T (printf "cdn64.f.target_ca_%s" (or (and .Expired "expired") "until")) "name" .Name "date" ($.Date .NotAfter)}}</div>{{end}}
+							<div class="form-text">{{.T "cdn64.f.target_ca_hint"}}</div></div>
+						<div class="mt-2"><label class="form-label fw-semibold" for="target_tls_name">{{.T "cdn64.f.target_tls_name"}}</label>
+							<input class="form-control form-control-sm font-monospace{{if index $d.Errors "target_tls_name"}} is-invalid{{end}}" id="target_tls_name" name="target_tls_name" value="{{$h.Advanced.TargetTLSName}}" placeholder="service.example.org" maxlength="253">
+							{{with index $d.Errors "target_tls_name"}}<div class="invalid-feedback">{{.}}</div>{{end}}
+							<div class="form-text">{{.T "cdn64.f.target_tls_name_hint"}}</div></div>
+					</details>
 
 					<div class="row g-2 mt-1">
 						<div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" name="cache_assets" id="cache_assets"{{if $h.CacheAssets}} checked{{end}}><label class="form-check-label" for="cache_assets">{{.T "cdn64.f.cache_assets"}}</label></div><div class="form-text">{{.T "cdn64.f.cache_assets_hint"}}</div></div>
@@ -192,6 +204,7 @@
 										<option value=""{{if eq (index $la "buffering") ""}} selected{{end}}>{{$.T "cdn64.f.loc_like_host"}}</option><option value="on"{{if eq (index $la "buffering") "on"}} selected{{end}}>{{$.T "cdn64.f.loc_buffering_on"}}</option><option value="off"{{if eq (index $la "buffering") "off"}} selected{{end}}>{{$.T "cdn64.f.loc_buffering_off"}}</option></select></div>
 									<div class="col-sm-4"><label class="form-label" for="loc_{{$i}}_target_http">{{$.T "cdn64.f.target_http"}}</label><select class="form-select form-select-sm" id="loc_{{$i}}_target_http" name="loc_{{$i}}_target_http">
 										<option value=""{{if eq (index $la "target_http") ""}} selected{{end}}>{{$.T "cdn64.f.loc_like_host"}}</option><option value="auto"{{if eq (index $la "target_http") "auto"}} selected{{end}}>{{$.T "cdn64.f.target_http_auto"}}</option><option value="h1"{{if eq (index $la "target_http") "h1"}} selected{{end}}>{{$.T "cdn64.f.target_http_h1"}}</option><option value="h2c"{{if eq (index $la "target_http") "h2c"}} selected{{end}}>{{$.T "cdn64.f.target_http_h2c"}}</option></select></div>
+									<div class="col-sm-8"><label class="form-label" for="loc_{{$i}}_target_tls_name">{{$.T "cdn64.f.target_tls_name"}}</label><input class="form-control form-control-sm font-monospace" id="loc_{{$i}}_target_tls_name" name="loc_{{$i}}_target_tls_name" value="{{index $la "target_tls_name"}}" maxlength="253"></div>
 									<div class="w-100"></div>
 									<div class="col-sm-6"><label class="form-label" for="loc_{{$i}}_req_set">{{$.T "cdn64.f.loc_req_set"}}</label><textarea class="form-control form-control-sm font-monospace" id="loc_{{$i}}_req_set" name="loc_{{$i}}_req_set" rows="2" placeholder="{{$.T "cdn64.f.loc_header_ph"}}">{{index $la "req_set"}}</textarea></div>
 									<div class="col-sm-6"><label class="form-label" for="loc_{{$i}}_req_del">{{$.T "cdn64.f.loc_req_del"}}</label><textarea class="form-control form-control-sm font-monospace" id="loc_{{$i}}_req_del" name="loc_{{$i}}_req_del" rows="2">{{index $la "req_del"}}</textarea></div>
@@ -251,7 +264,7 @@
 						<div class="col-md-6"><label class="form-label fw-semibold" for="adv_resp_set">{{.T "cdn64.f.adv_resp_set"}}</label><textarea class="form-control form-control-sm font-monospace" id="adv_resp_set" name="adv_resp_set" rows="3" placeholder="X-Frame-Options: SAMEORIGIN">{{$d.Adv.RespSet}}</textarea></div>
 						<div class="col-md-6"><label class="form-label fw-semibold" for="adv_resp_del">{{.T "cdn64.f.adv_resp_del"}}</label><textarea class="form-control form-control-sm font-monospace" id="adv_resp_del" name="adv_resp_del" rows="3" placeholder="Server">{{$d.Adv.RespDel}}</textarea></div>
 					</div>
-					<div class="form-text mb-3">{{.T "cdn64.f.adv_headers_hint"}}</div>
+					<div class="form-text mb-3">{{.T "cdn64.f.adv_headers_hint"}}{{if eq $h.Kind "proxy"}}<br>{{.T "cdn64.f.adv_vars_hint"}}{{end}}</div>
 					{{if eq $h.Kind "proxy"}}
 					<div class="row g-2 mb-2">
 						<div class="col-md-5"><label class="form-label fw-semibold" for="adv_host_mode">{{.T "cdn64.f.adv_host"}}</label>

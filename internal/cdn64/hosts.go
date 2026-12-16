@@ -197,6 +197,10 @@ func (h *Host) normalize() error {
 		h.Advanced.TargetPath, h.Advanced.OnlyLocations = "", false // Pfad beim Ziel und "nur Locations" nur bei Proxy-Hosts
 		h.Advanced.TargetHTTP = ""                                  // ebenso das Protokoll zum Ziel
 		h.Advanced.NextcloudDAV = false                             // und die Nextcloud-Weiterleitungen
+		h.Advanced.TargetCA, h.Advanced.TargetTLSName = "", ""      // und TLS zum Ziel
+	}
+	if h.Advanced.TargetCA != "" { // eigene CA: immer pruefen
+		h.VerifyTarget = true
 	}
 	if h.Kind != KindPass {
 		h.Advanced.ProxyProtocol = "" // PROXY-Kopf zum Ziel nur beim Durchreichen (sonst setzt der Proxy X-Forwarded-For)
@@ -704,8 +708,9 @@ func (h *Host) summary() string {
 	case KindStream:
 		return fmt.Sprintf("kind=stream enabled=%v", h.Enabled)
 	}
-	return fmt.Sprintf("target=%s enabled=%v ws=%v exploits=%v cache=%v cert=%d force_ssl=%v http2=%v http3=%v hsts=%v tls=%s acl=%d locations=%d", h.Target(),
-		h.Enabled, h.WebSockets, h.BlockExploits, h.CacheAssets, h.CertID, h.ForceSSL, h.HTTP2, h.HTTP3, h.HSTS, h.MinTLS, h.AccessListID, len(h.Locations))
+	return fmt.Sprintf("target=%s enabled=%v ws=%v exploits=%v cache=%v cert=%d force_ssl=%v http2=%v http3=%v hsts=%v tls=%s acl=%d locations=%d verify=%v target_ca=%d target_tls_name=%s", h.Target(),
+		h.Enabled, h.WebSockets, h.BlockExploits, h.CacheAssets, h.CertID, h.ForceSSL, h.HTTP2, h.HTTP3, h.HSTS, h.MinTLS, h.AccessListID, len(h.Locations),
+		h.VerifyTarget, len(caCerts(h.Advanced.TargetCA)), h.Advanced.TargetTLSName)
 }
 
 // passToSelf: Durchreichen auf die eigene Oberflaeche (Port des Kerns "web" auf localhost bzw. einer Adresse dieser

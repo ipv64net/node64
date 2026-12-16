@@ -59,6 +59,10 @@ type Stream struct {
 
 	// NoProbe: Ziel nicht jede Minute auf Erreichbarkeit pruefen (wie Advanced.NoProbe bei Proxy-Hosts; Discord)
 	NoProbe bool `json:"no_probe,omitempty"`
+
+	// Zugriffsliste (0 = keine): nur die IP-Regeln, fuer TCP und UDP (streamACLBlocked); aendern - auch der Liste -
+	// startet den Stream nicht neu
+	AccessListID int64 `json:"access_list_id"`
 }
 
 func (s *Stream) target() string { return net.JoinHostPort(s.TargetHost, strconv.Itoa(s.TargetPort)) }
@@ -107,6 +111,9 @@ func (s *Stream) normalize() error {
 		return ferr("proxy_protocol", "cdn64.err.stream_proxy_protocol")
 	}
 	s.ProxyProtocol = pp
+	if s.AccessListID < 0 {
+		s.AccessListID = 0
+	}
 	return normalizeGeo(&s.GeoMode, &s.GeoCountries)
 }
 
@@ -129,13 +136,13 @@ func (s *Stream) claims(active map[string]bool) []ports.Claim {
 // ---------------------------------------------------------------- Datenbank
 
 const streamCols = `id, name, enabled, listen_port, tcp, udp, target_host, target_port, tls_cert_id, created_at, updated_at, geo_mode, geo_countries, online_name,
-	bw_down_mbit, bw_up_mbit, proxy_protocol, no_probe`
+	bw_down_mbit, bw_up_mbit, proxy_protocol, no_probe, access_list_id`
 
 func scanStream(row interface{ Scan(...any) error }) (*Stream, error) {
 	var s Stream
 	var ca, ua, geo string
 	if err := row.Scan(&s.ID, &s.Name, &s.Enabled, &s.ListenPort, &s.TCP, &s.UDP, &s.TargetHost, &s.TargetPort, &s.TLSCertID, &ca, &ua, &s.GeoMode, &geo, &s.OnlineName,
-		&s.BWDownMbit, &s.BWUpMbit, &s.ProxyProtocol, &s.NoProbe); err != nil {
+		&s.BWDownMbit, &s.BWUpMbit, &s.ProxyProtocol, &s.NoProbe, &s.AccessListID); err != nil {
 		return nil, err
 	}
 	if geo != "" {
@@ -179,6 +186,15 @@ func (m *Module) saveStream(ctx context.Context, s *Stream) error {
 			return ferr("tls_cert_id", "cdn64.err.cert")
 		}
 	}
+	if s.AccessListID > 0 {
+		a, err := m.accessList(ctx, s.AccessListID)
+		if err != nil {
+			return ferr("access_list_id", "cdn64.err.acl_unknown")
+		}
+		if !a.streamUsable() { // verlangt eine Anmeldung, die es bei Streams nicht gibt
+			return &FieldError{Field: "access_list_id", Key: "cdn64.err.acl_stream", Name: a.Name}
+		}
+	}
 	list, err := m.streams(ctx)
 	if err != nil {
 		return err
@@ -197,17 +213,17 @@ func (m *Module) saveStream(ctx context.Context, s *Stream) error {
 	now := store.Now()
 	w := m.core.Writer()
 	args := []any{s.Name, s.Enabled, s.ListenPort, s.TCP, s.UDP, s.TargetHost, s.TargetPort, s.TLSCertID, s.GeoMode, strings.Join(s.GeoCountries, ","), s.OnlineName,
-		s.BWDownMbit, s.BWUpMbit, s.ProxyProtocol, s.NoProbe}
+		s.BWDownMbit, s.BWUpMbit, s.ProxyProtocol, s.NoProbe, s.AccessListID}
 	if s.ID == 0 {
 		res, err := w.ExecContext(ctx, `INSERT INTO cdn_streams (name, enabled, listen_port, tcp, udp, target_host, target_port, tls_cert_id, geo_mode, geo_countries,
-			online_name, bw_down_mbit, bw_up_mbit, proxy_protocol, no_probe, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, append(args, now, now)...)
+			online_name, bw_down_mbit, bw_up_mbit, proxy_protocol, no_probe, access_list_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, append(args, now, now)...)
 		if err != nil {
 			return err
 		}
 		s.ID, _ = res.LastInsertId()
 	} else {
 		res, err := w.ExecContext(ctx, `UPDATE cdn_streams SET name = ?, enabled = ?, listen_port = ?, tcp = ?, udp = ?, target_host = ?, target_port = ?,
-			tls_cert_id = ?, geo_mode = ?, geo_countries = ?, online_name = ?, bw_down_mbit = ?, bw_up_mbit = ?, proxy_protocol = ?, no_probe = ?, updated_at = ? WHERE id = ?`, append(args, now, s.ID)...)
+			tls_cert_id = ?, geo_mode = ?, geo_countries = ?, online_name = ?, bw_down_mbit = ?, bw_up_mbit = ?, proxy_protocol = ?, no_probe = ?, access_list_id = ?, updated_at = ? WHERE id = ?`, append(args, now, s.ID)...)
 		if err != nil {
 			return err
 		}
@@ -273,7 +289,7 @@ type streamRun struct {
 	closed     bool
 	wg         sync.WaitGroup
 
-	geo atomic.Pointer[Stream] // Laendersperre (GeoMode, GeoCountries), bei jedem Abgleich neu gesetzt
+	geo atomic.Pointer[Stream] // Laendersperre (GeoMode, GeoCountries) und Zugriffsliste, bei jedem Abgleich neu gesetzt
 	bw  atomic.Pointer[bwPair] // Bandbreite (nil = unbegrenzt), bei jedem Abgleich neu gesetzt
 	pp  atomic.Int32           // PROXY-Kopf zum Ziel (edge.ProxyV1/V2, 0 = keiner), bei jedem Abgleich neu gesetzt
 }
@@ -286,6 +302,60 @@ func (m *Module) streamGeoBlocked(r *streamRun, ip netip.Addr, where string) boo
 	}
 	m.rejectConn(ip, rejGeo, where)
 	return true
+}
+
+// streamACL: Zugriffsliste eines Streams ("" = in Ordnung): missing = es gibt sie nicht mehr, login = sie verlangt eine
+// Anmeldung. Beides laesst niemanden durch.
+func (m *Module) streamACL(id int64) (*guard, string) {
+	m.mu.Lock()
+	g := m.acl[id]
+	m.mu.Unlock()
+	switch {
+	case g == nil:
+		return nil, "missing"
+	case !g.list.streamUsable():
+		return g, "login"
+	}
+	return g, ""
+}
+
+// streamACLBlocked: die Zugriffsliste des Streams weist die Adresse ab (mit Statistik wie bei den Blocklisten). Es
+// zaehlen nur die IP-Regeln; ohne brauchbare Liste bleibt der Stream zu. wait: auf DNS-Namen und eigene Adresse warten.
+func (m *Module) streamACLBlocked(r *streamRun, ip netip.Addr, where string, wait bool) bool {
+	s := r.geo.Load()
+	if s == nil || s.AccessListID <= 0 {
+		return false
+	}
+	if g, bad := m.streamACL(s.AccessListID); bad == "" && g.list.ipAllowedWait(ip, g.dyn, wait) {
+		return false
+	}
+	m.rejectConn(ip, rejACL, where)
+	return true
+}
+
+// streamVisitor: Verbindung am Port des Streams gegen die Zugriffsliste pruefen (ok = false: abgewiesen). Kommt sie von
+// einem vertrauten Proxy mit PROXY-Kopf (Einstellungen - Ports), zaehlt die Besucher-Adresse aus dem Kopf; der Kopf
+// bleibt in den Daten, das Ziel bekommt sie unveraendert.
+func (m *Module) streamVisitor(r *streamRun, c net.Conn, where string) (net.Conn, bool) {
+	s := r.geo.Load()
+	if s == nil || s.AccessListID <= 0 {
+		return c, true
+	}
+	ip := netAddr(c.RemoteAddr())
+	if m.edge != nil && r.tlsc == nil { // mit TLS hier gaebe es vor dem Kopf keinen lesbaren Anfang
+		vc, src, err := m.edge.ProxyVisitor(c)
+		if err != nil {
+			m.rejectConn(ip, rejACL, where)
+			return c, false
+		}
+		c = vc
+		if v := netAddr(src); v != ip {
+			if ip = v; m.connBlocked(ip, where) || m.streamGeoBlocked(r, ip, where) {
+				return c, false
+			}
+		}
+	}
+	return c, !m.streamACLBlocked(r, ip, where, true)
 }
 
 func (r *streamRun) track(c net.Conn) bool {
@@ -355,6 +425,11 @@ func (m *Module) applyStreams(ctx context.Context) {
 			}
 		}
 		m.geoNeedStreams(active)
+		for _, s := range active { // UDP wartet nicht auf DNS-Namen der Zugriffsliste: hier aktuell halten
+			if g, _ := m.streamACL(s.AccessListID); s.UDP && g != nil && g.dyn != nil {
+				g.dyn.warm(g.list)
+			}
+		}
 	}
 	ids := make(map[int64]bool, len(want))
 	for id := range want {
@@ -362,7 +437,7 @@ func (m *Module) applyStreams(ctx context.Context) {
 	}
 	m.sbw.keepIDs(ids)
 	m.smu.Lock()
-	for id, r := range m.runs { // Laendersperre, Bandbreite und PROXY-Kopf gelten ohne Neustart
+	for id, r := range m.runs { // Laendersperre, Zugriffsliste, Bandbreite und PROXY-Kopf gelten ohne Neustart
 		if s, ok := want[id]; ok {
 			r.geo.Store(s)
 			r.bw.Store(m.sbw.of(id, s.BWDownMbit, s.BWUpMbit))
@@ -504,6 +579,14 @@ func (m *Module) serveTCP(r *streamRun, target string) {
 		r.wg.Add(1)
 		go func() {
 			defer r.wg.Done()
+			c, ok := m.streamVisitor(r, c, where) // Zugriffsliste (hier, damit eine DNS-Abfrage das Annehmen nicht aufhaelt)
+			if !ok {
+				_ = c.Close()
+				if release != nil { // nil: Limits aus bzw. ausgenommene Adresse
+					release()
+				}
+				return
+			}
 			m.streamPipe(r, c, target, release)
 		}()
 	}
@@ -612,7 +695,7 @@ func (m *Module) serveUDP(r *streamRun, target string) {
 		mu.Lock()
 		s := sessions[key]
 		if where := "stream udp " + r.udp.LocalAddr().String()[strings.LastIndex(r.udp.LocalAddr().String(), ":"):]; s == nil &&
-			(m.connBlocked(netAddr(addr), where) || m.streamGeoBlocked(r, netAddr(addr), where)) { // ipv64-Blocklisten, Sperre, Laender: keine Sitzung
+			(m.connBlocked(netAddr(addr), where) || m.streamGeoBlocked(r, netAddr(addr), where) || m.streamACLBlocked(r, netAddr(addr), where, false)) { // Blocklisten, Sperre, Laender, Zugriffsliste: keine Sitzung
 			mu.Unlock()
 			continue
 		}

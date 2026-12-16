@@ -1,5 +1,16 @@
 # Changes – PROXY64
 
+## 1.60.0 – unreleased
+
+### New
+- Access lists for streams, TCP and UDP: the IP rules of the list apply, including DNS names, `self` and IPv6 /64, as for proxy hosts. The visitor's real address is checked, via CDN64 too and – if the proxy in front is entered under Settings → Ports – from the PROXY protocol. A change to the list applies to new connections without restarting the stream. Streams have no login: lists that require one cannot be selected; if a login is added later, the stream rejects everything and shows that (forum 4974).
+- Own CA for the target: if an https target uses a certificate from your own CA, that CA's certificate (PEM, public part only) can be stored on the proxy host. Node64 then always verifies against it and nothing else, also for WebSockets, the locations and the reachability check; if it does not match, no connection is made. Plus a name for SNI and verification if the target is entered as an IP (also per location). A pasted private key is refused and not saved (forum 4974).
+- Placeholders in "Headers to the target": `{tls_version}`, `{tls_cipher}` and `{http_version}` of the visitor's connection, on the host and per location. What Node64 does not know stays empty (without HTTPS, in CDN64 mode 2, behind a trusted proxy); a header of the same name sent by the visitor never gets through. Typos such as `{tls_versoin}` are reported when saving (#336).
+- API: `access_list_id` on streams, `advanced.target_ca` and `advanced.target_tls_name` on hosts.
+
+### Changed
+- "Create health check for this target" creates a TCP check when an own CA or name is set: health checks do not know the host's CA.
+
 ## 1.59.1 – 2026-12-15
 
 ### Fixed

@@ -1,5 +1,16 @@
 # Änderungen – PROXY64
 
+## 1.60.0 – unveröffentlicht
+
+### Neu
+- Zugriffslisten für Streams, TCP und UDP: Es gelten die IP-Regeln der Liste, auch DNS-Namen, `self` und IPv6-/64, wie bei den Proxy-Hosts. Geprüft wird die echte Adresse des Besuchers, auch über CDN64 und – wenn der Proxy davor unter Einstellungen → Ports eingetragen ist – aus dem PROXY-Protokoll. Eine Änderung der Liste gilt ohne Neustart des Streams für neue Verbindungen. Eine Anmeldung gibt es bei Streams nicht: Listen, die sie verlangen, lassen sich nicht wählen; kommt die Anmeldung später dazu, weist der Stream alles ab und zeigt das an (Forum 4974).
+- Eigene CA für das Ziel: Hat ein https-Ziel ein Zertifikat der eigenen CA, lässt sich deren Zertifikat (PEM, nur der öffentliche Teil) am Proxy-Host hinterlegen. Node64 prüft dann immer und nur dagegen, auch bei WebSockets, den Locations und der Prüfung der Erreichbarkeit; passt es nicht, kommt keine Verbindung zustande. Dazu ein Name für SNI und Prüfung, falls das Ziel als IP eingetragen ist (auch je Location). Ein eingefügter privater Schlüssel wird abgelehnt und nicht gespeichert (Forum 4974).
+- Platzhalter in „Kopfzeilen an das Ziel“: `{tls_version}`, `{tls_cipher}` und `{http_version}` der Verbindung des Besuchers, am Host und je Location. Was Node64 nicht kennt, bleibt leer (ohne HTTPS, in CDN64 Modus 2, hinter einem vertrauenswürdigen Proxy); eine gleichnamige Kopfzeile des Besuchers kommt nie durch. Tippfehler wie `{tls_versoin}` werden beim Speichern gemeldet (#336).
+- API: `access_list_id` an Streams, `advanced.target_ca` und `advanced.target_tls_name` an Hosts.
+
+### Geändert
+- „Healthcheck für dieses Ziel anlegen“ legt bei eigener CA oder eigenem Namen einen TCP-Check an: Healthchecks kennen die CA des Hosts nicht.
+
 ## 1.59.1 – 2026-12-15
 
 ### Behoben

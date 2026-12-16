@@ -69,7 +69,7 @@ und keinem Modul:
 | Weiterleitung | Domain(s) → andere Domain | 301/302/303/307/308, Pfad mitnehmen, Schema wie Anfrage oder fest |
 | 404-Host | Domain(s) → „nicht gefunden“ | z. B. für stillgelegte Namen |
 | TLS durchreichen | Name auf 443 → Dienst mit eigenem Zertifikat | Node64 entschlüsselt nicht; Port 80 leitet auf HTTPS; Bandbreite |
-| Stream | Port (TCP/UDP) → Ziel | optional TLS-Abschluss (TCP), Bandbreite; UDP-Sitzungen enden nach 60 s ohne Pakete |
+| Stream | Port (TCP/UDP) → Ziel | optional TLS-Abschluss (TCP), Zugriffsliste, Ländersperre, Bandbreite; UDP-Sitzungen enden nach 60 s ohne Pakete |
 | Name nur für Streams | Name ohne Ziel (`kind` `stream`) | nur für den CDN64-Portmapper (Modus 1): keine Route, über den Tunnel schließt die Node 80/443/QUIC sofort |
 
 **Bandbreite je Proxy-Host (Erweitert, ab 1.41.0):** Download und Upload höchstens n Mbit/s (`advanced.bw_down_mbit`,
@@ -89,6 +89,20 @@ den Stream nicht neu; eine geänderte Grenze gilt sofort, eine neue (vorher unbe
 - `X-Forwarded-For`, `X-Forwarded-Proto`, `X-Forwarded-Host` und `X-Real-IP`, und zwar nur mit der echten
   Gegenstelle. Kopfzeilen, die der Besucher mitschickt, werden verworfen, außer er kommt von einem eingetragenen
   vertrauenswürdigen Proxy (Cloudflare-Vorlage).
+- eigene Kopfzeilen (Erweitert, auch je Location), ab 1.60.0 mit Platzhaltern (`headervars.go`, #336):
+  `{tls_version}` (`TLSv1.2`, `TLSv1.3`), `{tls_cipher}` (IANA-Name) und `{http_version}` (`1.0`, `1.1`, `2`, `3`) der
+  Verbindung des Besuchers. Unbekanntes bleibt leer: TLS-Werte ohne HTTPS; alle Werte in CDN64 Modus 2 (TLS endet beim
+  CDN64-Server, `edge.Terminated`) und hinter einem vertrauenswürdigen Proxy. Sind alle Platzhalter einer Kopfzeile
+  leer, entfällt sie. Vorher wird die gleichnamige Kopfzeile des Besuchers entfernt, auch mit `_` statt `-` (für PHP
+  derselbe Name). Unbekannte `{tls_…}`, `{ssl_…}`, `{http_…}` weist das Speichern ab, andere Klammern bleiben wörtlich.
+  In Modus 1 endet TLS in der Node, die Werte stimmen. Modus 3 läuft nicht über die Node.
+
+**TLS zum Ziel (https, `targettls.go`):** ohne Prüfung (Standard), gegen die öffentlichen CAs (`verify_target`) oder ab
+1.60.0 gegen eigene CA-Zertifikate (`advanced.target_ca`, PEM). Mit eigener CA wird immer und nur gegen sie geprüft,
+auch bei WebSockets, Locations und der Erreichbarkeitsprüfung; ist der gespeicherte Wert unbrauchbar, scheitert die
+Verbindung. `advanced.target_tls_name` (auch je Location) ist der Name für SNI und Prüfung statt der Adresse des Ziels.
+Private Schlüssel lehnt das Speichern ab. Beides steht im Host und damit in Export und Import. Healthchecks kennen die
+CA des Hosts nicht („Healthcheck anlegen“ nimmt dann TCP), ebenso wenig die CDN64-Server in Modus 3.
 
 **Erreichbarkeit:**
 - Ziele von Proxy-Hosts, Durchreich-Hosts und TCP-Streams werden jede Minute geprüft: TCP, bei HTTP dazu `HEAD /`.
@@ -154,6 +168,13 @@ Host ausschalten.
   - Benutzer (bcrypt) und IP-Regeln (erster Treffer gilt, ohne Treffer gesperrt).
   - „Beides nötig“ oder „eine Bedingung genügt“.
   - Nach 10 Fehlversuchen in 5 Minuten ist die IP 15 Minuten gesperrt; die Sperre steht im Audit.
+- **Zugriffslisten je Stream (ab 1.60.0, `access_list_id`):** nur die IP-Regeln (samt DNS-Namen, `self`, /64), TCP und
+  UDP, am Port und über den CDN64-Portmapper mit der echten Besucher-Adresse. Kommt TCP von einem unter *Einstellungen →
+  Ports* eingetragenen Proxy mit PROXY-Kopf, zählt die Adresse daraus (auch für Blocklisten und Länder); der Kopf geht
+  unverändert ans Ziel. Listen, die eine Anmeldung verlangen (nicht „eine genügt“ oder ohne IP-Regeln), weist das
+  Speichern ab; kommt die Anmeldung später dazu oder fehlt die Liste, weist der Stream alles ab und die Liste der Streams
+  zeigt das. Änderungen gelten ohne Neustart für neue Verbindungen und UDP-Sitzungen. UDP wartet nicht auf DNS: die Namen
+  werden jede Minute im Hintergrund erneuert, ohne gültigen Stand passt „allow“ nicht und „deny“ greift.
 - **ipv64-Blocklisten (Reiter *Sicherheit*):**
   - Listen schadhafter IPs von ipv64.net per Schalter: Gesamtliste (empfohlen), Spamhaus DROP, FireHOL Level 1,
     blocklist.de, DShield und Tor-Exits; IPv4 und IPv6.

@@ -108,10 +108,16 @@ func parsePrefix(s string) (netip.Prefix, error) {
 func (a *AccessList) ipAllowed(ip netip.Addr) bool { return a.ipAllowedDyn(ip, nil) }
 
 func (a *AccessList) ipAllowedDyn(ip netip.Addr, d *dynAddrs) bool {
+	return a.ipAllowedWait(ip, d, true)
+}
+
+// ipAllowedWait wie ipAllowedDyn; wait = false: dynamische Regeln ohne Stand nicht abwarten (gelten als nicht
+// aufloesbar, die Abfrage laeuft im Hintergrund) - fuer UDP-Streams, deren Schleife alle Besucher bedient.
+func (a *AccessList) ipAllowedWait(ip netip.Addr, d *dynAddrs, wait bool) bool {
 	ip = localnet.Origin(ip.Unmap()) // Docker-Gateway: Herkunft unbekannt - trifft nur "all", keine privaten Netze
 	for _, r := range a.Rules {
 		if r.dyn != "" {
-			hit, known := d.match(r.dyn, r.CIDR, ip)
+			hit, known := d.matchWait(r.dyn, r.CIDR, ip, wait)
 			if hit || !known && r.Action == "deny" { // nicht aufloesbar: deny greift trotzdem (sicher)
 				return r.Action == "allow"
 			}
@@ -477,7 +483,16 @@ func (m *Module) saveAccessList(ctx context.Context, a *AccessList, users []User
 	return nil
 }
 
-// aclInUse: Hosts, die eine Liste benutzen (direkt oder in einer Location).
+// hasAuth: die Liste kennt eine Anmeldung (Benutzer, API-Keys, Anmeldedienst).
+func (a *AccessList) hasAuth() bool {
+	return len(a.Users) > 0 || len(a.Keys) > 0 || a.Auth != AuthUsers
+}
+
+// streamUsable: die Liste laesst sich bei Streams anwenden. Dort gibt es keine Anmeldung, es zaehlen nur die IP-Regeln -
+// das geht, wenn die Liste keine Anmeldung kennt oder eine Bedingung genuegt. Sonst bliebe die verlangte Anmeldung weg.
+func (a *AccessList) streamUsable() bool { return len(a.Rules) > 0 && (!a.hasAuth() || a.SatisfyAny) }
+
+// aclInUse: Hosts (direkt oder in einer Location) und Streams, die eine Liste benutzen.
 func (m *Module) aclInUse(ctx context.Context, id int64) []string {
 	list, err := m.hosts(ctx)
 	if err != nil {
@@ -491,6 +506,21 @@ func (m *Module) aclInUse(ctx context.Context, id int64) []string {
 		}
 		if use {
 			out = append(out, h.Names[0])
+		}
+	}
+	return append(out, m.aclStreams(ctx, id)...)
+}
+
+// aclStreams: Streams, die eine Liste benutzen.
+func (m *Module) aclStreams(ctx context.Context, id int64) []string {
+	list, err := m.streams(ctx)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, s := range list {
+		if s.AccessListID == id {
+			out = append(out, mappingName(s))
 		}
 	}
 	return out

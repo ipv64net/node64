@@ -276,7 +276,11 @@ func (m *Module) saveACLForm(w http.ResponseWriter, r *http.Request, a *AccessLi
 		m.g.Render(w, r, http.StatusOK, Name+"/access_form", "cdn64.acl.edit", d)
 		return
 	}
-	m.g.Flash(w, r, "success", m.g.T(r, "common.saved"))
+	if used := m.aclStreams(r.Context(), a.ID); len(used) > 0 && !a.streamUsable() { // jetzt mit Anmeldung: Streams sind zu
+		m.g.Flash(w, r, "warning", m.g.T(r, "cdn64.acl.stream_closed", "name", strings.Join(used, ", ")))
+	} else {
+		m.g.Flash(w, r, "success", m.g.T(r, "common.saved"))
+	}
 	http.Redirect(w, r, "/cdn64/access", http.StatusSeeOther)
 }
 
@@ -463,7 +467,7 @@ func (m *Module) hostCheck(r *http.Request) (*Host, string, error) {
 	if h.Kind == KindPass { // TLS gehoert dem Ziel: Verbindung genuegt
 		scheme = "tcp"
 	}
-	tok, err := m.createCheck(r, h.Names[0], scheme, h.TargetHost, h.TargetPort, h.VerifyTarget)
+	tok, err := m.createCheck(r, h.Names[0], scheme, h.TargetHost, h.TargetPort, h.VerifyTarget && !h.targetTLS().custom()) // eigene CA bzw. eigenen Namen kennen Healthchecks nicht: TCP
 	return h, tok, err
 }
 

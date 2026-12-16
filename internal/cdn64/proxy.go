@@ -49,10 +49,10 @@ func (m *Module) statsOf(id int64) *hostStats {
 	return st
 }
 
-// newTransport: Verbindungen zu den Zielen (mit bzw. ohne Pruefung des Ziel-Zertifikats) mit dem Protokoll
+// newTransport: Verbindungen zu den Zielen (Pruefung des Ziel-Zertifikats nach t, targettls.go) mit dem Protokoll
 // zum Ziel (#53): automatisch = HTTP/1.1 und HTTP/2 (https: per ALPN; http bleibt HTTP/1.1), h1 = nur HTTP/1.1,
 // h2c = nur HTTP/2 (http: mit Vorwissen ohne TLS). Eigener Dialer, aber kein eigener TLS-Dialer: ALPN macht Go selbst.
-func newTransport(verify bool, mode string) *http.Transport {
+func newTransport(t targetTLS, mode string) *http.Transport {
 	d := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
 	p := new(http.Protocols)
 	switch mode {
@@ -68,7 +68,7 @@ func newTransport(verify bool, mode string) *http.Transport {
 	return &http.Transport{
 		Proxy:                 nil,
 		DialContext:           d.DialContext,
-		TLSClientConfig:       &tls.Config{InsecureSkipVerify: !verify, MinVersion: tls.VersionTLS12}, //nolint:gosec // Heimnetz-Ziele oft selbstsigniert, abschaltbar je Host
+		TLSClientConfig:       t.config(),
 		MaxIdleConns:          256,
 		MaxIdleConnsPerHost:   32,
 		IdleConnTimeout:       90 * time.Second,
@@ -80,15 +80,16 @@ func newTransport(verify bool, mode string) *http.Transport {
 	}
 }
 
-// transport: geteilter Transport je Pruefung des Zertifikats und Protokoll (automatisch: trVerify bzw. trInsecure).
-func (m *Module) transport(verify bool, mode string) *http.Transport {
-	if mode == TargetHTTPAuto {
-		if verify {
+// transport: geteilter Transport je Pruefung des Zertifikats und Protokoll (automatisch ohne eigene CA und eigenen
+// Namen: trVerify bzw. trInsecure).
+func (m *Module) transport(t targetTLS, mode string) *http.Transport {
+	if mode == TargetHTTPAuto && !t.custom() {
+		if t.verify {
 			return m.trVerify
 		}
 		return m.trInsecure
 	}
-	key := mode + "|" + strconv.FormatBool(verify)
+	key := mode + "|" + t.key()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.trProto == nil {
@@ -96,7 +97,7 @@ func (m *Module) transport(verify bool, mode string) *http.Transport {
 	}
 	tr := m.trProto[key]
 	if tr == nil {
-		tr = newTransport(verify, mode)
+		tr = newTransport(t, mode)
 		m.trProto[key] = tr
 	}
 	return tr
@@ -126,15 +127,15 @@ func (s upgradeSplit) CloseIdleConnections() {
 
 // targetTransport: Transport zu einem Ziel - geteilt ohne Timeout, sonst ein eigener unter key in hostTr (die
 // Verbindungen des vorigen Transports unter key werden geschlossen: Aenderungen wirken nach dem Speichern).
-func (m *Module) targetTransport(key int64, verify bool, mode string, timeout int) http.RoundTripper {
+func (m *Module) targetTransport(key int64, t targetTLS, mode string, timeout int) http.RoundTripper {
 	if timeout <= 0 {
 		if mode == TargetHTTP1 {
-			return m.transport(verify, mode)
+			return m.transport(t, mode)
 		}
-		return upgradeSplit{h2: m.transport(verify, mode), h1: m.transport(verify, TargetHTTP1)}
+		return upgradeSplit{h2: m.transport(t, mode), h1: m.transport(t, TargetHTTP1)}
 	}
 	mk := func(mode string) *http.Transport {
-		tr := newTransport(verify, mode)
+		tr := newTransport(t, mode)
 		tr.ResponseHeaderTimeout = time.Duration(timeout) * time.Second
 		return tr
 	}
@@ -186,24 +187,25 @@ func redirectHandler(h *Host) http.Handler {
 
 // transportFor: geteilte Verbindungen, mit eigenem Timeout nur fuer Hosts, die einen eingestellt haben.
 func (m *Module) transportFor(h *Host) http.RoundTripper {
-	return m.targetTransport(h.ID, h.VerifyTarget, h.Advanced.TargetHTTP, h.Advanced.TimeoutSeconds)
+	return m.targetTransport(h.ID, h.targetTLS(), h.Advanced.TargetHTTP, h.Advanced.TimeoutSeconds)
 }
 
-// locTransport: eigener Timeout bzw. eigenes Protokoll einer Location (Schluessel neben den Hosts negativ, je Location
-// eine Verbindung); sonst die des Hosts (base).
+// locTransport: eigener Timeout, eigenes Protokoll bzw. eigener TLS-Name einer Location (Schluessel neben den Hosts
+// negativ, je Location eine Verbindung); sonst die des Hosts (base).
 func (m *Module) locTransport(h *Host, i int, l *Location, base http.RoundTripper) http.RoundTripper {
 	mode := l.Advanced.targetHTTP(h.Advanced.TargetHTTP)
 	timeout := 0
 	if l.Advanced != nil {
 		timeout = l.Advanced.TimeoutSeconds
 	}
-	if timeout <= 0 && mode == h.Advanced.TargetHTTP {
+	t := h.locTLS(l)
+	if timeout <= 0 && mode == h.Advanced.TargetHTTP && t == h.targetTLS() {
 		return base
 	}
-	if timeout <= 0 { // nur das Protokoll ist eigen: Timeout wie der Host
+	if timeout <= 0 { // nur Protokoll bzw. Name sind eigen: Timeout wie der Host
 		timeout = h.Advanced.TimeoutSeconds
 	}
-	return m.targetTransport(-(h.ID*100 + int64(i) + 1), h.VerifyTarget, mode, timeout)
+	return m.targetTransport(-(h.ID*100 + int64(i) + 1), t, mode, timeout)
 }
 
 // target ist ein Ziel des Proxys (der Host selbst oder eine Location).
@@ -342,6 +344,7 @@ func (m *Module) reverseProxy(t target, st *hostStats, tr http.RoundTripper, adv
 		return fw
 	}
 	escForward := (&url.URL{Path: t.forward}).EscapedPath()
+	setHeaders, varHeaders := splitVarHeaders(adv.RequestHeaders)
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
 			// Abfrage unveraendert: Go entfernt vor Rewrite Parameter mit ";" (Znuny/OTRS: Action=...;TicketID=...), wie nginx
@@ -377,10 +380,11 @@ func (m *Module) reverseProxy(t target, st *hostStats, tr http.RoundTripper, adv
 					pr.Out.Header.Del(n)
 				}
 			}
-			for _, x := range adv.RequestHeaders {
-				if !fixedHeaders[strings.ToLower(x.Name)] {
-					pr.Out.Header.Set(x.Name, x.Value)
-				}
+			if len(varHeaders) > 0 { // mit Platzhaltern (headervars.go)
+				setVarHeaders(pr.Out.Header, pr.In, adv, varHeaders)
+			}
+			for _, x := range setHeaders {
+				pr.Out.Header.Set(x.Name, x.Value)
 			}
 			pr.Out.Header.Set(loopHeader, token)
 			if keepIn {
@@ -1349,7 +1353,14 @@ func (m *Module) apply(ctx context.Context) {
 	m.mu.Lock()
 	on := m.running
 	m.mu.Unlock()
-	if !on || m.edge == nil {
+	if !on {
+		return
+	}
+	guards := m.guards(ctx) // auch fuer Streams
+	m.mu.Lock()
+	m.acl = guards
+	m.mu.Unlock()
+	if m.edge == nil {
 		return
 	}
 	list, err := m.hosts(ctx)
@@ -1357,12 +1368,9 @@ func (m *Module) apply(ctx context.Context) {
 		m.log.Error("hosts not readable", "err", err)
 		return
 	}
-	guards := m.guards(ctx)
 	m.limExempt(ctx, list)
 	m.bw.keep(list)
-	m.mu.Lock()
-	m.acl = guards
-	m.mu.Unlock()
+	defer m.pruneTLS(list)
 	errs := map[int64]string{}
 	var active []*Host
 	only := map[string]bool{}

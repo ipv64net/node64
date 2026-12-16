@@ -54,6 +54,9 @@ type streamRow struct {
 	// CDN64: angemeldete Ports der Server (Portmapper Modus 1/2) und Fehler beim Anmelden
 	Online    []onlinePortView `json:"cdn64_ports,omitempty"`
 	OnlineErr string           `json:"cdn64_error,omitempty"` // Code (cdn64.online.e.<code>)
+	// Zugriffsliste: Name und warum sie niemanden durchlaesst (missing, login; streamACL)
+	ACLName string `json:"access_list,omitempty"`
+	ACLErr  string `json:"access_list_error,omitempty"`
 }
 
 // onlinePortView: oeffentlicher Port eines Streams ueber CDN64.
@@ -76,6 +79,12 @@ func (m *Module) streamRows(ctx context.Context) ([]streamRow, error) {
 			}
 		}
 	}
+	acls := map[int64]*AccessList{}
+	if al, err := m.accessLists(ctx); err == nil {
+		for _, a := range al {
+			acls[a.ID] = a
+		}
+	}
 	ports, perr := m.onlinePortsOf(ctx)
 	out := make([]streamRow, 0, len(list))
 	for _, s := range list {
@@ -85,6 +94,14 @@ func (m *Module) streamRows(ctx context.Context) ([]streamRow, error) {
 		}
 		if c := perr[s.ID]; c != "" && s.OnlineName != "" {
 			r.OnlineErr = c
+		}
+		if a := acls[s.AccessListID]; a != nil {
+			r.ACLName = a.Name
+			if !a.streamUsable() {
+				r.ACLErr = "login"
+			}
+		} else if s.AccessListID > 0 {
+			r.ACLErr = "missing"
 		}
 		m.smu.Lock()
 		if run := m.runs[s.ID]; run != nil {
@@ -173,6 +190,10 @@ type streamForm struct {
 	GeoText   string       // Laender der Laendersperre (Komma)
 	Countries []geoCountry // Auswahl aus index.json
 
+	ACLs    []*AccessList  // Zugriffslisten (Auswahl)
+	ACLBad  map[int64]bool // verlangt eine Anmeldung: beim Speichern abgewiesen
+	ACLGone bool           // gewaehlte Liste gibt es nicht (mehr)
+
 	OnlineOn    bool         // CDN64 verfuegbar (ipv64 angebunden)
 	OnlineNames []onlineName // CDN64-Namen der Node (Auswahl fuer den Portmapper)
 }
@@ -184,6 +205,13 @@ func (m *Module) streamFormData(ctx context.Context, s *Stream, isNew bool) stre
 	m.bl.mu.Unlock()
 	if m.certs != nil {
 		d.Certs, _ = m.certs.List(ctx)
+	}
+	d.ACLs, _ = m.accessLists(ctx)
+	d.ACLBad = map[int64]bool{}
+	d.ACLGone = s.AccessListID > 0
+	for _, a := range d.ACLs {
+		d.ACLBad[a.ID] = !a.streamUsable()
+		d.ACLGone = d.ACLGone && a.ID != s.AccessListID
 	}
 	d.OnlineOn = m.online.api != nil && m.edge != nil
 	d.OnlineNames, _ = m.onlineNames(ctx)
@@ -229,6 +257,9 @@ func streamFromForm(r *http.Request, s *Stream) {
 	if r.PostFormValue("has_geo") == "1" { // Laendersperre war im Formular
 		s.GeoMode, s.GeoCountries = r.PostFormValue("geo_mode"), lines(r.PostFormValue("geo_countries"))
 	}
+	if r.PostForm.Has("access_list_id") { // Zugriffsliste war im Formular (fehlt sie, bleibt sie - nie still oeffnen)
+		s.AccessListID, _ = strconv.ParseInt(r.PostFormValue("access_list_id"), 10, 64)
+	}
 	if r.PostFormValue("has_bw") == "1" { // Bandbreite war im Formular
 		s.BWDownMbit, _ = strconv.Atoi(strings.TrimSpace(r.PostFormValue("bw_down")))
 		s.BWUpMbit, _ = strconv.Atoi(strings.TrimSpace(r.PostFormValue("bw_up")))
@@ -245,8 +276,8 @@ func streamFromForm(r *http.Request, s *Stream) {
 }
 
 func (s *Stream) summary() string {
-	return fmt.Sprintf("listen=%d tcp=%v udp=%v target=%s tls_cert=%d enabled=%v geo=%s:%s bw=%d/%d proxy_protocol=%s probe=%v", s.ListenPort, s.TCP, s.UDP, s.target(),
-		s.TLSCertID, s.Enabled, s.GeoMode, strings.Join(s.GeoCountries, ","), s.BWDownMbit, s.BWUpMbit, s.ProxyProtocol, !s.NoProbe)
+	return fmt.Sprintf("listen=%d tcp=%v udp=%v target=%s tls_cert=%d enabled=%v geo=%s:%s bw=%d/%d proxy_protocol=%s probe=%v acl=%d", s.ListenPort, s.TCP, s.UDP, s.target(),
+		s.TLSCertID, s.Enabled, s.GeoMode, strings.Join(s.GeoCountries, ","), s.BWDownMbit, s.BWUpMbit, s.ProxyProtocol, !s.NoProbe, s.AccessListID)
 }
 
 func (m *Module) pageStreamCreate(w http.ResponseWriter, r *http.Request) {

@@ -85,6 +85,11 @@ func (d *dynAddrs) matches(kind, cidr string, ip netip.Addr) bool {
 
 // match: wie matches; known = false, wenn es fuer die Regel keinen gueltigen Stand gibt (Aufloesung gestoert).
 func (d *dynAddrs) match(kind, cidr string, ip netip.Addr) (hit, known bool) {
+	return d.matchWait(kind, cidr, ip, true)
+}
+
+// matchWait wie match; wait = false: ohne gueltigen Stand nicht auf die Abfrage warten (known = false).
+func (d *dynAddrs) matchWait(kind, cidr string, ip netip.Addr, wait bool) (hit, known bool) {
 	if d == nil {
 		return false, true // ohne Aufloeser gelten dynamische Regeln nicht
 	}
@@ -106,7 +111,7 @@ func (d *dynAddrs) match(kind, cidr string, ip netip.Addr) (hit, known bool) {
 	default:
 		return false, true
 	}
-	nets, known := d.get(key)
+	nets, known := d.get(key, wait)
 	for _, p := range nets {
 		if p.Contains(ip) {
 			return true, true
@@ -132,8 +137,8 @@ func (e *dynEntry) state(key string, now time.Time) ([]netip.Prefix, bool) {
 }
 
 // get: Netze zu einem Schluessel - aus dem Cache, abgelaufen im Hintergrund erneuert; ohne gueltigen Stand wartet die
-// Anfrage hoechstens dynWait auf die (gemeinsame) Abfrage. ok = false: kein gueltiger Stand.
-func (d *dynAddrs) get(key string) ([]netip.Prefix, bool) {
+// Anfrage hoechstens dynWait auf die (gemeinsame) Abfrage (wait = false: gar nicht). ok = false: kein gueltiger Stand.
+func (d *dynAddrs) get(key string, wait bool) ([]netip.Prefix, bool) {
 	d.mu.Lock()
 	e := d.cache[key]
 	if e == nil {
@@ -148,7 +153,7 @@ func (d *dynAddrs) get(key string) ([]netip.Prefix, bool) {
 	nets, ok := e.state(key, now)
 	done := e.done
 	d.mu.Unlock()
-	if ok || done == nil { // gueltiger (ggf. alter) Stand bzw. eben gescheitert: nicht warten
+	if ok || done == nil || !wait { // gueltiger (ggf. alter) Stand bzw. eben gescheitert: nicht warten
 		return nets, ok
 	}
 	t := time.NewTimer(dynWait)
@@ -160,6 +165,22 @@ func (d *dynAddrs) get(key string) ([]netip.Prefix, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return e.state(key, d.now())
+}
+
+// warm haelt die dynamischen Regeln einer Liste aktuell, ohne zu warten (UDP-Streams, bei jedem Abgleich).
+func (d *dynAddrs) warm(a *AccessList) {
+	for _, r := range a.Rules {
+		switch r.dyn {
+		case "":
+		case "self":
+			_, _ = d.get("self4", false)
+			_, _ = d.get("self6", false)
+		case "name":
+			_, _ = d.get("name:"+dynNorm(r.CIDR), false)
+		default:
+			_, _ = d.get(r.dyn, false)
+		}
+	}
 }
 
 // refresh fragt im Hintergrund ab und schliesst danach done.
