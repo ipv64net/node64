@@ -16,7 +16,7 @@ const (
 	RouteHome    = "home"    // Heimnetz: ermittelt oder von Hand eingetragen (homenets.go)
 	RouteVPN     = "vpn"     // VPN-Netz eines VPN-Servers
 	RouteDevice  = "device"  // Netz hinter einem Geraet an einem VPN-Server (von Hand)
-	RouteGateway = "gateway" // Netz des Gateways am CloudRouter
+	RouteGateway = "gateway" // Netz eines Gateways am CloudRouter (eigenes und andere)
 	RoutePeer    = "peer"    // Netz hinter einem Peer am CloudRouter (aus dessen Routen)
 	RouteCloud   = "cloud"   // von Hand in die Cloud-Verbindung
 	RouteClient  = "client"  // Netz hinter einer Client-Verbindung (Reiter VPN-Client)
@@ -28,10 +28,11 @@ type RouteRow struct {
 	Kind   string
 	Via    string // Name: VPN-Server, Geraet bzw. Peer
 	ViaSub string // Zusatz: Adresse, VPN-Server des Geraets
-	UID    string // Geraet (RouteDevice) bzw. VPN-Server (RouteVPN)
+	UID    string // Geraet (RouteDevice), VPN-Server (RouteVPN) bzw. Gateway (RouteGateway)
 	Peer   string // Kennung des Peers (RoutePeer)
 	Router string // CloudRouter (RouteGateway, RoutePeer, RouteCloud)
 	Manual bool   // von Hand gesetzt (laesst sich entfernen)
+	Switch bool   // RouteGateway: Netz eines anderen Gateways, laesst sich ab- und anschalten
 	Drop   bool   // RouteHome: laesst sich herausnehmen (auch ein ermitteltes, solange ein anderes bleibt)
 	State  string // LocalOn, LocalOff, LocalPaused, LocalConfirm, LocalRejected
 	Why    string
@@ -106,10 +107,13 @@ func (m *Module) RoutingTable(ctx context.Context) ([]RouteRow, error) {
 		if g.ID == row.Gateway {
 			for _, n := range []string{g.IPv4, g.IPv6} {
 				if p, err := netip.ParsePrefix(n); err == nil {
-					out = append(out, RouteRow{Net: p.Masked(), Kind: RouteGateway, Via: g.Name, Router: r.ID, State: LocalOn})
+					out = append(out, RouteRow{Net: p.Masked(), Kind: RouteGateway, Via: g.Name, UID: g.ID, Router: r.ID, State: LocalOn})
 				}
 			}
 		}
+	}
+	for _, g := range m.GatewayNets(ctx) {
+		out = append(out, RouteRow{Net: g.Net, Kind: RouteGateway, Via: g.Name, UID: g.Gateway, Router: r.ID, State: g.State, Why: g.Why, Busy: g.Busy, Switch: true})
 	}
 	_, local := m.LocalRoutes(ctx)
 	for _, rt := range r.Routes {

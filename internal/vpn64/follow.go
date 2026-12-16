@@ -77,14 +77,16 @@ func crAllowed(p *ipv64api.CRPeer) string {
 	return normNets(strings.Join(list, ","))
 }
 
-// peerWant: was ein Peer an diesem Gateway in den Tunnel schicken soll - das Netz des Gateways und alle Netze, zu
+// peerWant: was ein Peer an diesem Gateway in den Tunnel schicken soll - die Netze aller Gateways (der CloudRouter
+// leitet zwischen ihnen weiter; ohne sie kaemen Antworten nicht zurueck) und alle Netze, zu
 // denen der CloudRouter eine Route hat (ausser denen hinter dem Peer selbst). Abgeschaltete Routen bleiben stehen:
 // sonst muesste jedes Geraet nach jedem Aus und An seine Konfiguration neu einlesen.
 func peerWant(r *CloudRouter, g *CloudGateway, peer string) string {
 	var list []string
-	for _, n := range []string{g.IPv4, g.IPv6} {
-		if p, err := netip.ParsePrefix(n); err == nil {
-			list = append(list, p.Masked().String())
+	list = append(list, prefixStringsOf(gatewayPrefixes(g))...)
+	for i := range r.Gateways { // auch gestoppte: wie abgeschaltete Routen
+		if o := &r.Gateways[i]; o.ID != g.ID && o.State != ipv64api.CRDeleting {
+			list = append(list, prefixStringsOf(gatewayPrefixes(o))...)
 		}
 	}
 	for _, rt := range r.Routes {

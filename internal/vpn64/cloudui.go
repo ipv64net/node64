@@ -284,6 +284,13 @@ func toRouterView(r CloudRouter) cloudRouterView {
 	names := map[string]string{}
 	for _, g := range r.Gateways {
 		gv := toGatewayView(g, r.Routes)
+		for i := range r.Gateways { // Vorgabe fuer neue Peers wie peerWant: auch die Netze der anderen Gateways
+			if o := &r.Gateways[i]; o.ID != g.ID && o.State != ipv64api.CRDeleting {
+				for _, p := range gatewayPrefixes(o) {
+					gv.Allowed += ", " + p.String()
+				}
+			}
+		}
 		v.Gateways = append(v.Gateways, gv)
 		for _, p := range gv.Peers {
 			names[p.ID] = p.Name

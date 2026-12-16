@@ -289,10 +289,11 @@ func (m *Module) ManualRoutes(ctx context.Context) []ManualRoute {
 	}
 	servers, _ := m.st.Servers(ctx)
 	own := ownNets(m.Nets(ctx), servers)
-	var known []netip.Prefix // was der CloudRouter zustellen kann
+	var known, gwNets []netip.Prefix // was der CloudRouter zustellen kann; darunter die Netze seiner Gateways
 	if cs := m.CloudPeek(ctx); cs != nil {
 		if r := cs.Router(row.Router); r != nil {
-			known, _ = routerNets(r, row.Gateway)
+			gwNets, _ = routerNets(r, row.Gateway)
+			known = append(known, gwNets...)
 			for _, rt := range r.Routes {
 				if p, err := netip.ParsePrefix(rt.Destination); err == nil && !rt.System && !rt.Disabled && rt.Peer != "" && rt.Peer != row.Peer && rt.State != ipv64api.CRDeleting {
 					known = append(known, p.Masked())
@@ -302,6 +303,9 @@ func (m *Module) ManualRoutes(ctx context.Context) []ManualRoute {
 	}
 	out := make([]ManualRoute, 0, len(sel.Manual))
 	for _, p := range sel.Manual {
+		if containsPrefix(gwNets, p) { // Netz eines Gateways: steht schon mit dessen Namen in der Tabelle
+			continue
+		}
 		n := ManualRoute{Net: p, State: LocalOn, Routed: withinAny(p, known)}
 		switch {
 		case p.Bits() == 0:
@@ -340,6 +344,8 @@ func (m *Module) AddLocalRoute(ctx context.Context, network string) (netip.Prefi
 	exists := false // der CloudRouter hat schon eine Route zu genau diesem Netz
 	if cs := m.CloudPeek(ctx); cs != nil {
 		if r := cs.Router(row.Router); r != nil {
+			gwNets, _ := routerNets(r, row.Gateway)
+			exists = containsPrefix(gwNets, p) // Netz eines Gateways: kommt von selbst, hier nur wieder an bzw. bestaetigt
 			for _, rt := range r.Routes {
 				if q, err := netip.ParsePrefix(rt.Destination); err == nil && q.Masked() == p && !rt.System && rt.Peer != "" && rt.Peer != row.Peer && rt.State != ipv64api.CRDeleting {
 					exists = true

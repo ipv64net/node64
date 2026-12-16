@@ -1616,3 +1616,17 @@ Wunsch aus dem Issue #337, von Dennis am 2026-12-16 beauftragt. Der CloudRouter 
 - NAT: Die Regel „NAT ins Heimnetz“ maskiert alles, was nicht in dieselbe Schnittstelle zurückgeht, also auch
   weitergeleiteten Verkehr. Deshalb steht davor je Paar eine eigene Regel nach dem Schalter *Eigene Netze hinter der
   Tunnel-Adresse* der Verbindung, in die es geht (`masquerade` oder `accept`).
+
+### 19.23 Netze aller Gateways im Routing (VPN64 0.23.0)
+
+Wunsch von Dennis am 2026-12-16. Vorab am echten ipv64.net geprüft (Testkonto, eigener CloudRouter mit drei Gateways,
+`/root/vpn64/gwtest.py`, danach gelöscht):
+
+- Der CloudRouter leitet zwischen seinen Gateways von selbst weiter, IPv4 und IPv6, auch zu Netzen hinter einem Peer an
+  einem anderen Gateway. Eine Route nennt er dafür nicht – die Netze stehen nur an den Gateways.
+- Ein gestopptes Gateway und seine Peers sind nicht erreichbar, die übrigen unverändert; nach dem Start geht alles wieder.
+- Ändert sich das Netz eines Gateways, behalten seine Peers ihre alte Adresse (IPv4 dieser Peers geht dann nicht mehr).
+
+Umsetzung in `gateways.go` (`otherGateways`), genutzt von `WantUplink`, der Routing-Tabelle und `peerWant`. Die Adressen
+der anderen Gateways merkt sich die Node (`vpn64.gateway_addrs`): Mit ihnen als Absender könnte Verkehr über ein
+Portmapping ankommen, seit ihre Netze erlaubte Absender sind.

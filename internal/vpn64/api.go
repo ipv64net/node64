@@ -853,6 +853,9 @@ func (m *Module) apiRouting(w http.ResponseWriter, r *http.Request) {
 		if row.Kind == RouteDevice {
 			e["device"] = row.UID
 		}
+		if row.Kind == RouteGateway {
+			e["gateway"] = row.UID
+		}
 		if row.Manual {
 			e["manual"] = true
 		}
@@ -994,6 +997,13 @@ func (m *Module) apiLocalRoutes(w http.ResponseWriter, r *http.Request) {
 				out = append(out, e)
 			}
 		}
+	}
+	for _, g := range m.GatewayNets(ctx) { // Netze der anderen Gateways
+		e := map[string]any{"network": g.Net.String(), "gateway": g.Gateway, "local": g.State}
+		if g.Why != "" {
+			e["reason"] = g.Why
+		}
+		out = append(out, e)
 	}
 	for _, mr := range m.ManualRoutes(ctx) {
 		e := map[string]any{"network": mr.Net.String(), "manual": true, "local": mr.State, "routed": mr.Routed}

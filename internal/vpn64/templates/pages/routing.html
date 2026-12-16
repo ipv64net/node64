@@ -53,15 +53,16 @@
 					{{if .Busy}}{{template "vpn64-cstate" (dict "V" $ "State" "ready" "Busy" true)}}
 					{{else if eq .State "on"}}<span class="text-success text-nowrap"><i class="bi bi-check-circle-fill"></i> {{$.T "vpn64.routing.state_on"}}</span>
 					{{else if eq .State "off"}}{{$.T "vpn64.routing.state_off"}}
+					{{else if and .Switch (eq .State "paused")}}{{$.T "vpn64.routing.gateway_stopped"}}
 					{{else if eq .State "paused"}}{{$.T "vpn64.cloud.local_paused"}}
 					{{else if eq .State "confirm"}}<span class="text-warning-emphasis">{{$.T "vpn64.cloud.local_confirm"}}</span>
 					{{else}}<span class="text-danger">{{$.T (print "vpn64.uplink.why." .Why)}}</span>{{end}}
 				</td>
 				<td class="text-end text-nowrap pe-3">
 					{{if not $d.ReadOnly}}
-					{{if and (eq .Kind "peer") (or (eq .State "on") (eq .State "off"))}}<form method="post" action="/vpn64/cloud/local" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><input type="hidden" name="on" value="{{if eq .State "on"}}0{{else}}1{{end}}">
+					{{if and (or (eq .Kind "peer") .Switch) (or (eq .State "on") (eq .State "off"))}}<form method="post" action="/vpn64/cloud/local" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><input type="hidden" name="on" value="{{if eq .State "on"}}0{{else}}1{{end}}">
 						<button class="btn btn-sm btn-outline-secondary" type="submit">{{if eq .State "on"}}{{$.T "vpn64.servers.dev_off"}}{{else}}{{$.T "vpn64.servers.dev_on"}}{{end}}</button></form>{{end}}
-					{{if and (eq .Kind "peer") (eq .State "confirm")}}<form method="post" action="/vpn64/cloud/local" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><input type="hidden" name="on" value="1"><input type="hidden" name="confirm" value="1">
+					{{if and (or (eq .Kind "peer") .Switch) (eq .State "confirm")}}<form method="post" action="/vpn64/cloud/local" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="network" value="{{.Net}}"><input type="hidden" name="on" value="1"><input type="hidden" name="confirm" value="1">
 						<button class="btn btn-sm btn-outline-secondary" type="submit" data-confirm="{{$.T "vpn64.cloud.local_confirm_ask" "net" .Net}}">{{$.T "vpn64.cloud.local_confirm_btn"}}</button></form>{{end}}
 					{{if eq .Kind "home"}}{{if .Drop}}<form method="post" action="/vpn64/routing/delete" class="d-inline"><input type="hidden" name="_csrf" value="{{$.CSRF}}"><input type="hidden" name="kind" value="home"><input type="hidden" name="network" value="{{.Net}}">
 						<button class="btn btn-sm btn-outline-danger" type="submit" data-confirm="{{if .Manual}}{{$.T "vpn64.routing.delete_home_confirm" "net" .Net}}{{else}}{{$.T "vpn64.routing.delete_home_auto_confirm" "net" .Net}}{{end}}" aria-label="{{$.T "common.delete"}}" title="{{$.T "common.delete"}}"><i class="bi bi-trash"></i></button></form>{{end}}

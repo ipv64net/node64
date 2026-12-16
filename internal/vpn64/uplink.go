@@ -387,6 +387,15 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 		}
 	}
 	taken := map[netip.Prefix]bool{}
+	inTunnel := append([]netip.Prefix{}, mine...) // Netze von Gateways, die in die Cloud-Verbindung gehen
+	for _, g := range otherGateways(r, gateway, own, pick) {
+		switch g.State {
+		case LocalOn:
+			w.Allowed, inTunnel = append(w.Allowed, g.Net), append(inTunnel, g.Net)
+		case LocalConfirm, LocalRejected:
+			w.Rejected = append(w.Rejected, SkippedNet{g.Net, g.Why})
+		}
+	}
 	for _, rt := range r.Routes {
 		if rt.System || rt.Disabled || rt.Peer == self || rt.Peer == "" || rt.State == ipv64api.CRDeleting || pick.Off[rt.Peer] {
 			continue
@@ -409,7 +418,7 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 	// Standardroute oder ein Netz dieser Node
 	for _, p := range pick.Manual {
 		p = p.Masked()
-		if !p.IsValid() || taken[p] {
+		if !p.IsValid() || taken[p] || containsPrefix(gwNets, p) { // genau das Netz eines Gateways: oben schon eingeordnet
 			continue
 		}
 		taken[p] = true
@@ -418,7 +427,7 @@ func WantUplink(nets HostNets, servers []Server, r *CloudRouter, gateway, self s
 			w.Rejected = append(w.Rejected, SkippedNet{p, "default"})
 		case overlapsAny(p, own):
 			w.Rejected = append(w.Rejected, SkippedNet{p, "own"})
-		case withinAny(p, mine): // liegt schon im Netz des eigenen Gateways
+		case withinAny(p, inTunnel): // liegt schon im Netz eines Gateways
 		default:
 			w.Allowed = append(w.Allowed, p)
 		}
@@ -742,6 +751,9 @@ func (m *Module) uplinkDrift(ctx context.Context) {
 	if r == nil {
 		return // gibt es nicht mehr: zeigt die Oberflaeche (Lost)
 	}
+	if m.rememberGateways(ctx, r, row.Gateway) {
+		m.Sync(ctx) // Regeln
+	}
 	key, c := m.cloudKey(ctx)
 	p, err := c.Peer(ctx, key, row.Peer)
 	if err != nil {
@@ -801,6 +813,7 @@ func (m *Module) uplinkSend(ctx context.Context, c *ipv64api.Client, key string,
 		if err != nil {
 			return err
 		}
+		m.rememberGateways(ctx, r, a["gateway"])
 		w := WantUplink(m.Nets(ctx), servers, r, a["gateway"], a["peer"], m.wantSel(ctx))
 		if err := m.setAllowed(ctx, c, key, a["peer"], joinPrefixes(w.Allowed)); err != nil {
 			return err
@@ -869,7 +882,7 @@ func (m *Module) uplinkSend(ctx context.Context, c *ipv64api.Client, key string,
 			return err
 		}
 		// Auswahl der Standorte und bestaetigte Netze gelten nur fuer diese Verbindung
-		for _, key := range []string{setSitesOff, setSitesOK, setRoutesOff, setRoutesLocal, setRoutesAnnounce, setUplinkPortmap} {
+		for _, key := range []string{setSitesOff, setSitesOK, setRoutesOff, setRoutesLocal, setRoutesAnnounce, setUplinkPortmap, setGatewayAddrs} {
 			if err := m.core.DeleteSetting(ctx, key); err != nil {
 				m.log.Warn("site selection not cleared", "err", err)
 			}

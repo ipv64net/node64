@@ -5692,7 +5692,7 @@
       "all": "Home network and all internet traffic go via home – like being at home, even on foreign Wi-Fi.",
       "inet": "Internet via home, but no access to the home network, other VPN devices or this node.",
       "vpn": "Reaches only this node and the other devices of this VPN server.",
-      "sites": "Like “Home network”, plus the gateway network and the networks behind the peers on the CloudRouter (local routes of this Node64). When a network is added, the device needs its configuration again."
+      "sites": "Like “Home network”, plus the networks of the gateways and the networks behind the peers on the CloudRouter (local routes of this Node64). When a network is added, the device needs its configuration again."
     },
     "device": {
       "name_ph": "e.g. Dennis' phone",
@@ -5876,7 +5876,7 @@
       "handshake_ago": "{age} ago",
       "no_peers": "No peer on this gateway yet.",
       "allowed": "AllowedIPs (what the peer sends into the tunnel)",
-      "allowed_hint": "Networks the peer reaches via the CloudRouter, separated by commas. Default: the network of the gateway and all announced networks. 0.0.0.0/0, ::/0 sends everything into the tunnel.",
+      "allowed_hint": "Networks the peer reaches via the CloudRouter, separated by commas. Default: the networks of all gateways of this CloudRouter and all announced networks. 0.0.0.0/0, ::/0 sends everything into the tunnel.",
       "keepalive": "Keepalive (seconds)",
       "keepalive_hint": "25 keeps the connection open behind NAT; 0 = off.",
       "dns": "DNS",
@@ -6095,7 +6095,7 @@
       "accepted": "Accepted networks",
       "accepted_hint": "Node64 lets traffic from there into the home network and the VPN networks.",
       "why": {
-        "gateway": "overlaps the network of the gateway",
+        "gateway": "overlaps the network of a gateway",
         "own": "rejected: belongs to this node",
         "public": "rejected: public addresses",
         "default": "rejected: default route",
@@ -6162,6 +6162,7 @@
       "via_home": "home network – detected by Node64",
       "via_vpn": "VPN server “{name}”",
       "via_gateway": "cloud connection – network of gateway “{name}”",
+      "gateway_stopped": "gateway stopped",
       "via_client": "VPN client › {name}",
       "transit": "Forwarding between VPN clients",
       "transit_nonets": "no matching networks on both sides",

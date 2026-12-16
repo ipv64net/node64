@@ -4,6 +4,7 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- VPN64: Hat der CloudRouter64 mehrere VPN Gateways, stehen die Netze aller Gateways von selbst im Routing – je Gateway eine Zeile, einzeln abschaltbar.
 - VPN64: Die Node kann Verkehr zwischen zwei VPN-Client-Verbindungen weiterleiten – je Verbindung ein Schalter, Standard aus (#337).
 - VPN64: Gesamtsumme des Verkehrs, die nach einem Neuaufbau der Verbindung nicht wieder bei 0 beginnt – zwei Karten in der Übersicht und die Summen je Gerät und Verbindung.
 - PROXY64: Zugriffslisten gibt es jetzt auch für Streams (TCP und UDP, auch über CDN64) – es gelten die IP-Regeln samt DNS-Namen und `self`.

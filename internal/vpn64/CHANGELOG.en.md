@@ -1,5 +1,13 @@
 # VPN64 – Changelog
 
+## 0.23.0 – unreleased
+
+- CloudRouter64: if the CloudRouter has several VPN gateways, Node64 now adds the networks of all gateways to the routing by itself (IPv4 and IPv6) – so far only the network of the gateway the node is connected to. When a gateway is added, removed or changes its network, the node follows. Peers on the other gateways therefore reach the announced home network, too.
+- CloudRouter64: peers that follow the routing, cloud profiles with *Home network and networks on the CloudRouter* and the default for new peers also contain the networks of all gateways. Devices need their configuration again afterwards. Lists set by hand stay as they are.
+- Routing: one row per gateway with its name, each can be switched off. Public networks only apply after confirmation, an overlap is shown with its reason. If you had entered such a network by hand, you now only see this row.
+- Traffic from the internet via a port forwarding stays blocked even if it arrives with the address of another gateway.
+- Local API: `gateway` on `/api/vpn64/routing` and `/api/vpn64/uplink/networks`.
+
 ## 0.22.0 – unreleased
 
 - VPN client: the node can relay between the networks of two remote sides. Each connection has the switch *Forward traffic to other remote sides* (off by default); it applies when both connections have it, and only between the networks entered and routed there (#337).
