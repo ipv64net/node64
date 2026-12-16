@@ -60,6 +60,8 @@ func (m *Module) ruleErrText(r *http.Request, err error) (string, bool) {
 		return m.g.T(r, "dns64.rules.err_exact"), true
 	case errors.Is(err, filter.ErrRuleAllow):
 		return m.g.T(r, "dns64.rules.err_allow"), true
+	case errors.Is(err, filter.ErrRuleDenyallow):
+		return m.g.T(r, "dns64.rules.err_denyallow"), true
 	case errors.Is(err, filter.ErrInvalidDomain):
 		return m.g.T(r, "dns64.err_domain"), true
 	}
@@ -83,6 +85,9 @@ func (m *Module) rulesMsg(r *http.Request, res filter.RulesResult) (string, stri
 	if res.Exact > 0 {
 		msg += " " + m.g.T(r, "dns64.rules.err_exact")
 	}
+	if res.Denyallow > 0 {
+		msg += " " + m.g.T(r, "dns64.rules.err_denyallow")
+	}
 	return level, msg
 }
 
@@ -93,6 +98,9 @@ func (m *Module) pageRulesSave(w http.ResponseWriter, r *http.Request) {
 		msg := m.g.T(r, "dns64.deny.text_invalid_all", "list", strings.Join(res.Invalid, ", "))
 		if res.Client > 0 {
 			msg += " " + m.g.T(r, "dns64.rules.err_client")
+		}
+		if res.Denyallow > 0 {
+			msg += " " + m.g.T(r, "dns64.rules.err_denyallow")
 		}
 		m.g.Flash(w, r, "danger", msg)
 	case err != nil:

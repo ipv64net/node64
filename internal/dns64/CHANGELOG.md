@@ -1,5 +1,16 @@
 # Änderungen – DNS64
 
+## 1.47.0 – unveröffentlicht
+
+### Neu
+- Ganze TLDs sperren: `||zip^`, `||*.zip^` und `*.zip` sperren alle Namen unter `.zip` – in „Eigene Filterregeln“ und in Blocklisten, auch Punycode- und internationale TLDs. Ein einzelnes Wort in einer Domain- oder hosts-Liste („zip“, „0.0.0.0 zip“) sperrt weiterhin keine TLD (#340).
+- Blocklisten verstehen `$denyallow=a.tld|b.tld`: Ausnahmen, die nur für diese eine Sperre gelten – steht der Name in einer anderen Liste, bleibt er dort gesperrt. Listen im uBlock-Stil (`||store^$doc,domain=~immich.store`) werden genauso gelesen; `$doc` und `$all` an einer ganzen Domain zählen als Sperre (#340).
+- `$important` wirkt jetzt wie in AdGuard Home: Eine wichtige Sperre schlägt Ausnahmen (`@@`) der Blocklisten, eine wichtige Ausnahme schlägt alles in den Blocklisten. Eigene Freigaben und Freigabe-Listen gehen weiter vor (#340).
+- Freigabe-Listen sind als „eigene“ gekennzeichnet und lassen sich wie eigene Blocklisten mit dem Stift umbenennen; die API (`PUT /api/dns64/lists`) nimmt dafür `"allow": true` (Forum v64.tech 4974).
+
+### Hinweis
+- `$denyallow` gibt es nur in Blocklisten. In „Eigene Filterregeln“ kommt ein Hinweis: Dort trägst du die Ausnahme als Freigabe ein (`@@||name^`), die dann gegen alle Listen gilt.
+
 ## 1.46.3 – 2026-12-10
 
 ### Behoben

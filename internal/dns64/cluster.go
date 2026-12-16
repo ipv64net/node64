@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ipv64net/node64/internal/dns64/filter"
 	"github.com/ipv64net/node64/internal/dns64/groups"
 )
 
@@ -247,7 +248,7 @@ func (m *Module) clCurrent(ctx context.Context, item string) (map[string]string,
 			return nil, err
 		}
 		for _, e := range a.List() {
-			out[e.Domain] = "true"
+			out[filter.EntryText(e.Domain)] = "true" // ganze TLD als ||zip^ (Add nimmt kein einzelnes Wort)
 		}
 	case ItemRecords:
 		recs, err := m.Records(ctx)

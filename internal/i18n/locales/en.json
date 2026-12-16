@@ -4171,7 +4171,7 @@
       "rename_prompt": "New name of the list (empty = name from the address):",
       "add": "Custom blocklist",
       "add_btn": "Add",
-      "add_hint": "Formats: hosts file, one domain per line or Adblock syntax (||domain^, exceptions @@||domain^; with a single bar |domain^ or @@|domain^ exactly this name).",
+      "add_hint": "Formats: hosts file, one domain per line or Adblock syntax (||domain^, exceptions @@||domain^; with a single bar |domain^ or @@|domain^ exactly this name; whole TLD ||zip^; $denyallow and $important as in AdGuard Home).",
       "hint_categories": "“Child protection” and “Bypass” apply to all devices; “Bypass” blocks foreign DoH servers, VPNs and proxies. Stronger levels sometimes block wanted sites too – then allow the domain.",
       "bulk_hint": "Several lists at once: one URL per line, optionally with a name in front (“Name | URL”).",
       "bulk_added": "{n} list(s) added",
@@ -4769,13 +4769,14 @@
     "rules": {
       "title": "Custom filter rules",
       "hint": "Blocks and allows in one field, as in AdGuard Home or Pi-hole – for all devices. The field shows your own blocklist and allowed domains; saving replaces both.",
-      "syntax": "One rule per line: ||example.com^ blocks the domain including subdomains, @@||example.com^ allows it; plain domains (example.com, *.example.com) and hosts lines (0.0.0.0 example.com) work too. Comments with # or ! are not saved. Per-device rules ($client=…) are available via device groups: own blocks and allows per group, a group may contain a single device.",
+      "syntax": "One rule per line: ||example.com^ blocks the domain including subdomains, @@||example.com^ allows it; plain domains (example.com, *.example.com) and hosts lines (0.0.0.0 example.com) work too. Whole TLDs are blocked with ||zip^ or *.zip. Comments with # or ! are not saved. Per-device rules ($client=…) are available via device groups: own blocks and allows per group, a group may contain a single device.",
       "save": "Save rules",
       "confirm": "Replace your own blocklist and allowed domains with these rules?",
       "saved": "Rules saved: {deny} blocks, {allow} allows ({added} new, {removed} removed)",
       "err_client": "Per-device rules ($client=…) are not available here – create a device group with its own blocks and allows instead (also for a single device).",
       "err_exact": "Rules for exactly one name (|example.com^) are not available – own rules always include subdomains (||example.com^).",
-      "err_allow": "Allow rules (@@||…^) belong to the allowed domains or the custom filter rules, not to the blocklist."
+      "err_allow": "Allow rules (@@||…^) belong to the allowed domains or the custom filter rules, not to the blocklist.",
+      "err_denyallow": "“$denyallow” is only available in blocklists (an exception for that one block). In own rules, add the exception as an allow (@@||name^) – it then applies against all lists."
     },
     "lookup": {
       "title": "Check domain",

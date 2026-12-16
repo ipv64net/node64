@@ -253,18 +253,19 @@ func (m *Module) apiUpstreamAdd(w http.ResponseWriter, r *http.Request) {
 	m.apiSave(w, r, c, http.StatusCreated)
 }
 
-// apiListRename benennt eine eigene Blockliste um ({url, name}; name leer = Name aus der URL), ohne den DNS-Dienst
-// neu zu starten.
+// apiListRename benennt eine eigene Blockliste um ({url, name}; name leer = Name aus der URL; allow: true =
+// Freigabe-Liste), ohne den DNS-Dienst neu zu starten.
 func (m *Module) apiListRename(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		URL  string `json:"url"`
-		Name string `json:"name"`
+		URL   string `json:"url"`
+		Name  string `json:"name"`
+		Allow bool   `json:"allow"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&in); err != nil {
 		writeErr(w, http.StatusBadRequest, "invalid JSON")
 		return
 	}
-	old, name, err := m.renameList(r.Context(), in.URL, in.Name)
+	old, name, err := m.renameList(r.Context(), in.URL, in.Name, in.Allow)
 	switch {
 	case errors.Is(err, errListNotFound):
 		writeErr(w, http.StatusNotFound, "no custom list with this url")

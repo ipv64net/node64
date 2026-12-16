@@ -1,5 +1,16 @@
 # Changes – DNS64
 
+## 1.47.0 – unreleased
+
+### New
+- Block whole TLDs: `||zip^`, `||*.zip^` and `*.zip` block every name under `.zip` – in “Custom filter rules” and in blocklists, including punycode and internationalised TLDs. A single word in a domain or hosts list (“zip”, “0.0.0.0 zip”) still never blocks a TLD (#340).
+- Blocklists understand `$denyallow=a.tld|b.tld`: exceptions that apply to that one block only – if the name is in another list, it stays blocked there. uBlock-style lists (`||store^$doc,domain=~immich.store`) are read the same way; `$doc` and `$all` on a whole domain count as a block (#340).
+- `$important` now works as in AdGuard Home: an important block beats exceptions (`@@`) of the blocklists, an important exception beats everything in the blocklists. Your own allowed domains and allow lists still come first (#340).
+- Allow lists are marked as “custom” and can be renamed with the pencil like custom blocklists; the API (`PUT /api/dns64/lists`) takes `"allow": true` for this (forum v64.tech 4974).
+
+### Note
+- `$denyallow` is only available in blocklists. “Custom filter rules” show a hint: add the exception as an allow there (`@@||name^`), which then applies against all lists.
+
 ## 1.46.3 – 2026-12-10
 
 ### Fixed

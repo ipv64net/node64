@@ -13,12 +13,14 @@ import (
 //	||example.com^            sperren samt Subdomains ("$important" erlaubt)
 //	@@||example.com^          freigeben samt Subdomains
 //	example.com, *.example.com, example.com^   sperren samt Subdomains
+//	||zip^, ||*.zip^, *.zip   ganze TLD sperren (nur so ausdruecklich, #340)
 //	0.0.0.0 example.com       hosts-Zeile: sperren
 //	# bzw. ! am Zeilenanfang  Kommentar
 //
 // Nicht moeglich: Regeln nur fuer genau einen Namen ("|example.com^"; die eigenen Listen gelten immer samt
 // Subdomains), Pfade und Browser-Regeln sowie "$client=..." - Regeln je Geraet gibt es ueber Geraetegruppen (eigene
-// Sperren und Freigaben je Gruppe; eine Gruppe darf ein einzelnes Geraet enthalten).
+// Sperren und Freigaben je Gruppe; eine Gruppe darf ein einzelnes Geraet enthalten) - und "$denyallow=..." (nur in
+// Blocklisten; eigene Ausnahmen sind Freigaben und gelten gegen alle Listen).
 
 // Rule ist eine eigene Filterregel: Domain samt Subdomains sperren bzw. (Allow) freigeben.
 type Rule struct {
@@ -31,6 +33,8 @@ var (
 	ErrRuleClient = errors.New("$client: Regeln je Geraet ueber Geraetegruppen")
 	ErrRuleExact  = errors.New("|domain^: eigene Regeln gelten immer samt Subdomains")
 	ErrRuleAllow  = errors.New("@@: Freigabe gehoert zu den Freigaben")
+	// ErrRuleDenyallow: $denyallow (bzw. domain=~) nur in Blocklisten
+	ErrRuleDenyallow = errors.New("$denyallow: nur in Blocklisten")
 )
 
 // ParseRule liest eine Zeile. tok ist die gepruefte Zeile ohne Kommentar (fuer Meldungen); tok == "" heisst nichts zu
@@ -48,22 +52,24 @@ func ParseRule(line string) (r Rule, tok string, err error) {
 	if rest, ok := strings.CutPrefix(s, "@@"); ok {
 		r.Allow, s = true, rest
 	}
-	if i := strings.IndexByte(s, '$'); i >= 0 { // Modifikatoren: nur $important (aendert bei DNS nichts)
+	if i := strings.IndexByte(s, '$'); i >= 0 { // Modifikatoren: $important (eigene Regeln gehen ohnehin vor), $doc
 		for _, mod := range strings.Split(s[i+1:], ",") {
 			switch mod = strings.TrimSpace(mod); {
-			case mod == "important":
+			case mod == "important", mod == "doc", mod == "document", mod == "all":
 			case strings.HasPrefix(mod, "client="), strings.HasPrefix(mod, "ctag="):
 				return Rule{}, tok, ErrRuleClient
+			case strings.HasPrefix(mod, "denyallow="), strings.HasPrefix(mod, "domain="):
+				return Rule{}, tok, ErrRuleDenyallow
 			default:
 				return Rule{}, tok, ErrInvalidDomain
 			}
 		}
 		s = s[:i]
 	}
-	adblock := false
+	adblock, tld := false, false // tld: ganze TLD nur in ausdruecklicher Schreibweise (||zip^, *.zip)
 	switch {
 	case strings.HasPrefix(s, "||"):
-		s, adblock = s[2:], true
+		s, adblock, tld = s[2:], true, true
 	case strings.HasPrefix(s, "|*."):
 		s, adblock = s[1:], true
 	case strings.HasPrefix(s, "|"):
@@ -78,6 +84,7 @@ func ParseRule(line string) (r Rule, tok string, err error) {
 			return Rule{}, tok, ErrInvalidDomain
 		}
 		s = f[0]
+		tld = strings.HasPrefix(s, "*.")
 		if isIP(f[0]) && len(f) > 1 { // hosts-Format wie in den Blocklisten (parseLine): nur Sperr-Adressen, ein Name
 			if hostsIgnore[strings.ToLower(f[1])] {
 				return Rule{}, "", nil
@@ -85,10 +92,11 @@ func ParseRule(line string) (r Rule, tok string, err error) {
 			if r.Allow || !isSinkIP(f[0]) || len(f) > 2 { // "192.168.1.10 nas.lan" ist eine Zuordnung, keine Sperre
 				return Rule{}, tok, ErrInvalidDomain
 			}
-			s = f[1]
+			s, tld = f[1], false
 		}
 	}
-	d, ok := normalizeEntry(strings.TrimPrefix(s, "*."))
+	rest, wild := strings.CutPrefix(s, "*.")
+	d, ok := normalizeEntry(rest, tld || adblock && wild)
 	if !ok {
 		return Rule{}, tok, ErrInvalidDomain
 	}
@@ -96,7 +104,7 @@ func ParseRule(line string) (r Rule, tok string, err error) {
 	return r, tok, nil
 }
 
-// Text ist die Regel im Adblock-Stil (||example.com^ bzw. @@||example.com^).
+// Text ist die Regel im Adblock-Stil (||example.com^ bzw. @@||example.com^; ||zip^ = ganze TLD).
 func (r Rule) Text() string {
 	if r.Allow {
 		return "@@||" + r.Domain + "^"
@@ -128,6 +136,7 @@ type RulesResult struct {
 	Invalid    []string `json:"invalid"`    // ungueltige Zeilen (hoechstens 20)
 	Client     int      `json:"client"`     // davon mit $client (Hinweis auf Geraetegruppen)
 	Exact      int      `json:"exact"`      // davon nur fuer genau einen Namen (|domain^)
+	Denyallow  int      `json:"denyallow"`  // davon mit $denyallow (nur in Blocklisten)
 }
 
 // ReplaceRules setzt Sperrliste und Freigaben auf die Regeln aus lines. Ungueltige Zeilen werden gemeldet und nicht
@@ -149,6 +158,8 @@ func ReplaceRules(allow, deny *Allowlist, lines []string) (RulesResult, error) {
 				res.Client++
 			case errors.Is(err, ErrRuleExact):
 				res.Exact++
+			case errors.Is(err, ErrRuleDenyallow):
+				res.Denyallow++
 			}
 			if len(res.Invalid) < 20 {
 				res.Invalid = append(res.Invalid, tok)
@@ -190,7 +201,11 @@ func (m *Matcher) Lists(name string) (mask uint64, excepted bool) {
 	mask = m.exact[h]
 	for s := name; ; {
 		h = m.hash(s)
-		mask |= m.wild[h]
+		if w := m.wild[h]; w != 0 && m.deny != nil {
+			mask |= m.denied(h, w, name, s)
+		} else {
+			mask |= w
+		}
 		if _, ok := m.allow[h]; ok {
 			excepted = true
 		}

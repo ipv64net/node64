@@ -8,6 +8,8 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 - VPN64: Läuft am CloudRouter64 noch eine Änderung, zeigen betroffene Peers und Geräte einen Spinner statt einer veralteten Konfiguration. Nach einer neuen Route sind die Peers schneller auf dem neuen Stand.
 - Monitor64: Behoben – bei Proxmox VE, PBS und Mail Gateway fiel die CPU-Last im Graphen immer wieder kurz auf 0 % (#338).
 - DynDNS: Der Hinweis bei DS-Lite und CGNAT verweist jetzt auf CDN64 statt auf den bisherigen Portmapper.
+- DNS64: Ganze TLDs sperren (`||zip^`, `*.zip`) in eigenen Regeln und Blocklisten; Blocklisten verstehen `$denyallow` (Ausnahmen nur für diese Sperre, auch uBlock `$doc,domain=~…`) und `$important` wie AdGuard Home – damit laufen z. B. die TLD-Listen von HaGeZi (#340).
+- DNS64: Freigabe-Listen lassen sich umbenennen (Stift wie bei eigenen Blocklisten).
 
 ## 1.7.28 – 2026-12-15
 

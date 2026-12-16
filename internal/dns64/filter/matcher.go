@@ -20,9 +20,13 @@ type Matcher struct {
 	allow map[uint64]struct{}
 	// allowExact: Ausnahmen nur fuer genau diesen Namen (@@|example.com^)
 	allowExact map[uint64]struct{}
-	names      []string
-	skipped    []int // je Liste: Zeilen mit Inhalt ohne DNS-Regel (nicht erkannt)
-	limited    []int // je Liste: Regeln, die wegen maxRules nicht mehr geladen wurden
+	// deny: Sperren mit $denyallow (selten, nil = keine): Hash der Sperre -> Ausnahmen
+	deny map[uint64]*denyRule
+	// imp: Regeln mit $important (selten, nil = keine)
+	imp     *important
+	names   []string
+	skipped []int // je Liste: Zeilen mit Inhalt ohne DNS-Regel (nicht erkannt)
+	limited []int // je Liste: Regeln, die wegen maxRules nicht mehr geladen wurden
 }
 
 // maxRules: so viele Regeln (alle Listen zusammen, mit Ausnahmen) haelt ein Matcher hoechstens - sonst reichten
@@ -51,6 +55,84 @@ func newMatcherSize(names []string, hint int) *Matcher {
 }
 
 func (m *Matcher) hash(s string) uint64 { return maphash.String(m.seed, s) }
+
+// denyRule sind die Ausnahmen ($denyallow) einer Sperre samt Subdomains (#340): ex = Hash einer Ausnahme (samt
+// Subdomains) -> Listen, in denen sie an dieser Sperre steht; plain = Listen, die dieselbe Sperre auch ohne Ausnahme
+// enthalten (dort gilt sie fuer alle Namen); with = Listen mit Ausnahmen an der Sperre. Eine andere Liste mit
+// derselben Sperre sperrt die Ausnahme weiter.
+type denyRule struct {
+	ex          map[uint64]uint64
+	plain, with uint64
+}
+
+// important: Regeln mit $important, Vorrang wie bei AdGuard Home - eine wichtige Sperre schlaegt Ausnahmen (@@) der
+// Listen, eine wichtige Ausnahme schlaegt alles in den Listen. Die Regeln stehen zusaetzlich in den normalen Maps.
+// Eigene Freigaben und Freigabe-Listen gelten weiter vor allen Listen (Manager.CheckMask).
+type important struct {
+	exact, wild       map[uint64]uint64
+	allow, allowExact map[uint64]struct{}
+}
+
+// addDeny vermerkt fuer die Sperre h der Liste bit die Ausnahmen ex (leer = Sperre ohne Ausnahme). Vor dem Setzen des
+// Bits in wild aufrufen.
+func (m *Matcher) addDeny(h, bit uint64, ex []string) {
+	dr := m.deny[h]
+	if len(ex) == 0 {
+		if dr != nil {
+			dr.plain |= bit
+		}
+		return
+	}
+	if dr == nil {
+		if m.deny == nil {
+			m.deny = map[uint64]*denyRule{}
+		}
+		dr = &denyRule{ex: make(map[uint64]uint64, len(ex))}
+		m.deny[h] = dr
+	}
+	if m.wild[h]&bit != 0 && dr.with&bit == 0 { // dieselbe Sperre stand in der Liste schon ohne Ausnahme
+		dr.plain |= bit
+	}
+	dr.with |= bit
+	for _, d := range ex {
+		dr.ex[m.hash(d)] |= bit
+	}
+}
+
+// denied nimmt aus den Listen w, deren Sperre s (Hash h) name trifft, die heraus, deren $denyallow name ausnimmt
+// (name selbst oder eine Elterndomain bis s).
+func (m *Matcher) denied(h, w uint64, name, s string) uint64 {
+	dr := m.deny[h]
+	if dr == nil {
+		return w
+	}
+	var ex uint64
+	for t := name; len(t) >= len(s); {
+		ex |= dr.ex[m.hash(t)]
+		i := strings.IndexByte(t, '.')
+		if i < 0 {
+			break
+		}
+		t = t[i+1:]
+	}
+	return w &^ (ex &^ dr.plain)
+}
+
+func (m *Matcher) addImportant(kind ruleKind, h, bit uint64) {
+	if m.imp == nil {
+		m.imp = &important{exact: map[uint64]uint64{}, wild: map[uint64]uint64{}, allow: map[uint64]struct{}{}, allowExact: map[uint64]struct{}{}}
+	}
+	switch kind {
+	case ruleExact:
+		m.imp.exact[h] |= bit
+	case ruleWildcard:
+		m.imp.wild[h] |= bit
+	case ruleAllow:
+		m.imp.allow[h] = struct{}{}
+	case ruleAllowExact:
+		m.imp.allowExact[h] = struct{}{}
+	}
+}
 
 func (m *Matcher) skip(idx int) {
 	if len(m.skipped) <= idx {
@@ -94,7 +176,8 @@ func (m *Matcher) loadAs(idx int, r io.Reader, release bool) (int, error) {
 	sc.Buffer(make([]byte, 64*1024), 1024*1024)
 	added := 0
 	for sc.Scan() {
-		domain, kind := parseLine(sc.Text())
+		p := parseRule(sc.Text())
+		domain, kind := p.domain, p.kind
 		if kind == ruleNone {
 			if t := strings.TrimSpace(sc.Text()); t != "" && t[0] != '#' && t[0] != '!' && t[0] != '[' {
 				m.skip(idx)
@@ -124,11 +207,15 @@ func (m *Matcher) loadAs(idx int, r io.Reader, release bool) (int, error) {
 			if m.wild[h] == 0 {
 				added++
 			}
+			m.addDeny(h, bit, p.denyallow)
 			m.wild[h] |= bit
 		case ruleAllow:
 			m.allow[h] = struct{}{}
 		case ruleAllowExact:
 			m.allowExact[h] = struct{}{}
+		}
+		if p.important && !release { // Freigabe-Listen kennen keinen Vorrang (jede Regel ist eine Freigabe)
+			m.addImportant(kind, h, bit)
 		}
 	}
 	return added, sc.Err()
@@ -168,6 +255,11 @@ func (m *Matcher) MatchMask(name string, mask uint64) (bool, string) {
 		return false, ""
 	}
 	exactHash := m.hash(name)
+	if m.imp != nil {
+		if blocked, list, ok := m.matchImportant(name, exactHash, mask); ok {
+			return blocked, list
+		}
+	}
 	if len(m.allowExact) > 0 {
 		if _, ok := m.allowExact[exactHash]; ok {
 			return false, ""
@@ -183,7 +275,9 @@ func (m *Matcher) MatchMask(name string, mask uint64) (bool, string) {
 			return false, ""
 		}
 		if hit == 0 {
-			hit = m.wild[h] & mask
+			if hit = m.wild[h] & mask; hit != 0 && m.deny != nil {
+				hit = m.denied(h, hit, name, s)
+			}
 		}
 		i := strings.IndexByte(s, '.')
 		if i < 0 {
@@ -195,4 +289,37 @@ func (m *Matcher) MatchMask(name string, mask uint64) (bool, string) {
 		return false, ""
 	}
 	return true, m.names[bits.TrailingZeros64(hit)]
+}
+
+// matchImportant prueft zuerst die Regeln mit $important: eine wichtige Ausnahme gibt frei, sonst sperrt eine wichtige
+// Sperre trotz Ausnahmen (@@) der Listen. ok = entschieden, sonst gelten die normalen Regeln.
+func (m *Matcher) matchImportant(name string, exactHash, mask uint64) (blocked bool, list string, ok bool) {
+	im := m.imp
+	if _, ok := im.allowExact[exactHash]; ok {
+		return false, "", true
+	}
+	hit := im.exact[exactHash] & mask
+	for s := name; ; {
+		h := exactHash
+		if s != name {
+			h = m.hash(s)
+		}
+		if _, ok := im.allow[h]; ok {
+			return false, "", true
+		}
+		if hit == 0 {
+			if hit = im.wild[h] & mask; hit != 0 && m.deny != nil {
+				hit = m.denied(h, hit, name, s)
+			}
+		}
+		i := strings.IndexByte(s, '.')
+		if i < 0 {
+			break
+		}
+		s = s[i+1:]
+	}
+	if hit == 0 {
+		return false, "", false
+	}
+	return true, m.names[bits.TrailingZeros64(hit)], true
 }

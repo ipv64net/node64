@@ -15006,8 +15006,8 @@
         "tags": [
           "DNS64"
         ],
-        "summary": "Eigene Blockliste umbenennen",
-        "description": "Ohne Neustart des DNS-Dienstes. Nur eigene Listen; name leer = Name aus der URL.",
+        "summary": "Eigene Block- oder Freigabe-Liste umbenennen",
+        "description": "Ohne Neustart des DNS-Dienstes. Nur eigene Listen; name leer = Name aus der URL. allow: true benennt eine Freigabe-Liste um.",
         "requestBody": {
           "required": true,
           "content": {
@@ -15024,6 +15024,10 @@
                   "name": {
                     "type": "string",
                     "description": "höchstens 80 Zeichen"
+                  },
+                  "allow": {
+                    "type": "boolean",
+                    "description": "true = Freigabe-Liste statt Blockliste"
                   }
                 }
               }
@@ -15856,7 +15860,7 @@
           "DNS64"
         ],
         "summary": "Eigene Filterregeln (AdGuard/Adblock-Stil)",
-        "description": "Eigene Sperrliste und Freigaben als Regeln, eine je Zeile: ||example.com^ (sperren samt Subdomains), @@||example.com^ (freigeben samt Subdomains).",
+        "description": "Eigene Sperrliste und Freigaben als Regeln, eine je Zeile: ||example.com^ (sperren samt Subdomains), @@||example.com^ (freigeben samt Subdomains), ||zip^ (ganze TLD).",
         "responses": {
           "200": {
             "description": "OK",
@@ -15946,6 +15950,10 @@
                     "exact": {
                       "type": "integer",
                       "description": "davon nur fuer genau einen Namen (|example.com^)"
+                    },
+                    "denyallow": {
+                      "type": "integer",
+                      "description": "davon mit $denyallow= (nur in Blocklisten)"
                     }
                   }
                 }
@@ -15993,6 +16001,10 @@
                     "exact": {
                       "type": "integer",
                       "description": "davon nur fuer genau einen Namen (|example.com^)"
+                    },
+                    "denyallow": {
+                      "type": "integer",
+                      "description": "davon mit $denyallow= (nur in Blocklisten)"
                     }
                   }
                 }
