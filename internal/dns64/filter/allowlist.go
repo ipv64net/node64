@@ -125,8 +125,12 @@ func (a *Allowlist) Add(domain string) (string, error) {
 	return d, a.saveLocked()
 }
 
+// Remove nimmt einen Eintrag heraus (Domain, ganze TLD wie "zip" oder als Regel "||zip^").
 func (a *Allowlist) Remove(domain string) error {
-	d, ok := normalizeDomain(strings.TrimSpace(domain))
+	d, ok := normalizeName(strings.TrimSpace(domain), true)
+	if r, tok, err := ParseRule(domain); !ok && tok != "" && err == nil {
+		d, ok = r.Domain, true
+	}
 	if !ok {
 		return ErrInvalidDomain
 	}
@@ -158,9 +162,18 @@ func LineDomain(line string) (d, tok string, ok bool) {
 	return r.Domain, tok, true
 }
 
-// normalizeEntry wie normalizeDomain, lehnt aber IP-Adressen ab ("0.0.0.0" saehe sonst wie ein Name aus).
-func normalizeEntry(s string) (string, bool) {
-	d, ok := normalizeDomain(s)
+// EntryText ist ein Eintrag so, wie ParseRule ihn wieder liest: eine Domain unveraendert, eine ganze TLD als "||zip^"
+// (ein einzelnes Wort gilt nie als TLD). Fuer Datei, Textfeld, Cluster und Sicherung.
+func EntryText(d string) string {
+	if strings.Contains(d, ".") {
+		return d
+	}
+	return "||" + d + "^"
+}
+
+// normalizeEntry wie normalizeName, lehnt aber IP-Adressen ab ("0.0.0.0" saehe sonst wie ein Name aus).
+func normalizeEntry(s string, tld bool) (string, bool) {
+	d, ok := normalizeName(s, tld)
 	if !ok || isIP(d) {
 		return "", false
 	}
@@ -261,9 +274,13 @@ func (a *Allowlist) domains() []string {
 	return out
 }
 
-// Text liefert die Eintraege fuer ein Textfeld (eine Domain je Zeile, alphabetisch).
+// Text liefert die Eintraege fuer ein Textfeld (eine Domain je Zeile, alphabetisch; TLD als ||zip^).
 func (a *Allowlist) Text() string {
-	return strings.Join(a.domains(), "\n")
+	ds := a.domains()
+	for i, d := range ds {
+		ds[i] = EntryText(d)
+	}
+	return strings.Join(ds, "\n")
 }
 
 func (a *Allowlist) List() []AllowEntry {
@@ -281,7 +298,7 @@ func (a *Allowlist) saveLocked() error {
 	var sb strings.Builder
 	sb.WriteString(a.header + "\n")
 	for d, t := range a.set {
-		fmt.Fprintf(&sb, "%s\t%s\n", d, t.Format(time.RFC3339))
+		fmt.Fprintf(&sb, "%s\t%s\n", EntryText(d), t.Format(time.RFC3339))
 	}
 	tmp := a.path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(sb.String()), 0o644); err != nil {

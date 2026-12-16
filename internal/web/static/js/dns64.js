@@ -7,7 +7,7 @@
 			if (!window.confirm(b.getAttribute("data-confirm"))) { e.preventDefault(); }
 		});
 	});
-	// eigene Blockliste umbenennen (#224): Name abfragen und als Formular senden (leer = Name aus der URL)
+	// eigene Blockliste bzw. Freigabe-Liste (data-allow) umbenennen (#224): Name abfragen und als Formular senden (leer = Name aus der URL)
 	document.querySelectorAll("[data-rename-list]").forEach(function (b) {
 		b.addEventListener("click", function () {
 			var name = window.prompt(b.getAttribute("data-prompt"), b.getAttribute("data-name") || "");
@@ -16,7 +16,7 @@
 			var f = document.createElement("form");
 			f.method = "post";
 			f.action = "/dns64/lists/rename";
-			[["_csrf", csrf ? csrf.value : ""], ["url", b.getAttribute("data-rename-list")], ["name", name]].forEach(function (kv) {
+			[["_csrf", csrf ? csrf.value : ""], ["url", b.getAttribute("data-rename-list")], ["name", name], ["allow", b.getAttribute("data-allow") || ""]].forEach(function (kv) {
 				var i = document.createElement("input");
 				i.type = "hidden";
 				i.name = kv[0];

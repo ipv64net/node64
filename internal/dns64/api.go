@@ -481,11 +481,11 @@ func (m *Module) Export(ctx context.Context) (any, error) {
 		return nil, err
 	}
 	for _, e := range a.List() {
-		out.Allowlist = append(out.Allowlist, e.Domain)
+		out.Allowlist = append(out.Allowlist, filter.EntryText(e.Domain))
 	}
 	if dl, err := m.denylist(); err == nil {
 		for _, e := range dl.List() {
-			out.Denylist = append(out.Denylist, e.Domain)
+			out.Denylist = append(out.Denylist, filter.EntryText(e.Domain))
 		}
 	}
 	if out.Records, err = m.Records(ctx); err != nil && !m.noTable(err) {

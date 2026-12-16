@@ -382,32 +382,41 @@ func (m *Module) pageListRemove(w http.ResponseWriter, r *http.Request) {
 // errListNotFound: keine eigene Blockliste mit dieser Adresse.
 var errListNotFound = errors.New("dns64: list not found")
 
-// renameList benennt eine eigene Blockliste um (#224); leer = Name aus der URL. Ohne Neustart des DNS-Dienstes: die
-// geladene Liste bekommt nur den neuen Namen. Formular und API.
-func (m *Module) renameList(ctx context.Context, url, name string) (old, now string, err error) {
+// renameList benennt eine eigene Blockliste (#224) bzw. mit allow eine Freigabe-Liste (alle sind eigene, Forum 4974)
+// um; leer = Name aus der URL. Ohne Neustart des DNS-Dienstes: die geladene Liste bekommt nur den neuen Namen.
+// Formular und API.
+func (m *Module) renameList(ctx context.Context, url, name string, allow bool) (old, now string, err error) {
 	c := m.loadConfig(ctx)
 	url = strings.TrimSpace(url)
-	i := slices.IndexFunc(c.Lists, func(l listSetting) bool { return l.URL == url && l.Custom })
+	lists := c.Lists
+	if allow {
+		lists = c.AllowLst
+	}
+	i := slices.IndexFunc(lists, func(l listSetting) bool { return l.URL == url && (l.Custom || allow) })
 	if i < 0 {
 		return "", "", errListNotFound
 	}
 	if now = cleanListName(name); now == "" {
 		now = listName(url)
 	}
-	old = c.Lists[i].Name
-	c.Lists[i].Name = now
+	old = lists[i].Name
+	lists[i].Name = now
 	if err := m.saveConfig(ctx, c); err != nil {
 		return "", "", err
 	}
 	if e := m.running(); e != nil && e.lists != nil {
-		e.lists.Rename(url, now)
+		if !allow {
+			e.lists.Rename(url, now)
+		} else if e.lists.Release != nil {
+			e.lists.Release.Rename(url, now)
+		}
 	}
 	return old, now, nil
 }
 
 func (m *Module) pageListRename(w http.ResponseWriter, r *http.Request) {
 	url := strings.TrimSpace(r.PostFormValue("url"))
-	old, name, err := m.renameList(r.Context(), url, r.PostFormValue("name"))
+	old, name, err := m.renameList(r.Context(), url, r.PostFormValue("name"), r.PostFormValue("allow") == "1")
 	switch {
 	case errors.Is(err, errListNotFound):
 		m.g.Flash(w, r, "danger", m.g.T(r, "dns64.err.list_not_found"))

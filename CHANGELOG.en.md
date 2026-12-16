@@ -8,6 +8,10 @@ Short summary of what changes per version. Details per module are in the node un
 - VPN64: total traffic that does not start over at 0 after a reconnect – two cards in the overview and the totals per device and connection.
 - VPN64: home networks are now entered directly in the routing table (*Add route* → *Home network*), in addition to the detected network; the field in the settings is gone.
 - VPN64: while a change is still being applied on the CloudRouter64, affected peers and devices show a spinner instead of an outdated configuration. After a new route the peers are up to date faster.
+- Monitor64: fixed – for Proxmox VE, PBS and Mail Gateway the CPU load in the graph kept dropping to 0 % for a moment (#338).
+- DynDNS: the hint for DS-Lite and CGNAT now points to CDN64 instead of the previous Portmapper.
+- DNS64: block whole TLDs (`||zip^`, `*.zip`) in custom rules and blocklists; blocklists understand `$denyallow` (exceptions for that block only, also uBlock `$doc,domain=~…`) and `$important` as in AdGuard Home – so e.g. HaGeZi's TLD lists work (#340).
+- DNS64: allow lists can be renamed (pencil as for custom blocklists).
 
 ## 1.7.28 – 2026-12-15
 

@@ -2380,7 +2380,7 @@
       "ok": "Weg ins Internet geprüft: kein Hinweis auf CGNAT oder DS-Lite.",
       "link_article": "Was ist CGNAT?",
       "link_faq": "FAQ: DS-Lite und CG-NAT",
-      "link_portmapper": "Lösung: ipv64 Portmapper"
+      "link_cdn64": "Lösung: CDN64 (Tunnel ohne Portfreigabe)"
     },
     "api": {
       "title": "ipv64-Zugang",
@@ -4171,7 +4171,7 @@
       "rename_prompt": "Neuer Name der Liste (leer = Name aus der Adresse):",
       "add": "Eigene Blockliste",
       "add_btn": "Hinzufügen",
-      "add_hint": "Formate: hosts-Datei, eine Domain je Zeile oder Adblock-Syntax (||domain^, Ausnahmen @@||domain^; mit einem Strich |domain^ bzw. @@|domain^ genau dieser Name).",
+      "add_hint": "Formate: hosts-Datei, eine Domain je Zeile oder Adblock-Syntax (||domain^, Ausnahmen @@||domain^; mit einem Strich |domain^ bzw. @@|domain^ genau dieser Name; ganze TLD ||zip^; $denyallow und $important wie in AdGuard Home).",
       "hint_categories": "„Kinderschutz“ und „Umgehen“ gelten für alle Geräte; „Umgehen“ sperrt fremde DoH-Server, VPNs und Proxys. Stärkere Stufen sperren ab und zu auch Gewolltes – dann die Domain freigeben.",
       "bulk_hint": "Mehrere Listen auf einmal: eine URL je Zeile, optional mit Namen davor („Name | URL“).",
       "bulk_added": "{n} Liste(n) hinzugefügt",
@@ -4769,13 +4769,14 @@
     "rules": {
       "title": "Eigene Filterregeln",
       "hint": "Sperren und Freigaben in einem Feld, wie in AdGuard Home oder Pi-hole – für alle Geräte. Das Feld zeigt die eigene Sperrliste und die Freigaben; Speichern ersetzt beide.",
-      "syntax": "Eine Regel je Zeile: ||example.com^ sperrt die Domain samt Subdomains, @@||example.com^ gibt sie frei; auch einfache Domains (example.com, *.example.com) und hosts-Zeilen (0.0.0.0 example.com). Kommentare mit # oder ! werden nicht gespeichert. Regeln je Gerät ($client=…) gibt es über Gerätegruppen: eigene Sperren und Freigaben je Gruppe, eine Gruppe darf ein einzelnes Gerät enthalten.",
+      "syntax": "Eine Regel je Zeile: ||example.com^ sperrt die Domain samt Subdomains, @@||example.com^ gibt sie frei; auch einfache Domains (example.com, *.example.com) und hosts-Zeilen (0.0.0.0 example.com). Ganze TLDs sperren ||zip^ oder *.zip. Kommentare mit # oder ! werden nicht gespeichert. Regeln je Gerät ($client=…) gibt es über Gerätegruppen: eigene Sperren und Freigaben je Gruppe, eine Gruppe darf ein einzelnes Gerät enthalten.",
       "save": "Regeln speichern",
       "confirm": "Eigene Sperrliste und Freigaben durch diese Regeln ersetzen?",
       "saved": "Regeln gespeichert: {deny} Sperren, {allow} Freigaben ({added} neu, {removed} entfernt)",
       "err_client": "Regeln je Gerät ($client=…) gibt es hier nicht – dafür eine Gerätegruppe mit eigenen Sperren und Freigaben anlegen (auch für ein einzelnes Gerät).",
       "err_exact": "Regeln nur für genau einen Namen (|example.com^) gibt es nicht – eigene Regeln gelten immer samt Subdomains (||example.com^).",
-      "err_allow": "Freigaben (@@||…^) gehören zu den Freigaben oder in die eigenen Filterregeln, nicht in die Sperrliste."
+      "err_allow": "Freigaben (@@||…^) gehören zu den Freigaben oder in die eigenen Filterregeln, nicht in die Sperrliste.",
+      "err_denyallow": "„$denyallow“ gibt es nur in Blocklisten (Ausnahme nur für diese eine Sperre). In eigenen Regeln die Ausnahme als Freigabe eintragen (@@||name^) – die gilt dann gegen alle Listen."
     },
     "lookup": {
       "title": "Domain prüfen",
