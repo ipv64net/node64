@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"strings"
 	"sync"
 	"testing"
@@ -92,6 +93,7 @@ func testModule(t *testing.T) (*Module, *fakeEngine) {
 	m.hostNets = func() HostNets {
 		return HostNets{Detected: true, Home: pfxs("192.168.178.0/24"), Local: []NetUse{{pfx("192.168.178.0/24"), "iface:eth0"}, {pfx("172.17.0.0/16"), "iface:docker0"}}}
 	}
+	m.homeHop = func(netip.Prefix) (netip.Addr, bool) { return netip.Addr{}, false } // nie den Rechner fragen, auf dem der Test laeuft
 	m.probe = func(int) error { return nil }
 	m.listen, m.pause = nil, func(time.Duration) {} // kein Lauschen, kein Warten
 	m.running = true

@@ -34,19 +34,20 @@
 	</div>
 	{{end}}
 	<div class="table-responsive"><table class="table table-sm table-hover align-middle mb-0 small">
-		<thead><tr><th class="ps-3">{{.T "vpn64.cloud.route_dst"}}</th><th>{{.T "vpn64.routing.col_via"}}</th><th>{{.T "vpn64.routing.col_kind"}}</th><th>{{.T "common.status"}}</th><th></th></tr></thead>
+		<thead><tr><th class="ps-3">{{.T "vpn64.cloud.route_dst"}}</th><th title="{{.T "vpn64.routing.hop_hint"}}">Gateway</th><th>{{.T "vpn64.routing.col_via"}}</th><th>{{.T "vpn64.routing.col_kind"}}</th><th>{{.T "common.status"}}</th><th></th></tr></thead>
 		<tbody id="vpn64-routing-rows" data-live>
 			{{range $d.Rows}}
 			<tr data-route-kind="{{.Kind}}" data-route-net="{{.Net}}" data-route-state="{{.State}}"{{if or (eq .State "off") (eq .State "paused")}} class="text-body-secondary"{{end}}>
 				<td class="font-monospace ps-3">{{.Net}}</td>
+				<td class="text-nowrap" data-route-hop>{{if .Hop.IsValid}}<span class="font-monospace">{{.Hop}}</span>{{else if .Direct}}<span class="text-body-secondary">{{$.T "vpn64.routing.direct"}}</span>{{else if eq .Kind "client"}}<span class="text-body-secondary" title="{{$.T "vpn64.routing.hop_tunnel_hint"}}">{{$.T "vpn64.routing.hop_tunnel"}}</span>{{else}}<span class="text-body-secondary">–</span>{{end}}</td>
 				<td>
 					{{if eq .Kind "home"}}<i class="bi bi-house text-body-secondary"></i> {{if .Manual}}{{$.T "vpn64.routing.via_home_own"}}{{else}}{{$.T "vpn64.routing.via_home"}}{{end}}
-					{{else if eq .Kind "vpn"}}<i class="bi bi-hdd-network text-body-secondary"></i> {{if .Addr.IsValid}}<span class="font-monospace">{{.Addr}}</span> {{end}}<a class="text-reset text-decoration-none" href="/vpn64/servers#srv-{{.UID}}">{{$.T "vpn64.routing.via_vpn" "name" .Via}}</a>
-					{{else if eq .Kind "device"}}<i class="bi bi-phone text-body-secondary"></i> {{if .Addr.IsValid}}<span class="font-monospace">{{.Addr}}</span> {{end}}<a class="text-reset text-decoration-none" href="/vpn64/devices/{{.UID}}">{{.Via}}</a> <span class="text-body-secondary">{{.ViaSub}}</span>
+					{{else if eq .Kind "vpn"}}<i class="bi bi-hdd-network text-body-secondary"></i> <a class="text-reset text-decoration-none" href="/vpn64/servers#srv-{{.UID}}">{{$.T "vpn64.routing.via_vpn" "name" .Via}}</a>
+					{{else if eq .Kind "device"}}<i class="bi bi-phone text-body-secondary"></i> <a class="text-reset text-decoration-none" href="/vpn64/devices/{{.UID}}">{{.Via}}</a> <span class="text-body-secondary">{{.ViaSub}}</span>
 					{{else if eq .Kind "client"}}<i class="bi bi-plug text-body-secondary"></i> <a class="text-reset text-decoration-none" href="/vpn64/client#cl-{{.UID}}">{{$.T "vpn64.routing.via_client" "name" .Via}}</a> <span class="text-body-secondary font-monospace">{{.ViaSub}}</span>
-					{{else if eq .Kind "gateway"}}<i class="bi bi-cloud text-body-secondary"></i> {{if .Addr.IsValid}}<span class="font-monospace">{{.Addr}}</span> {{end}}{{$.T "vpn64.routing.via_gateway" "name" .Via}}
-					{{else if eq .Kind "peer"}}<i class="bi bi-cloud-arrow-up text-body-secondary"></i> {{if .Addr.IsValid}}<span class="font-monospace">{{.Addr}}</span> {{end}}<a class="text-reset text-decoration-none" href="/vpn64/cloud/peers/{{.Peer}}">{{$.T "vpn64.routing.via_peer" "name" .Via}}</a>
-					{{else}}<i class="bi bi-cloud-arrow-up text-body-secondary"></i> {{if .Addr.IsValid}}<span class="font-monospace">{{.Addr}}</span> {{end}}{{$.T "vpn64.uplink.title_short"}}{{if not .Routed}} <span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{$.T "vpn64.cloud.local_unrouted"}}</span>{{end}}{{end}}
+					{{else if eq .Kind "gateway"}}<i class="bi bi-cloud text-body-secondary"></i> {{$.T "vpn64.routing.via_gateway" "name" .Via}}
+					{{else if eq .Kind "peer"}}<i class="bi bi-cloud-arrow-up text-body-secondary"></i> <a class="text-reset text-decoration-none" href="/vpn64/cloud/peers/{{.Peer}}">{{$.T "vpn64.routing.via_peer" "name" .Via}}</a> <span class="text-body-secondary font-monospace">{{.ViaSub}}</span>
+					{{else}}<i class="bi bi-cloud-arrow-up text-body-secondary"></i> {{$.T "vpn64.uplink.title_short"}}{{if not .Routed}} <span class="text-warning-emphasis"><i class="bi bi-exclamation-triangle"></i> {{$.T "vpn64.cloud.local_unrouted"}}</span>{{end}}{{end}}
 				</td>
 				<td>{{if .Manual}}<span class="badge text-bg-light border">{{$.T "vpn64.routing.manual"}}</span>{{else}}<span class="text-body-secondary">{{$.T "vpn64.routing.auto"}}</span>{{end}}</td>
 				<td>
@@ -72,11 +73,12 @@
 				</td>
 			</tr>
 			{{else}}
-			<tr><td colspan="5" class="text-body-secondary ps-3">{{.T "vpn64.routing.none"}}</td></tr>
+			<tr><td colspan="6" class="text-body-secondary ps-3">{{.T "vpn64.routing.none"}}</td></tr>
 			{{end}}
 			{{range $d.Transit}}
 			<tr data-transit="{{.A.UID}}-{{.B.UID}}" data-route-state="{{.State}}"{{if ne .State "on"}} class="text-body-secondary"{{end}}>
 				<td class="font-monospace ps-3">{{range .A.Nets}}<div>{{.}}</div>{{end}}<div><i class="bi bi-arrow-down-up" aria-hidden="true"></i></div>{{range .B.Nets}}<div>{{.}}</div>{{end}}</td>
+				<td class="text-body-secondary">–</td>
 				<td><i class="bi bi-shuffle text-body-secondary"></i> {{$.T "vpn64.routing.transit"}}: <a class="text-reset text-decoration-none" href="/vpn64/client#cl-{{.A.UID}}">{{.A.Name}}</a> ↔ <a class="text-reset text-decoration-none" href="/vpn64/client#cl-{{.B.UID}}">{{.B.Name}}</a></td>
 				<td><span class="badge text-bg-light border">{{$.T "vpn64.routing.manual"}}</span></td>
 				<td>{{if eq .State "on"}}<span class="text-success text-nowrap"><i class="bi bi-check-circle-fill"></i> {{$.T "vpn64.routing.state_on"}}</span>{{else if eq .State "off"}}{{$.T "vpn64.routing.state_off"}}{{else}}<span class="text-danger">{{$.T "vpn64.routing.transit_nonets"}}</span>{{end}}</td>

@@ -37,7 +37,7 @@ var changelogEN string
 // Name ist der technische Schluessel des Moduls.
 const Name = "vpn64"
 
-const version = "0.23.1"
+const version = "0.23.2"
 
 // Module ist VPN64.
 type Module struct {
@@ -105,6 +105,7 @@ type Module struct {
 	after     func(time.Duration, func())                            // spaeter ausfuehren
 	pause     func(time.Duration)                                    // warten
 	prereq    func() Prereq                                          // Umgebung pruefen
+	homeHop   func(netip.Prefix) (netip.Addr, bool)                  // Weg zu einem eingetragenen Heimnetz
 	hostNets  func() HostNets                                        // Netze der Node lesen
 	probe     func(port int) error
 	routeDial func(ctx context.Context, mark uint32, dst netip.AddrPort) error // Probe der Routenpruefung
@@ -114,7 +115,7 @@ type Module struct {
 // New legt das Modul an (laeuft erst nach Start). box verschluesselt die Schluessel in der Datenbank.
 func New(core *store.Store, log *slog.Logger, box *secrets.Box) *Module {
 	l := log.With("module", Name)
-	m := &Module{core: core, log: l, st: newStore(core, box), eng: newEngine(l), prereq: checkPrereq, hostNets: detectHostNets,
+	m := &Module{core: core, log: l, st: newStore(core, box), eng: newEngine(l), prereq: checkPrereq, hostNets: detectHostNets, homeHop: kernelHop,
 		probe: func(port int) error { return ports.Probe(ports.UDP, "", port) }, now: time.Now,
 		jobWake: make(chan struct{}, 1), driftWake: make(chan struct{}, 1), poll: defaultPoll, stepTimeout: defaultStepTimeout,
 		linkWake: make(chan struct{}, 1), listen: net.Listen, pause: time.Sleep, after: func(d time.Duration, f func()) { time.AfterFunc(d, f) },
