@@ -50,7 +50,7 @@ var changelogEN string
 
 const (
 	Name    = "cdn64"
-	Version = "1.59.1"
+	Version = "1.60.0"
 )
 
 const cacheLimit = 64 << 20 // Asset-Cache aller Hosts zusammen
@@ -76,7 +76,7 @@ type Module struct {
 	loopToken  string
 	trVerify   *http.Transport
 	trInsecure *http.Transport
-	trProto    map[string]*http.Transport // geteilt je Protokoll zum Ziel ausser automatisch (transport)
+	trProto    map[string]*http.Transport // geteilt je Protokoll zum Ziel und TLS-Einstellung (transport)
 	cache      *assetCache
 	reach      *reacher
 	ports      *ports.Registry         // Pruefung der Stream-Ports (nil = keine)
@@ -114,7 +114,7 @@ func New(core *store.Store, log *slog.Logger, e *edge.Edge, c *certs.Manager, ve
 	b := make([]byte, 12)
 	_, _ = rand.Read(b)
 	m := &Module{core: core, log: log.With("module", Name), edge: e, certs: c, version: version, stats: map[int64]*hostStats{},
-		routeErr: map[int64]string{}, loopToken: hex.EncodeToString(b), trVerify: newTransport(true, TargetHTTPAuto), trInsecure: newTransport(false, TargetHTTPAuto),
+		routeErr: map[int64]string{}, loopToken: hex.EncodeToString(b), trVerify: newTransport(targetTLS{verify: true}, TargetHTTPAuto), trInsecure: newTransport(targetTLS{}, TargetHTTPAuto),
 		cache: newAssetCache(cacheLimit), reach: newReacher(), runs: map[int64]*streamRun{}, sstats: map[int64]*streamStats{}, sreach: newReacher(),
 		acl: map[int64]*guard{}, authFail: newFailLimiter(), hostTr: map[int64]idleCloser{}, bl: newBlocklists(), lim: newLimiter(),
 		dyn: newDynAddrs()}
@@ -567,6 +567,12 @@ func (m *Module) Import(ctx context.Context, raw json.RawMessage) (int, error) {
 		s.ID = 0
 		s.OnlineName = "" // CDN64 gehoert zu dieser Node (wie Tunnel und Namen)
 		s.TLSCertID = certByNames[nameKey(f.StreamCerts[oldID])]
+		if id := acl.ids[s.AccessListID]; s.AccessListID > 0 && id == 0 { // Liste fehlt im Export: nicht offen anlegen
+			s.AccessListID, s.Enabled = 0, false
+			keep(fmt.Errorf("cdn64: access list of stream %s unknown in export – stream switched off", mappingName(s)))
+		} else {
+			s.AccessListID = id
+		}
 		if err := m.saveStream(ctx, s); err != nil {
 			var fe *FieldError
 			if errors.As(err, &fe) && fe.Key == "cdn64.err.stream_port_taken" {

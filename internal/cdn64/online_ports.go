@@ -263,7 +263,7 @@ func (m *Module) onlinePortStream(c net.Conn, h tunnel.Header) {
 	}
 	ip := netAddr(c.RemoteAddr())
 	where := "cdn64 stream :" + strconv.Itoa(h.Port)
-	if m.connBlocked(ip, where) || m.streamGeoBlocked(r, ip, where) { // ipv64-Blocklisten, Sperre, Laender
+	if m.connBlocked(ip, where) || m.streamGeoBlocked(r, ip, where) || m.streamACLBlocked(r, ip, where, true) { // Blocklisten, Sperre, Laender, Zugriffsliste
 		_ = c.Close()
 		return
 	}

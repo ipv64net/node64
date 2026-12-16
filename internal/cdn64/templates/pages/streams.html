@@ -92,6 +92,8 @@
 				{{if .Name}}<div class="text-body-secondary">{{.Name}}</div>{{end}}
 				{{if or .BWDownMbit .BWUpMbit}}<div><span class="badge text-bg-light" title="{{$v.T "cdn64.streams.f.bw_title"}}" data-bw-badge><i class="bi bi-speedometer"></i> {{if .BWDownMbit}}↓{{.BWDownMbit}}{{else}}↓∞{{end}} {{if .BWUpMbit}}↑{{.BWUpMbit}}{{else}}↑∞{{end}} Mbit/s</span></div>{{end}}
 				{{if not .Enabled}}<div><span class="badge text-bg-secondary">{{$v.T "cdn64.disabled"}}</span></div>{{end}}
+				{{if .ACLName}}<div><span class="badge text-bg-light" title="{{$v.T "cdn64.f.access_list"}}"><i class="bi bi-shield-lock"></i> {{.ACLName}}</span></div>{{end}}
+				{{with .ACLErr}}<div class="text-danger" data-acl-error><i class="bi bi-shield-x"></i> {{$v.T (print "cdn64.streams.acl_" .)}}</div>{{end}}
 				{{range $p, $e := .Errors}}<div class="text-danger text-break">{{$p}}: {{$e}}</div>{{end}}
 				{{range .Online}}<div class="mt-1" title="{{$v.T "cdn64.streams.online_title"}}"><i class="bi bi-cloud-arrow-up text-primary"></i> <span class="font-monospace">{{.Name}}:{{.ListenPort}}</span> <span class="badge text-bg-light">{{if eq .Transport "udp"}}UDP{{else}}TCP{{end}}</span></div>{{end}}
 				{{with .OnlineErr}}<div class="text-danger text-break"><i class="bi bi-cloud-slash"></i> {{$v.T (print "cdn64.online.e." .)}}</div>{{end}}</td>

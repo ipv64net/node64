@@ -405,6 +405,8 @@ type formData struct {
 	StatusPages []StatusPageInfo // Auswahl der Statusseite
 	StatusKnown bool             // gewaehlte Seite gibt es auf dieser Node
 
+	TargetCerts []caCert // hinterlegte CA-Zertifikate des Ziels
+
 	Docker    string // von Docker verwaltet: Container (Namen, Schema und Ziel gesperrt), "" = von Hand angelegt
 	DockerRO  bool   // ... und Docker-Labels an: nicht loeschbar
 	DockerACL string // Zugriffsliste aus den Labels (Auswahl gesperrt)
@@ -424,7 +426,7 @@ func (l Location) LocAdv() map[string]string {
 	}
 	out := map[string]string{"req_set": headersText(a.RequestHeaders), "req_del": strings.Join(a.RequestRemove, "\n"),
 		"resp_set": headersText(a.ResponseHeaders), "resp_del": strings.Join(a.ResponseRemove, "\n"), "buffering": a.Buffering,
-		"target_http": a.TargetHTTP}
+		"target_http": a.TargetHTTP, "target_tls_name": a.TargetTLSName}
 	if a.TimeoutSeconds > 0 {
 		out["timeout"] = strconv.Itoa(a.TimeoutSeconds)
 	}
@@ -492,6 +494,7 @@ func (m *Module) form(ctx context.Context, h *Host, isNew bool) formData {
 	default:
 		d.Adv.HostMode, d.Adv.HostValue = "custom", a.HostHeader
 	}
+	d.TargetCerts = caCerts(a.TargetCA)
 	d.CFNets = strings.Join(CloudflareNets, "\n")
 	if h.DockerContainer != "" {
 		d.Docker, d.DockerRO = m.dockerHostLabel(h), m.dockerOn(ctx)
@@ -583,7 +586,8 @@ func hostFromForm(r *http.Request, h *Host) {
 				ContentType: strings.TrimSpace(r.PostFormValue(k + "ctype")), DeniedRedirect: strings.TrimSpace(r.PostFormValue(k + "deny"))}
 			la := &LocationAdvanced{RequestHeaders: parseHeaders(r.PostFormValue(k + "req_set")), RequestRemove: lines(r.PostFormValue(k + "req_del")),
 				ResponseHeaders: parseHeaders(r.PostFormValue(k + "resp_set")), ResponseRemove: lines(r.PostFormValue(k + "resp_del")),
-				Buffering: r.PostFormValue(k + "buffering"), TargetHTTP: r.PostFormValue(k + "target_http")}
+				Buffering: r.PostFormValue(k + "buffering"), TargetHTTP: r.PostFormValue(k + "target_http"),
+				TargetTLSName: strings.TrimSpace(r.PostFormValue(k + "target_tls_name"))}
 			la.TimeoutSeconds, _ = strconv.Atoi(strings.TrimSpace(r.PostFormValue(k + "timeout")))
 			la.MaxBodyMB, _ = strconv.Atoi(strings.TrimSpace(r.PostFormValue(k + "max_body")))
 			if !la.empty() {
@@ -595,6 +599,10 @@ func hostFromForm(r *http.Request, h *Host) {
 	if r.PostFormValue("has_target_path") == "1" { // Pfad beim Ziel und "nur Locations" (Details bzw. Locations)
 		h.Advanced.TargetPath = strings.TrimSpace(r.PostFormValue("target_path"))
 		h.Advanced.OnlyLocations = on("only_locations")
+	}
+	if r.PostFormValue("has_target_tls") == "1" { // eigene CA und TLS-Name des Ziels
+		h.Advanced.TargetCA = r.PostFormValue("target_ca")
+		h.Advanced.TargetTLSName = strings.TrimSpace(r.PostFormValue("target_tls_name"))
 	}
 	if r.PostFormValue("has_bw") == "1" { // Bandbreite ohne Reiter Erweitert (TLS durchreichen)
 		h.Advanced.BWDownMbit, _ = strconv.Atoi(strings.TrimSpace(r.PostFormValue("adv_bw_down")))

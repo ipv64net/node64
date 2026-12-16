@@ -160,7 +160,7 @@ func (m *Module) probe(ctx context.Context, h *Host) Reach {
 		req.Header.Set("User-Agent", "Node64-CDN64-Check")
 		req.Header.Set(loopHeader, "check")
 		// mit dem Protokoll des Hosts (ein reines h2c-Ziel wie gRPC antwortet auf HTTP/1.1 nicht)
-		cl := &http.Client{Transport: m.targetTransport(0, h.VerifyTarget, h.Advanced.TargetHTTP, 0), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		cl := &http.Client{Transport: m.targetTransport(0, h.targetTLS(), h.Advanced.TargetHTTP, 0), CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 		resp, err := cl.Do(req)
 		if err != nil {
 			return Reach{State: ReachDown, Error: shortErr(err), Checked: time.Now()}

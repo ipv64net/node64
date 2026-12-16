@@ -6,6 +6,9 @@ Short summary of what changes per version. Details per module are in the node un
 
 - VPN64: the node can forward traffic between two VPN client connections – one switch per connection, off by default (#337).
 - VPN64: total traffic that does not start over at 0 after a reconnect – two cards in the overview and the totals per device and connection.
+- PROXY64: access lists are now available for streams too (TCP and UDP, also via CDN64) – the IP rules apply, including DNS names and `self`.
+- PROXY64: for https targets with a certificate from your own CA, that CA's certificate can be stored on the proxy host, plus the name in the certificate if the target is entered as an IP.
+- PROXY64: "Headers to the target" support the placeholders `{tls_version}`, `{tls_cipher}` and `{http_version}` (#336).
 - VPN64: home networks are now entered directly in the routing table (*Add route* → *Home network*), in addition to the detected network; the field in the settings is gone.
 - VPN64: while a change is still being applied on the CloudRouter64, affected peers and devices show a spinner instead of an outdated configuration. After a new route the peers are up to date faster.
 - Monitor64: fixed – for Proxmox VE, PBS and Mail Gateway the CPU load in the graph kept dropping to 0 % for a moment (#338).

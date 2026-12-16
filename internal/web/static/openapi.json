@@ -2482,6 +2482,10 @@
             "type": "integer",
             "description": "TCP: TLS hier beenden mit diesem Zertifikat, 0 = roh"
           },
+          "access_list_id": {
+            "type": "integer",
+            "description": "Zugriffsliste (0 = keine): nur die IP-Regeln, für TCP und UDP, auch über CDN64. Listen, die eine Anmeldung verlangen (nicht satisfy_any bzw. ohne IP-Regeln), werden abgewiesen (422); ändern startet den Stream nicht neu und gilt für neue Verbindungen"
+          },
           "geo_mode": {
             "type": "string",
             "enum": [
@@ -2602,6 +2606,22 @@
           },
           "cert_name": {
             "type": "string"
+          },
+          "access_list_id": {
+            "type": "integer",
+            "description": "Zugriffsliste (0 = keine): nur die IP-Regeln, für TCP und UDP, auch über CDN64. Listen, die eine Anmeldung verlangen (nicht satisfy_any bzw. ohne IP-Regeln), werden abgewiesen (422); ändern startet den Stream nicht neu und gilt für neue Verbindungen"
+          },
+          "access_list": {
+            "type": "string",
+            "description": "Name der Zugriffsliste"
+          },
+          "access_list_error": {
+            "type": "string",
+            "enum": [
+              "login",
+              "missing"
+            ],
+            "description": "der Stream weist alle Verbindungen ab: login = die Liste verlangt inzwischen eine Anmeldung, missing = es gibt sie nicht mehr"
           },
           "geo_mode": {
             "type": "string",
@@ -2747,8 +2767,13 @@
                 ],
                 "description": "Protokoll zum Ziel dieser Location: \"\" = wie der Host, auto = automatisch, h1 = nur HTTP/1.1, h2c = HTTP/2 im Klartext (gRPC)"
               },
+              "target_tls_name": {
+                "type": "string",
+                "description": "Name für SNI und die Prüfung des Zertifikats; \"\" = der des Hosts bei gleichem target_host, sonst target_host der Location"
+              },
               "request_headers": {
                 "type": "array",
+                "description": "Kopfzeilen an das Ziel. Platzhalter im Wert: {tls_version} (TLSv1.2, TLSv1.3), {tls_cipher} (IANA-Name) und {http_version} (1.0, 1.1, 2, 3) der Verbindung des Besuchers. Was die Node nicht kennt, ist leer (ohne HTTPS, CDN64 Modus 2, hinter trusted_proxies); sind alle Platzhalter leer, entfällt die Kopfzeile. Eine gleichnamige Kopfzeile des Besuchers kommt nie durch. Unbekannte {tls_…}, {ssl_…} und {http_…} werden abgewiesen (422), andere Klammern bleiben wörtlich",
                 "items": {
                   "type": "object",
                   "properties": {
@@ -2837,6 +2862,14 @@
             ],
             "description": "nur Proxy-Hosts: Protokoll zum Ziel (#53). \"\" bzw. auto = automatisch (https-Ziel: HTTP/2 per ALPN, wenn das Ziel es anbietet, sonst HTTP/1.1; http-Ziel: HTTP/1.1), h1 = nur HTTP/1.1 (NTLM/Kerberos, Exchange/IIS), h2c = http-Ziel: HTTP/2 mit Vorwissen ohne TLS (gRPC, z. B. NetBird), https-Ziel: nur HTTP/2. WebSocket-Upgrades gehen immer über HTTP/1.1; unbekannte Werte werden abgewiesen (400)"
           },
+          "target_ca": {
+            "type": "string",
+            "description": "nur Proxy-Hosts mit https-Ziel: CA-Zertifikate des Ziels (PEM, nur der öffentliche Teil, höchstens 20 Zertifikate und 64 KB). Das Ziel wird dann immer und nur dagegen geprüft (verify_target wird true), auch bei den Locations. Enthält der Wert einen privaten Schlüssel, wird die Anfrage abgewiesen (422) und nichts gespeichert. Gilt nicht in CDN64 Modus 3. \"\" = keine"
+          },
+          "target_tls_name": {
+            "type": "string",
+            "description": "nur Proxy-Hosts mit https-Ziel: Name für SNI und die Prüfung des Zertifikats, z. B. wenn target_host eine IP ist; \"\" = target_host"
+          },
           "proxy_protocol": {
             "type": "string",
             "enum": [
@@ -2848,6 +2881,7 @@
           },
           "request_headers": {
             "type": "array",
+            "description": "Kopfzeilen an das Ziel. Platzhalter im Wert: {tls_version} (TLSv1.2, TLSv1.3), {tls_cipher} (IANA-Name) und {http_version} (1.0, 1.1, 2, 3) der Verbindung des Besuchers. Was die Node nicht kennt, ist leer (ohne HTTPS, CDN64 Modus 2, hinter trusted_proxies); sind alle Platzhalter leer, entfällt die Kopfzeile. Eine gleichnamige Kopfzeile des Besuchers kommt nie durch. Unbekannte {tls_…}, {ssl_…} und {http_…} werden abgewiesen (422), andere Klammern bleiben wörtlich",
             "items": {
               "type": "object",
               "properties": {

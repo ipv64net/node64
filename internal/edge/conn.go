@@ -195,6 +195,10 @@ func viaTunnel(r *http.Request) bool {
 // ViaTunnel: die Anfrage kam durch den Tunnel der CDN64-Server (fuer die Fehlerseite von PROXY64).
 func ViaTunnel(r *http.Request) bool { return viaTunnel(r) }
 
+// Terminated: TLS des Besuchers endete auf dem CDN64-Server (Modus 2). r.TLS ist dann nur nachgestellt und r.Proto das
+// des Servers - TLS-Version, Verfahren und HTTP-Version des Besuchers kennt die Node nicht.
+func Terminated(r *http.Request) bool { return terminatedReq(r) }
+
 func (e *Edge) closeVirtual(ctx context.Context) {
 	var v *virtual
 	e.vonce.Do(func() {}) // danach legt niemand mehr welche an

@@ -376,7 +376,7 @@ func proxyConfig(c *call, a map[string]any) (map[string]any, error) {
 		for _, e := range list {
 			m := asObj(e)
 			x := pick(m, "id", "name", "enabled", "listen_port", "tcp", "udp", "target_host", "target_port", "tls_cert_id", "cert_name", "running", "geo_mode",
-				"geo_countries", "bw_down_mbit", "bw_up_mbit", "proxy_protocol", "no_probe", "online_name", "cdn64_error", "created_at", "updated_at")
+				"geo_countries", "bw_down_mbit", "bw_up_mbit", "proxy_protocol", "no_probe", "access_list_id", "access_list", "access_list_error", "online_name", "cdn64_error", "created_at", "updated_at")
 			x["reach"], x["listen_errors"] = plain(m["reach"], 2), plain(m["listen_errors"], 2)
 			x["stats"] = pick(asObj(m["stats"]), "connections", "active", "bytes_in", "bytes_out")
 			streams = append(streams, x)
@@ -522,7 +522,7 @@ func proxyAdvanced(adv obj) obj {
 	if len(adv) == 0 {
 		return nil
 	}
-	out := pick(adv, "maintenance", "maintenance_style", "error_override", "target_path", "only_locations", "target_http", "proxy_protocol", "host_header",
+	out := pick(adv, "maintenance", "maintenance_style", "error_override", "target_path", "only_locations", "target_http", "target_tls_name", "proxy_protocol", "host_header",
 		"timeout_seconds", "max_body_mb", "buffering", "bw_down_mbit", "bw_up_mbit", "no_buffering", "gzip", "trusted_proxies", "access_log", "no_limits",
 		"geo_mode", "geo_countries", "ai_bots", "ai_bots_allow_user", "ai_robots", "nextcloud_dav", "no_probe", "label_headers", "request_remove", "response_remove")
 	names := func(v any) []string {
@@ -540,6 +540,7 @@ func proxyAdvanced(adv obj) obj {
 	}
 	out["custom_maintenance_html"] = str(adv, "maintenance_html") != ""
 	out["custom_error_html"] = str(adv, "error_html") != ""
+	out["custom_target_ca"] = str(adv, "target_ca") != ""
 	return out
 }
 

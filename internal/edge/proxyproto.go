@@ -234,6 +234,73 @@ func readProxyHeader(c net.Conn) (net.Conn, error) {
 	return &ppConn{Conn: c, r: br}, nil
 }
 
+// ProxyVisitor nennt die echte Besucher-Adresse einer rohen TCP-Verbindung (Streams von PROXY64): kommt sie von einer
+// vertrauten Adresse (Config.ProxyProtocol bzw. Cluster-Nodes) und beginnt mit einem PROXY-Kopf, die daraus, sonst die
+// der Verbindung. Der Kopf bleibt in den Daten der gelieferten Verbindung. Fehler: Kopf unlesbar.
+func (e *Edge) ProxyVisitor(c net.Conn) (net.Conn, net.Addr, error) {
+	peer := c.RemoteAddr()
+	nets, _ := parseTrustedNets(e.Config().ProxyProtocol)
+	listed := trustedAddr(nets, peer)
+	if !listed && !e.clusterAddr(addrIP(peer)) {
+		return c, peer, nil
+	}
+	pc, src, err := peekProxyHeader(c)
+	if err != nil {
+		e.proxyBadHeader(peer, err)
+		return c, peer, err
+	}
+	if src == nil || !listed && !peerClaimOK(addrIP(peer), addrIP(src)) {
+		src = peer
+	}
+	return pc, src, nil
+}
+
+// peekProxyHeader wie readProxyHeader, aber der Kopf bleibt in der Verbindung. Kommt in ppHeaderWait nichts (Dienste,
+// bei denen das Ziel zuerst spricht), gibt es keinen Kopf.
+func peekProxyHeader(c net.Conn) (net.Conn, net.Addr, error) {
+	_ = c.SetReadDeadline(time.Now().Add(ppHeaderWait))
+	defer func() { _ = c.SetReadDeadline(time.Time{}) }()
+	br := bufio.NewReaderSize(c, ppV2Max)
+	pc := &ppConn{Conn: c, r: br}
+	first, err := br.Peek(1)
+	if err != nil {
+		return pc, nil, nil
+	}
+	switch first[0] {
+	case 'P':
+		if head, err := br.Peek(6); err != nil || string(head) != "PROXY " {
+			return pc, nil, nil
+		}
+		for n := 7; n <= ppV1Max; n++ {
+			b, err := br.Peek(n)
+			if err != nil {
+				return pc, nil, err
+			}
+			if b[n-1] == '\n' {
+				src, _, err := parseV1(strings.TrimRight(string(b), "\r\n"))
+				return pc, src, err
+			}
+		}
+		return pc, nil, errors.New("proxy protocol v1: header too long")
+	case '\r':
+		sig, err := br.Peek(16)
+		if err != nil || !bytes.Equal(sig[:12], ppV2Sig) {
+			return pc, nil, nil
+		}
+		n := 16 + int(binary.BigEndian.Uint16(sig[14:16]))
+		if n > ppV2Max {
+			return pc, nil, errors.New("proxy protocol v2: header too long")
+		}
+		b, err := br.Peek(n)
+		if err != nil {
+			return pc, nil, err
+		}
+		src, _, err := parseV2(b)
+		return pc, src, err
+	}
+	return pc, nil, nil
+}
+
 func readV1Line(br *bufio.Reader) (string, error) {
 	var b []byte
 	for len(b) < ppV1Max {

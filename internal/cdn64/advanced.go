@@ -64,6 +64,12 @@ type Advanced struct {
 	// Protokoll zum Ziel (#53, nur Proxy-Hosts): "" = automatisch, h1 = nur HTTP/1.1, h2c = HTTP/2 ohne Aushandeln
 	TargetHTTP string `json:"target_http,omitempty"`
 
+	// TLS zum Ziel (targettls.go, nur Proxy-Hosts mit https-Ziel): eigene CA-Zertifikate (PEM, nur der oeffentliche
+	// Teil) - dann wird immer und nur gegen sie geprueft, auch bei den Locations - und der Name fuer SNI und Pruefung
+	// statt der Adresse des Ziels
+	TargetCA      string `json:"target_ca,omitempty"`
+	TargetTLSName string `json:"target_tls_name,omitempty"`
+
 	// PROXY-Protokoll zum Ziel (#52, nur TLS durchreichen): "" = aus, v1, v2 (proxyVersion)
 	ProxyProtocol string `json:"proxy_protocol,omitempty"`
 
@@ -176,13 +182,14 @@ type LocationAdvanced struct {
 	RequestRemove   []string `json:"request_remove,omitempty"`
 	ResponseHeaders []Header `json:"response_headers,omitempty"`
 	ResponseRemove  []string `json:"response_remove,omitempty"`
-	TargetHTTP      string   `json:"target_http,omitempty"` // "" = wie der Host, auto, h1 oder h2c (Advanced.TargetHTTP)
+	TargetHTTP      string   `json:"target_http,omitempty"`     // "" = wie der Host, auto, h1 oder h2c (Advanced.TargetHTTP)
+	TargetTLSName   string   `json:"target_tls_name,omitempty"` // Name fuer SNI und Pruefung ("" = wie der Host bei gleichem Ziel)
 }
 
 // empty: nichts Eigenes gesetzt.
 func (a *LocationAdvanced) empty() bool {
 	return a == nil || a.TimeoutSeconds == 0 && a.MaxBodyMB == 0 && a.Buffering == "" && len(a.RequestHeaders) == 0 && len(a.RequestRemove) == 0 &&
-		len(a.ResponseHeaders) == 0 && len(a.ResponseRemove) == 0 && a.TargetHTTP == ""
+		len(a.ResponseHeaders) == 0 && len(a.ResponseRemove) == 0 && a.TargetHTTP == "" && a.TargetTLSName == ""
 }
 
 // targetHTTP: Protokoll zum Ziel dieser Location (host = das des Hosts).
@@ -207,6 +214,9 @@ func (a *LocationAdvanced) normalize(path string) error {
 		return &FieldError{Field: "locations", Key: "cdn64.err.target_http", Name: path + ": " + a.TargetHTTP}
 	}
 	a.TargetHTTP = th
+	if a.TargetTLSName, ok = cleanTLSName(a.TargetTLSName); !ok {
+		return &FieldError{Field: "locations", Key: "cdn64.err.target_tls_name", Name: path}
+	}
 	tmp := Advanced{RequestHeaders: a.RequestHeaders, RequestRemove: a.RequestRemove, ResponseHeaders: a.ResponseHeaders, ResponseRemove: a.ResponseRemove}
 	if err := tmp.normalize(); err != nil {
 		var fe *FieldError
@@ -217,6 +227,14 @@ func (a *LocationAdvanced) normalize(path string) error {
 	}
 	a.RequestHeaders, a.RequestRemove, a.ResponseHeaders, a.ResponseRemove = tmp.RequestHeaders, tmp.RequestRemove, tmp.ResponseHeaders, tmp.ResponseRemove
 	return nil
+}
+
+// cleanTLSName: Name fuer SNI und Pruefung am Ziel (DNS-Name, einfacher Rechnername oder IP; "" = keiner).
+func cleanTLSName(s string) (string, bool) {
+	if strings.TrimSpace(s) == "" {
+		return "", true
+	}
+	return normalizeTarget(s)
 }
 
 // effective: Optionen des Hosts mit den eigenen Werten der Location (fuer den Proxy dieser Location).
@@ -343,6 +361,11 @@ func (a *Advanced) normalize() error {
 			}
 		}
 	}
+	for _, x := range a.RequestHeaders { // Platzhalter (headervars.go)
+		if v := badHeaderVar(x.Value); v != "" {
+			return &FieldError{Field: "advanced", Key: "cdn64.err.header_var", Name: v}
+		}
+	}
 	for j, list := range [][]string{a.RequestRemove, a.ResponseRemove} {
 		for i := range list {
 			list[i] = strings.TrimSpace(list[i])
@@ -384,6 +407,19 @@ func (a *Advanced) normalize() error {
 		return &FieldError{Field: "advanced", Key: "cdn64.err.target_http", Name: a.TargetHTTP}
 	}
 	a.TargetHTTP = th
+	ca, key := cleanTargetCA(a.TargetCA)
+	if key != "" {
+		if key == "cdn64.err.target_ca_key" { // den Schluessel auch nicht im Formular zurueckgeben
+			a.TargetCA = ""
+		}
+		return ferr("target_ca", key)
+	}
+	a.TargetCA = ca
+	name, ok := cleanTLSName(a.TargetTLSName)
+	if !ok {
+		return &FieldError{Field: "target_tls_name", Key: "cdn64.err.target_tls_name", Name: a.TargetTLSName}
+	}
+	a.TargetTLSName = name
 	pp, ok := cleanProxyProtocol(a.ProxyProtocol)
 	if !ok {
 		return &FieldError{Field: "proxy_protocol", Key: "cdn64.err.proxy_protocol", Name: a.ProxyProtocol}
