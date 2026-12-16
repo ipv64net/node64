@@ -80,6 +80,7 @@ type Module struct {
 	poll        time.Duration // Abstand der Abfragen, solange ein Schritt wartet
 	stepTimeout time.Duration // Wartegrenze je Schritt
 
+	driftMu   sync.Mutex    // Auftraege aus dem Abgleich nacheinander anlegen (enqueueDrift)
 	driftWake chan struct{} // ein Auftrag ist fertig: gleich nachziehen (loop)
 
 	// seit wann ein Peer auf eine Uebertragung wartet, zu der es keinen Auftrag gibt (pending.go)

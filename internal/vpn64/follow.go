@@ -101,7 +101,7 @@ func peerWant(r *CloudRouter, g *CloudGateway, peer string) string {
 
 // peersDrift zieht die AllowedIPs der Peers am CloudRouter der Cloud-Verbindung nach (aus uplinkDrift, wenn der eigene
 // Peer stimmt und kein Auftrag laeuft). Abgefragt wird ein Peer nur, wenn sich sein Soll geaendert hat.
-func (m *Module) peersDrift(ctx context.Context, row UplinkRow, r *CloudRouter, c *ipv64api.Client, key string) {
+func (m *Module) peersDrift(ctx context.Context, row UplinkRow, r *CloudRouter, c *ipv64api.Client, key string, before int64) {
 	servers, err := m.st.Servers(ctx)
 	if err != nil {
 		return
@@ -186,7 +186,7 @@ func (m *Module) peersDrift(ctx context.Context, row UplinkRow, r *CloudRouter, 
 	if len(names) > 3 {
 		names = append(names[:3], "…")
 	}
-	if _, err := m.enqueue(ctx, "", "peers_follow", strings.Join(names, ", "), steps...); err != nil {
+	if err := m.enqueueDrift(ctx, before, "peers_follow", strings.Join(names, ", "), steps...); err != nil {
 		m.log.Error("peers follow not queued", "err", err)
 	}
 }

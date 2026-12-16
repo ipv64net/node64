@@ -725,11 +725,28 @@ func (m *Module) UplinkSetNAT(ctx context.Context, on bool) error {
 	return nil
 }
 
+// enqueueDrift legt einen Auftrag aus dem Abgleich an - aber nur, wenn seit dessen Beginn (before: juengster Auftrag) kein
+// anderer dazukam. Der Abgleich liest bei ipv64 und kann dafuer einige Sekunden brauchen; wer inzwischen trennt oder
+// etwas aendert, hat den gelesenen Stand ueberholt. Der naechste Abgleich rechnet dann neu.
+func (m *Module) enqueueDrift(ctx context.Context, before int64, kind, subject string, steps ...Step) error {
+	m.driftMu.Lock()
+	defer m.driftMu.Unlock()
+	if last, err := m.st.LastJob(ctx); err != nil || last != before {
+		return err
+	}
+	_, err := m.enqueue(ctx, "", kind, subject, steps...)
+	return err
+}
+
 // uplinkDrift prueft, ob am Cloud Router fuer diese Node etwas nachzuziehen ist (neues Heimnetz, neues IPv6-Praefix,
 // neuer VPN-Server, neuer Standort), und reiht dann einen Auftrag ein. Laeuft regelmaessig; nie neben einem anderen Auftrag.
 func (m *Module) uplinkDrift(ctx context.Context) {
 	row, ok, err := m.st.Uplink(ctx)
 	if err != nil || !ok {
+		return
+	}
+	before, err := m.st.LastJob(ctx)
+	if err != nil {
 		return
 	}
 	if _, busy, _ := m.st.NextJob(ctx); busy {
@@ -772,10 +789,10 @@ func (m *Module) uplinkDrift(ctx context.Context) {
 	}
 	sortPrefixes(have)
 	if joinPrefixes(have) == joinPrefixes(w.Allowed) && len(missingRoutes(r, row.Peer, w.Routes)) == 0 && len(staleRoutes(r, row.Peer, w.Routes)) == 0 {
-		m.peersDrift(ctx, row, r, c, key) // der eigene Peer stimmt: die AllowedIPs der anderen Peers nachziehen
+		m.peersDrift(ctx, row, r, c, key, before) // der eigene Peer stimmt: die AllowedIPs der anderen Peers nachziehen
 		return
 	}
-	if _, err := m.enqueue(ctx, "", "uplink_sync", UplinkName, step("uplink.sync", "router", row.Router, "gateway", row.Gateway, "peer", row.Peer),
+	if err := m.enqueueDrift(ctx, before, "uplink_sync", UplinkName, step("uplink.sync", "router", row.Router, "gateway", row.Gateway, "peer", row.Peer),
 		step("uplink.config", "router", row.Router, "gateway", row.Gateway, "peer", row.Peer)); err != nil {
 		m.log.Error("cloud connection sync not queued", "err", err)
 	}

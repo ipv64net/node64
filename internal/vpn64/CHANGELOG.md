@@ -7,6 +7,7 @@
 - Routing: je Gateway eine Zeile mit seinem Namen, einzeln abschaltbar. Öffentliche Netze gelten erst nach Bestätigung, eine Überschneidung steht mit Grund da. Wer ein solches Netz bisher von Hand eingetragen hatte, sieht nur noch diese Zeile.
 - Verkehr aus dem Internet über ein Portmapping bleibt auch dann gesperrt, wenn er mit der Adresse eines anderen Gateways ankommt.
 - Behoben: Bei vielen Anfragen in kurzer Zeit lehnte ipv64.net ab („HTTP 429“), ein neuer Peer oder eine Route kam dann nicht an. Node64 hält bei CloudRouter-Anfragen jetzt selbst ein Tempo unter der Grenze ein (höchstens 35 in 10 Sekunden) und wartet nach einer Ablehnung kurz, statt einen Fehler zu zeigen. Mit vielen CloudRoutern dauert das Lesen des Standes dadurch länger.
+- Behoben: Beim Trennen der Cloud-Verbindung konnte ein Auftrag *Cloud-Verbindung nachziehen* gescheitert stehen bleiben („Peer not found“), wenn der Abgleich gerade lief.
 - Lokale API: `gateway` an `/api/vpn64/routing` und `/api/vpn64/uplink/networks`.
 
 ## 0.22.0 – unveröffentlicht

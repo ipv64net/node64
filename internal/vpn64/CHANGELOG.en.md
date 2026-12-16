@@ -7,6 +7,7 @@
 - Routing: one row per gateway with its name, each can be switched off. Public networks only apply after confirmation, an overlap is shown with its reason. If you had entered such a network by hand, you now only see this row.
 - Traffic from the internet via a port forwarding stays blocked even if it arrives with the address of another gateway.
 - Fixed: with many requests in a short time ipv64.net rejected them (“HTTP 429”), and a new peer or route was then not created. For CloudRouter requests Node64 now keeps below the limit itself (at most 35 in 10 seconds) and waits briefly after a rejection instead of showing an error. With many CloudRouters reading the state therefore takes longer.
+- Fixed: when disconnecting the cloud connection, a job *Update cloud connection* could be left behind as failed (“Peer not found”) if the sync was just running.
 - Local API: `gateway` on `/api/vpn64/routing` and `/api/vpn64/uplink/networks`.
 
 ## 0.22.0 – unreleased

@@ -332,3 +332,41 @@ func TestGatewayPages(t *testing.T) {
 		t.Fatalf("API Routing: %d %s", code, b)
 	}
 }
+
+// TestDriftOvertaken: Wer trennt, waehrend der Abgleich noch bei ipv64 liest, bekommt danach keinen Auftrag mehr fuer die
+// getrennte Verbindung (er scheiterte mit "Peer not found" und blieb stehen).
+func TestDriftOvertaken(t *testing.T) {
+	c := cloudModule(t)
+	ctx := context.Background()
+	m := c.m
+	if _, err := m.UplinkConnect(ctx, "admin", UplinkInput{NewRouter: "Zuhause", NodeName: "pi"}); err != nil {
+		t.Fatal(err)
+	}
+	c.run(3 * time.Second)
+	c.settle()
+	before, err := m.st.LastJob(ctx)
+	if err != nil || before == 0 {
+		t.Fatalf("juengster Auftrag: %d %v", before, err)
+	}
+	if _, err := m.UplinkDisconnect(ctx, "admin"); err != nil { // mitten im Abgleich
+		t.Fatal(err)
+	}
+	if err := m.enqueueDrift(ctx, before, "uplink_sync", UplinkName, step("uplink.sync", "router", "r", "gateway", "g", "peer", "p")); err != nil {
+		t.Fatal(err)
+	}
+	c.run(3 * time.Second)
+	jobs, _ := m.st.Jobs(ctx, 10)
+	for _, j := range jobs {
+		if j.State != JobDone || (j.Kind == "uplink_sync" && j.ID > before) {
+			t.Fatalf("ueberholter Auftrag: %+v", j)
+		}
+	}
+	// ohne neuen Auftrag dazwischen kommt er an
+	last, _ := m.st.LastJob(ctx)
+	if err := m.enqueueDrift(ctx, last, "peers_follow", "x", step("peer.allowed", "peer", "p", "networks", "")); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := m.st.LastJob(ctx); now == last {
+		t.Fatal("Auftrag fehlt")
+	}
+}
