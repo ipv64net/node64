@@ -74,6 +74,7 @@ type Client struct {
 	http *http.Client
 	ua   string
 	node func() string // Kennung der Node fuer X-Node64-Node (nil oder leer = ohne Kopfzeile)
+	pace *pacer        // Tempo der Anfragen zum Cloud Router (nur ipv64.net, pace.go)
 }
 
 // NewClient erzeugt einen Client (base leer = DefaultBase).
@@ -81,7 +82,11 @@ func NewClient(base, userAgent string) *Client {
 	if base == "" {
 		base = DefaultBase
 	}
-	return &Client{base: strings.TrimRight(base, "/"), http: ownnet.Client(15 * time.Second), ua: userAgent}
+	c := &Client{base: strings.TrimRight(base, "/"), http: ownnet.Client(15 * time.Second), ua: userAgent}
+	if c.base == strings.TrimRight(DefaultBase, "/") {
+		c.pace = newPacer()
+	}
+	return c
 }
 
 // SetNodeID setzt die Quelle der Node-Kennung, die jede Anfrage als X-Node64-Node mitschickt (vor der ersten
@@ -168,8 +173,31 @@ func (c *Client) get(ctx context.Context, key, path string, out any) error {
 	return c.do(ctx, http.MethodGet, key, path, nil, out)
 }
 
-// do schickt eine Anfrage (in nil = ohne Body) und liest data aus der Antwort (2xx).
+// do schickt eine Anfrage und haelt dabei das Tempo ein. Eine Ablehnung mit 429 ist vor der Verarbeitung gefallen:
+// Dieselbe Anfrage darf nach einer Pause noch einmal hinaus, auch eine aendernde.
 func (c *Client) do(ctx context.Context, method, key, path string, in any, out any) error {
+	if c.pace == nil || !paced(path) {
+		return c.once(ctx, method, key, path, in, out)
+	}
+	for try := 1; ; try++ {
+		if err := c.pace.wait(ctx); err != nil {
+			return err
+		}
+		err := c.once(ctx, method, key, path, in, out)
+		if !RateLimited(err) {
+			return err
+		}
+		var e *APIError
+		errors.As(err, &e)
+		c.pace.blocked(e.RetryAfter)
+		if try >= paceTries {
+			return err
+		}
+	}
+}
+
+// once schickt eine Anfrage (in nil = ohne Body) und liest data aus der Antwort (2xx).
+func (c *Client) once(ctx context.Context, method, key, path string, in any, out any) error {
 	var rd io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)

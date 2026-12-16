@@ -6,6 +6,7 @@
 - CloudRouter64: peers that follow the routing, cloud profiles with *Home network and networks on the CloudRouter* and the default for new peers also contain the networks of all gateways. Devices need their configuration again afterwards. Lists set by hand stay as they are.
 - Routing: one row per gateway with its name, each can be switched off. Public networks only apply after confirmation, an overlap is shown with its reason. If you had entered such a network by hand, you now only see this row.
 - Traffic from the internet via a port forwarding stays blocked even if it arrives with the address of another gateway.
+- Fixed: with many requests in a short time ipv64.net rejected them (“HTTP 429”), and a new peer or route was then not created. For CloudRouter requests Node64 now keeps below the limit itself (at most 35 in 10 seconds) and waits briefly after a rejection instead of showing an error. With many CloudRouters reading the state therefore takes longer.
 - Local API: `gateway` on `/api/vpn64/routing` and `/api/vpn64/uplink/networks`.
 
 ## 0.22.0 – unreleased
