@@ -82,6 +82,7 @@ type CloudState struct {
 	BandwidthMbit int    // 0 = unbekannt, -1 = unbegrenzt
 	UpgradeURL    string // Preisseite bzw. naechste Kontoklasse
 	Routers       []CloudRouter
+	took          time.Duration // so lange hat das Lesen gedauert
 }
 
 // Router sucht einen Cloud Router.
@@ -151,9 +152,10 @@ func (m *Module) Cloud(ctx context.Context, fresh bool) *CloudState {
 	cur, dirty := m.cstate, m.cdirty
 	m.cdirty = false
 	m.cmu.Unlock()
-	if cur != nil && !dirty && !fresh && m.now().Sub(cur.At) < cloudMaxAge {
+	if cur != nil && !dirty && !fresh && m.now().Sub(cur.At) < cur.maxAge() {
 		return cur
 	}
+	began := time.Now()
 	s, err := m.fetchCloud(ctx, c, key)
 	if err != nil {
 		if cur != nil && cur.Linked {
@@ -164,11 +166,16 @@ func (m *Module) Cloud(ctx context.Context, fresh bool) *CloudState {
 			s = &CloudState{Linked: true, Err: err.Error(), At: m.now()}
 		}
 	}
+	s.took = time.Since(began)
 	m.cmu.Lock()
 	m.cstate = s
 	m.cmu.Unlock()
 	return s
 }
+
+// maxAge: wie lange ein gelesener Stand gilt. Dauert das Lesen laenger (viele Cloud Router: der Client haelt ein festes
+// Tempo ein), gilt er entsprechend laenger - sonst wuerde Node64 ununterbrochen lesen.
+func (s *CloudState) maxAge() time.Duration { return max(cloudMaxAge, 4*s.took) }
 
 // CloudPeek liefert den zuletzt gelesenen Stand, ohne auf ipv64 zu warten (nil = kein Key oder noch nichts gelesen).
 // Ist er veraltet, liest eine Abfrage im Hintergrund neu - so haelt die Uebersicht nie an, wenn ipv64 langsam ist.
@@ -179,7 +186,7 @@ func (m *Module) CloudPeek(ctx context.Context) *CloudState {
 	m.cmu.Lock()
 	cur, dirty := m.cstate, m.cdirty
 	m.cmu.Unlock()
-	if (cur == nil || dirty || m.now().Sub(cur.At) >= cloudMaxAge) && m.cpeek.CompareAndSwap(false, true) {
+	if (cur == nil || dirty || m.now().Sub(cur.At) >= cur.maxAge()) && m.cpeek.CompareAndSwap(false, true) {
 		go func() {
 			defer m.cpeek.Store(false)
 			m.Cloud(context.WithoutCancel(ctx), false)
@@ -189,7 +196,7 @@ func (m *Module) CloudPeek(ctx context.Context) *CloudState {
 }
 
 func (m *Module) fetchCloud(ctx context.Context, c *ipv64api.Client, key string) (*CloudState, error) {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, time.Minute) // samt Wartezeit fuer das Tempo (ipv64api/pace.go)
 	defer cancel()
 	acc, err := c.CloudAccount(ctx, key)
 	if err != nil {

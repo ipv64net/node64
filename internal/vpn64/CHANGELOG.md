@@ -1,5 +1,15 @@
 # VPN64 – Änderungen
 
+## 0.23.0 – unveröffentlicht
+
+- CloudRouter64: Hat der CloudRouter mehrere VPN Gateways, nimmt Node64 die Netze aller Gateways von selbst ins Routing auf (IPv4 und IPv6) – bisher nur das Netz des Gateways, an dem die Node hängt. Kommt ein Gateway dazu, fällt eines weg oder ändert es sein Netz, zieht die Node nach. Damit erreichen auch Peers an den anderen Gateways das gemeldete Heimnetz.
+- CloudRouter64: Peers, die dem Routing folgen, Cloud-Profile mit *Heimnetz und Netze am CloudRouter* und die Vorgabe für neue Peers enthalten ebenfalls die Netze aller Gateways. Geräte brauchen danach ihre Konfiguration neu. Von Hand gesetzte Listen bleiben, wie sie sind.
+- Routing: je Gateway eine Zeile mit seinem Namen, einzeln abschaltbar. Öffentliche Netze gelten erst nach Bestätigung, eine Überschneidung steht mit Grund da. Wer ein solches Netz bisher von Hand eingetragen hatte, sieht nur noch diese Zeile.
+- Verkehr aus dem Internet über ein Portmapping bleibt auch dann gesperrt, wenn er mit der Adresse eines anderen Gateways ankommt.
+- Behoben: Bei vielen Anfragen in kurzer Zeit lehnte ipv64.net ab („HTTP 429“), ein neuer Peer oder eine Route kam dann nicht an. Node64 hält bei CloudRouter-Anfragen jetzt selbst ein Tempo unter der Grenze ein (höchstens 35 in 10 Sekunden) und wartet nach einer Ablehnung kurz, statt einen Fehler zu zeigen. Mit vielen CloudRoutern dauert das Lesen des Standes dadurch länger.
+- Behoben: Beim Trennen der Cloud-Verbindung konnte ein Auftrag *Cloud-Verbindung nachziehen* gescheitert stehen bleiben („Peer not found“), wenn der Abgleich gerade lief.
+- Lokale API: `gateway` an `/api/vpn64/routing` und `/api/vpn64/uplink/networks`.
+
 ## 0.22.0 – unveröffentlicht
 
 - VPN-Client: Die Node kann zwischen den Netzen zweier Gegenstellen vermitteln. Dafür gibt es je Verbindung den Schalter *Verkehr zu anderen Gegenstellen weiterleiten* (Standard aus); er gilt, wenn beide Verbindungen ihn haben, und nur zwischen den dort eingetragenen und gerouteten Netzen (#337).

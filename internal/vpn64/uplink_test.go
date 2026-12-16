@@ -59,7 +59,7 @@ func TestWantUplink(t *testing.T) {
 	if got := joinPrefixes(w.Routes); got != "192.168.178.0/24, 2001:db8:1234:5600::/64, fd00:0:0:178::/64, fd64:a1b2:c3d4::/64" {
 		t.Fatalf("melden: %s", got)
 	}
-	if got := joinPrefixes(w.Allowed); got != "10.7.0.0/24, 192.168.50.0/24, fd00:0:0:50::/64, fd64::/64" {
+	if got := joinPrefixes(w.Allowed); got != "10.7.0.0/24, 10.7.1.0/24, 192.168.50.0/24, fd00:0:0:50::/64, fd64::/64, fd64:1::/64" { // samt dem Netz des anderen Gateways
 		t.Fatalf("annehmen: %s", got)
 	}
 	why := map[string]string{}
@@ -78,11 +78,11 @@ func TestWantUplink(t *testing.T) {
 	}
 	// abgewaehlter Standort: nichts von ihm annehmen; bestaetigtes oeffentliches Netz: annehmen
 	w = WantUplink(nets, servers, r, "g1", "self", SiteSel{Off: map[string]bool{"other": true}})
-	if joinPrefixes(w.Allowed) != "10.7.0.0/24, fd64::/64" || len(w.Rejected) != 0 {
+	if joinPrefixes(w.Allowed) != "10.7.0.0/24, 10.7.1.0/24, fd64::/64, fd64:1::/64" || len(w.Rejected) != 0 {
 		t.Fatalf("abgewaehlt: %+v", w)
 	}
 	w = WantUplink(nets, servers, r, "g1", "self", SiteSel{OK: map[netip.Prefix]bool{pfx("8.8.8.0/24"): true, pfx("0.0.0.0/0"): true, pfx("10.8.0.0/16"): true}})
-	if joinPrefixes(w.Allowed) != "8.8.8.0/24, 10.7.0.0/24, 192.168.50.0/24, fd00:0:0:50::/64, fd64::/64" || len(w.Rejected) != 4 {
+	if joinPrefixes(w.Allowed) != "8.8.8.0/24, 10.7.0.0/24, 10.7.1.0/24, 192.168.50.0/24, fd00:0:0:50::/64, fd64::/64, fd64:1::/64" || len(w.Rejected) != 4 {
 		t.Fatalf("bestaetigt: %+v", w)
 	}
 	// ein eigenes Netz, das sich mit dem Netz eines Gateways ueberschneidet, wird nicht gemeldet

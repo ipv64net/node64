@@ -403,6 +403,7 @@ func (m *Module) Sync(ctx context.Context) {
 				}
 			}
 			upRules.Portmap = m.UplinkPortmap(ctx)
+			upRules.Gateways = append(upRules.Gateways, m.otherGatewayAddrs(ctx)...)
 		}
 	}
 	nets := m.Nets(ctx)

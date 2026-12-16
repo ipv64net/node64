@@ -5692,7 +5692,7 @@
       "all": "Heimnetz und der gesamte Internetverkehr laufen über Zuhause – wie zu Hause, auch im fremden WLAN.",
       "inet": "Internet über Zuhause, aber kein Zugriff auf das Heimnetz, andere VPN-Geräte oder diese Node.",
       "vpn": "Erreicht nur diese Node und die anderen Geräte dieses VPN-Servers.",
-      "sites": "Wie „Heimnetz“, dazu das Netz des Gateways und die Netze hinter den Peers am CloudRouter (lokale Routen dieser Node64). Kommt ein Netz dazu, braucht das Gerät die Konfiguration neu."
+      "sites": "Wie „Heimnetz“, dazu die Netze der Gateways und die Netze hinter den Peers am CloudRouter (lokale Routen dieser Node64). Kommt ein Netz dazu, braucht das Gerät die Konfiguration neu."
     },
     "device": {
       "name_ph": "z. B. Handy Dennis",
@@ -5876,7 +5876,7 @@
       "handshake_ago": "vor {age}",
       "no_peers": "Noch kein Peer an diesem Gateway.",
       "allowed": "AllowedIPs (was der Peer in den Tunnel schickt)",
-      "allowed_hint": "Netze, die der Peer über den CloudRouter erreicht, durch Komma getrennt. Vorgabe: das Netz des Gateways und alle gemeldeten Netze. 0.0.0.0/0, ::/0 schickt alles in den Tunnel.",
+      "allowed_hint": "Netze, die der Peer über den CloudRouter erreicht, durch Komma getrennt. Vorgabe: die Netze aller Gateways dieses CloudRouters und alle gemeldeten Netze. 0.0.0.0/0, ::/0 schickt alles in den Tunnel.",
       "keepalive": "Keepalive (Sekunden)",
       "keepalive_hint": "25 hält die Verbindung hinter NAT offen; 0 = aus.",
       "dns": "DNS",
@@ -6095,7 +6095,7 @@
       "accepted": "Angenommene Netze",
       "accepted_hint": "Von dort lässt Node64 Verkehr ins Heimnetz und in die VPN-Netze.",
       "why": {
-        "gateway": "überschneidet sich mit dem Netz des Gateways",
+        "gateway": "überschneidet sich mit dem Netz eines Gateways",
         "own": "abgelehnt: gehört dieser Node",
         "public": "abgelehnt: öffentliche Adressen",
         "default": "abgelehnt: Standardroute",
@@ -6162,6 +6162,7 @@
       "via_home": "Heimnetz – von Node64 ermittelt",
       "via_vpn": "VPN-Server „{name}“",
       "via_gateway": "Cloud-Verbindung – Netz des Gateways „{name}“",
+      "gateway_stopped": "Gateway gestoppt",
       "via_client": "VPN-Client › {name}",
       "transit": "Weiterleitung zwischen VPN-Clients",
       "transit_nonets": "keine passenden Netze auf beiden Seiten",

@@ -21,7 +21,7 @@ func vpn64Tools() []Tool {
 			Schema: schema(nil, pStr("server", "Only this VPN server (name or uid).", 64), pBool("connected_only", "Only devices that are connected right now.")),
 			Run:    vpn64Overview},
 		{Name: "vpn64_routing", Area: AreaVPN64, Title: "VPN64 routing",
-			Desc:   "Routing table of this node for VPN64: where it sends which network (home network, VPN networks, networks behind a device, networks behind a client connection, the gateway network and networks behind peers of the CloudRouter, routes set by hand) with state and reason, forwarding between client connections, what this node does with the routes of the CloudRouter, and the routes the home router needs with the result of the last check.",
+			Desc:   "Routing table of this node for VPN64: where it sends which network (home network, VPN networks, networks behind a device, networks behind a client connection, the networks of all gateways and networks behind peers of the CloudRouter, routes set by hand) with state and reason, forwarding between client connections, what this node does with the routes of the CloudRouter, and the routes the home router needs with the result of the last check.",
 			Schema: noArgs, Run: vpn64Routing},
 		{Name: "vpn64_cloud", Area: AreaVPN64, Title: "CloudRouter64",
 			Desc:   "CloudRouter64 of the ipv64.net account as Node64 last read it: account limits and traffic, cloud routers with their VPN gateways, peers (address, connected, last handshake, traffic, whether their AllowedIPs follow the routing), routes and public IPs, and the jobs Node64 runs on the CloudRouter (queued, running, failed). No keys, no peer configurations. Objects are given by name; a change through the REST API needs their ids from GET /api/vpn64/cloud.",

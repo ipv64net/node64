@@ -12183,7 +12183,7 @@
                 },
                 "kind": {
                   "type": "string",
-                  "description": "`home` Heimnetz, `vpn` Netz eines VPN-Servers, `device` Netz hinter einem Gerät (von Hand), `gateway` Netz des Gateways am CloudRouter, `peer` Netz hinter einem Peer am CloudRouter, `cloud` von Hand in die Cloud-Verbindung, `client` Netz hinter einer Client-Verbindung (Reiter VPN-Client)",
+                  "description": "`home` Heimnetz, `vpn` Netz eines VPN-Servers, `device` Netz hinter einem Gerät (von Hand), `gateway` Netz eines Gateways am CloudRouter (eigenes und andere, `via` nennt den Namen), `peer` Netz hinter einem Peer am CloudRouter, `cloud` von Hand in die Cloud-Verbindung, `client` Netz hinter einer Client-Verbindung (Reiter VPN-Client)",
                   "enum": [
                     "home",
                     "vpn",
@@ -12196,7 +12196,7 @@
                 },
                 "state": {
                   "type": "string",
-                  "description": "`on`, `off` (abgewählt), `paused` (Route am CloudRouter aus), `confirm` (öffentliche Adressen: erst nach Bestätigung), `rejected`",
+                  "description": "`on`, `off` (abgewählt), `paused` (Route am CloudRouter aus bzw. Gateway gestoppt), `confirm` (öffentliche Adressen: erst nach Bestätigung), `rejected`",
                   "enum": [
                     "on",
                     "off",
@@ -12219,6 +12219,10 @@
                 "peer": {
                   "type": "string",
                   "description": "Kennung des Peers am CloudRouter (`peer`)"
+                },
+                "gateway": {
+                  "type": "string",
+                  "description": "Kennung des Gateways (`gateway`)"
                 },
                 "device": {
                   "type": "string",
@@ -12368,6 +12372,10 @@
                 },
                 "reason": {
                   "type": "string"
+                },
+                "gateway": {
+                  "type": "string",
+                  "description": "Kennung des Gateways, wenn der Eintrag das Netz eines anderen Gateways dieses CloudRouters ist (dann ohne `peer`); lässt sich mit `enabled` ab- und anschalten"
                 }
               }
             }

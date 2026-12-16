@@ -4,6 +4,8 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- VPN64: fixed – with many CloudRouter requests in a short time ipv64.net rejected some of them (HTTP 429); Node64 now keeps its distance to the limit itself.
+- VPN64: if the CloudRouter64 has several VPN gateways, the networks of all gateways are part of the routing by themselves – one row per gateway, each can be switched off.
 - VPN64: the node can forward traffic between two VPN client connections – one switch per connection, off by default (#337).
 - VPN64: total traffic that does not start over at 0 after a reconnect – two cards in the overview and the totals per device and connection.
 - PROXY64: access lists are now available for streams too (TCP and UDP, also via CDN64) – the IP rules apply, including DNS names and `self`.
