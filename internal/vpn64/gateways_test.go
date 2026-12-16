@@ -174,14 +174,14 @@ func TestAllGateways(t *testing.T) {
 	}
 	for _, n := range []string{b4, b6, "10.7.2.0/24"} {
 		inAll("drei Gateways", n, true)
-		if r := rows()[n]; r.Kind != RouteGateway || r.State != LocalOn || !r.Switch || r.Manual || (n == b4 && r.Via != "Buero") {
+		if r := rows()[n]; r.Kind != RouteGateway || r.State != LocalOn || !r.Switch || r.Manual || (n == b4 && (r.Via != "Buero" || r.Addr.String() != "10.7.1.1")) || (n == b6 && r.Addr.String() != bare(buero.IPv6)) {
 			t.Fatalf("Zeile %s: %+v", n, r)
 		}
 		if !fwd(n) {
 			t.Fatalf("Regel fuer %s fehlt", n)
 		}
 	}
-	if r := rows()["10.7.0.0/24"]; r.Kind != RouteGateway || r.Switch {
+	if r := rows()["10.7.0.0/24"]; r.Kind != RouteGateway || r.Switch || r.Addr.String() != "10.7.0.1" {
 		t.Fatalf("eigenes Gateway: %+v", r)
 	}
 	// Portmapping: auch die Adresse eines anderen Gateways gilt nicht als Absender aus dessen Netz

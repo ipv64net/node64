@@ -1,5 +1,10 @@
 # VPN64 – Änderungen
 
+## 0.23.1 – unveröffentlicht
+
+- Routing: In der Routing-Tabelle dieser Node64 steht in der Spalte *Über* vor dem Namen die IP-Adresse – des VPN Gateways, des Peers, des Geräts bzw. des VPN-Servers, passend zum Netz als IPv4 oder IPv6.
+- Lokale API und KI-Schnittstelle: `via_address` an `/api/vpn64/routing`.
+
 ## 0.23.0 – unveröffentlicht
 
 - CloudRouter64: Hat der CloudRouter mehrere VPN Gateways, nimmt Node64 die Netze aller Gateways von selbst ins Routing auf (IPv4 und IPv6) – bisher nur das Netz des Gateways, an dem die Node hängt. Kommt ein Gateway dazu, fällt eines weg oder ändert es sein Netz, zieht die Node nach. Damit erreichen auch Peers an den anderen Gateways das gemeldete Heimnetz.

@@ -1,5 +1,10 @@
 # VPN64 – Changelog
 
+## 0.23.1 – unreleased
+
+- Routing: in the routing table of this Node64 the column *Via* now shows the IP address in front of the name – of the VPN gateway, the peer, the device or the VPN server, as IPv4 or IPv6 to match the network.
+- Local API and AI interface: `via_address` on `/api/vpn64/routing`.
+
 ## 0.23.0 – unreleased
 
 - CloudRouter64: if the CloudRouter has several VPN gateways, Node64 now adds the networks of all gateways to the routing by itself (IPv4 and IPv6) – so far only the network of the gateway the node is connected to. When a gateway is added, removed or changes its network, the node follows. Peers on the other gateways therefore reach the announced home network, too.

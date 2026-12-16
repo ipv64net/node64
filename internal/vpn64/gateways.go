@@ -21,9 +21,10 @@ type GatewayNet struct {
 	Gateway string // Kennung
 	Name    string
 	Net     netip.Prefix
-	State   string // LocalOn, LocalOff, LocalPaused (Gateway gestoppt), LocalConfirm, LocalRejected
-	Why     string // "own", "gateway" (ueberschneidet sich mit einem anderen Gateway), "public", "default"
-	Busy    bool   // der CloudRouter uebertraegt noch
+	Addr    netip.Addr // Adresse des Gateways in diesem Netz
+	State   string     // LocalOn, LocalOff, LocalPaused (Gateway gestoppt), LocalConfirm, LocalRejected
+	Why     string     // "own", "gateway" (ueberschneidet sich mit einem anderen Gateway), "public", "default"
+	Busy    bool       // der CloudRouter uebertraegt noch
 }
 
 // gatewayPrefixes: die Netze eines Gateways.
@@ -47,7 +48,7 @@ func otherGateways(r *CloudRouter, gateway string, own []netip.Prefix, sel SiteS
 			continue
 		}
 		for _, p := range gatewayPrefixes(g) {
-			n := GatewayNet{Gateway: g.ID, Name: g.Name, Net: p, State: LocalOn, Busy: g.State != ipv64api.CRReady}
+			n := GatewayNet{Gateway: g.ID, Name: g.Name, Net: p, Addr: viaAddr(p, g.IPv4, g.IPv6), State: LocalOn, Busy: g.State != ipv64api.CRReady}
 			switch {
 			case p.Bits() == 0:
 				n.State, n.Why = LocalRejected, "default"

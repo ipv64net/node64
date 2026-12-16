@@ -12209,6 +12209,10 @@
                   "type": "string",
                   "description": "worüber: Name des VPN-Servers, Geräts bzw. Peers"
                 },
+                "via_address": {
+                  "type": "string",
+                  "description": "Adresse im Tunnel, zu der das Netz geht: des Gateways, Peers, Geräts bzw. der Node im VPN-Netz"
+                },
                 "via_detail": {
                   "type": "string"
                 },

@@ -68,9 +68,13 @@ func TestDeviceRoutes(t *testing.T) {
 	}
 	var got []string
 	for _, r := range rows {
-		got = append(got, r.Kind+" "+r.Net.String()+" "+r.Via+" "+r.State)
+		e := r.Kind + " " + r.Net.String() + " " + r.Via + " " + r.State
+		if r.Addr.IsValid() {
+			e += " " + r.Addr.String()
+		}
+		got = append(got, e)
 	}
-	want := "home 192.168.178.0/24  on|vpn 10.8.0.0/24 Familie on|vpn " + s.Net6.String() + " Familie on|device 192.168.100.0/24 Router Ferienhaus on"
+	want := "home 192.168.178.0/24  on|vpn 10.8.0.0/24 Familie on 10.8.0.1|vpn " + s.Net6.String() + " Familie on " + s.Addr6().Addr().String() + "|device 192.168.100.0/24 Router Ferienhaus on " + "10.8.0.2"
 	if strings.Join(got, "|") != want {
 		t.Fatalf("Routing-Tabelle: %v", got)
 	}
@@ -193,7 +197,7 @@ func TestRoutingPage(t *testing.T) {
 		t.Fatal("OSPF, Portmapping oder die Routen-Tabelle noch im Reiter CloudRouter64")
 	}
 	// Routing: das Netz des Gateways in der Tabelle der Node, die gemeldeten Netze in der des CloudRouters
-	body = w.page("/vpn64/routing", `data-route-kind="gateway" data-route-net="10.7.0.0/24"`, "Cloud-Verbindung – Netz des Gateways", `id="rt-`+up.Router+`"`, "Routen am CloudRouter64 „Zuhause“",
+	body = w.page("/vpn64/routing", `data-route-kind="gateway" data-route-net="10.7.0.0/24"`, `<span class="font-monospace">10.7.0.1</span> Cloud-Verbindung – Netz des Gateways`, `id="rt-`+up.Router+`"`, "Routen am CloudRouter64 „Zuhause“",
 		`data-cr-route="192.168.178.0/24" data-local="self"`, `data-cr-route="0.0.0.0/0" data-local=""`, `data-route="10.7.0.0/24"`, "– diese Node64</option>", `<option value="cloud">`)
 	if r := tableRow(t, body, "data-cr-route", "192.168.178.0/24"); !strings.Contains(r, "diese Node64") || strings.Contains(r, "/delete") || strings.Contains(r, "/off") || strings.Contains(r, "von Hand") {
 		t.Fatalf("von selbst gemeldetes Netz: %s", r)
@@ -211,7 +215,7 @@ func TestRoutingPage(t *testing.T) {
 	fresh()
 	body = w.page("/vpn64/routing", `data-route-kind="peer" data-route-net="192.168.50.0/24" data-route-state="on"`, `data-route-kind="peer" data-route-net="8.8.8.0/24" data-route-state="confirm"`,
 		`data-route-kind="peer" data-route-net="10.8.0.0/16" data-route-state="rejected"`, "Cloud-Verbindung › Laptop Eltern", `<option value="peer:`+other.ID+`">`)
-	if r := tableRow(t, body, "data-route-net", "192.168.50.0/24"); !strings.Contains(r, `name="on" value="0"`) || !strings.Contains(r, "von selbst") {
+	if r := tableRow(t, body, "data-route-net", "192.168.50.0/24"); !strings.Contains(r, `<span class="font-monospace">`+bare(other.IPv4)+`</span>`) || !strings.Contains(r, `name="on" value="0"`) || !strings.Contains(r, "von selbst") {
 		t.Fatalf("privates Netz: %s", r)
 	}
 	if r := tableRow(t, body, "data-route-net", "8.8.8.0/24"); !strings.Contains(r, "Trotzdem routen") || !strings.Contains(r, `name="confirm" value="1"`) {

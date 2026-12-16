@@ -835,7 +835,7 @@ func (m *Module) apiUplinkDisconnect(w http.ResponseWriter, r *http.Request) {
 }
 
 // apiRouting liefert die Routing-Tabelle dieser Node: je Zeile network, kind (home, vpn, device, gateway, peer, cloud),
-// via, state und - wenn von Hand gesetzt - manual.
+// via, via_address (Adresse im Tunnel), state und - wenn von Hand gesetzt - manual.
 func (m *Module) apiRouting(w http.ResponseWriter, r *http.Request) {
 	rows, err := m.RoutingTable(r.Context())
 	if err != nil {
@@ -850,8 +850,17 @@ func (m *Module) apiRouting(w http.ResponseWriter, r *http.Request) {
 				e[k] = v
 			}
 		}
+		if row.Addr.IsValid() {
+			e["via_address"] = row.Addr.String()
+		}
+		if row.Kind == RoutePeer && row.Addr.IsValid() {
+			e["via_detail"] = row.Addr.String()
+		}
 		if row.Kind == RouteDevice {
 			e["device"] = row.UID
+			if row.Addr.IsValid() {
+				e["via_detail"] = row.Addr.String() + " · " + row.ViaSub
+			}
 		}
 		if row.Kind == RouteGateway {
 			e["gateway"] = row.UID
