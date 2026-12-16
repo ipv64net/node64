@@ -11361,6 +11361,14 @@
             "type": "integer",
             "description": "zum Gerät gesendet (direkter Weg)"
           },
+          "rx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node empfangenen Bytes; beginnt nach einem Neuaufbau nicht von vorn"
+          },
+          "tx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node gesendeten Bytes"
+          },
           "way": {
             "type": "string",
             "description": "Wege des Geräts: `direct` nur direkt zum VPN-Server, `cloud` nur über den CloudRouter, `both` beide Profile. `cloud` und `both` brauchen die Cloud-Verbindung.",
@@ -11494,6 +11502,14 @@
             "type": "integer",
             "description": "verbundene Geräte"
           },
+          "rx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von den Geräten dieses VPN-Servers empfangenen Bytes (direkter Weg), auch gelöschter"
+          },
+          "tx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der zu den Geräten gesendeten Bytes"
+          },
           "devices": {
             "type": "array",
             "items": {
@@ -11618,6 +11634,22 @@
             "items": {
               "$ref": "#/components/schemas/VPN64Server"
             }
+          },
+          "traffic": {
+            "type": "object",
+            "properties": {
+              "rx_total_bytes": {
+                "type": "integer"
+              },
+              "tx_total_bytes": {
+                "type": "integer"
+              },
+              "since": {
+                "type": "string",
+                "description": "seit wann gezählt wird (ISO 8601), fehlt bzw. leer = noch nichts"
+              }
+            },
+            "description": "Dauerhafte Gesamtsumme über alle Tunnel dieser Node (VPN-Server, Client-Verbindungen, Cloud-Verbindung), auch gelöschte. Was von einem Tunnel in einen anderen läuft, zählt in beiden."
           }
         }
       },
@@ -11736,6 +11768,14 @@
           },
           "tx_bytes": {
             "type": "integer"
+          },
+          "rx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node empfangenen Bytes; beginnt nach einem Neuaufbau nicht von vorn"
+          },
+          "tx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node gesendeten Bytes"
           },
           "config_at": {
             "type": "string",
@@ -12338,6 +12378,14 @@
           },
           "tx_bytes": {
             "type": "integer"
+          },
+          "rx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node empfangenen Bytes; beginnt nach einem Neuaufbau nicht von vorn"
+          },
+          "tx_total_bytes": {
+            "type": "integer",
+            "description": "dauerhafte Summe der von dieser Node gesendeten Bytes"
           },
           "error": {
             "type": "string",

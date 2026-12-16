@@ -194,6 +194,7 @@ neu entsteht.
 |---|---|---|
 | `node64_vpn64_ready` | | 1 Voraussetzungen erfüllt (NET_ADMIN, WireGuard, Weiterleitung) |
 | `node64_vpn64_rules_ok` | | 1 Regeln gesetzt, 0 Fehler beim letzten Abgleich |
+| `node64_vpn64_traffic_receive_bytes_total`, `node64_vpn64_traffic_transmit_bytes_total` | | dauerhafte Gesamtsumme über alle Tunnel dieser Node; beginnt nach einem Neuaufbau oder Neustart nicht von vorn |
 | `node64_vpn64_servers` | | Zahl der VPN-Server |
 | `node64_vpn64_server_enabled`, `node64_vpn64_server_up` | `server`, `interface` | eingeschaltet; Schnittstelle steht |
 | `node64_vpn64_server_port`, `node64_vpn64_server_devices`, `node64_vpn64_server_connected` | `server`, `interface` | UDP-Port; Geräte; direkt verbundene Geräte |

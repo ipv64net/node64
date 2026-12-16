@@ -121,7 +121,7 @@ type serverView struct {
 	Error     string
 	Dot       string
 	Connected int
-	Rx, Tx    int64 // Summe ueber die Geraete, seit die Schnittstelle steht
+	Rx, Tx    int64 // dauerhafte Summe ueber die Geraete
 	Devices   []deviceView
 }
 
@@ -176,7 +176,8 @@ type pageData struct {
 	CloudBusy    bool              // am Cloud Router wird gerade etwas uebertragen
 	Uplink       *uplinkView       // Cloud-Verbindung dieser Node (nil = keine): dann gibt es den Weg ueber den Cloud Router
 	Ways         []string
-	CanConnect   bool // ipv64-Key hinterlegt, aber noch keine Cloud-Verbindung: Knopf "Mit CloudRouter64 verbinden"
+	Traffic      Traffic // Gesamtsumme ueber alle Tunnel dieser Node
+	CanConnect   bool    // ipv64-Key hinterlegt, aber noch keine Cloud-Verbindung: Knopf "Mit CloudRouter64 verbinden"
 }
 
 // Crumb liefert die letzte Stufe der Brotkrumen.
@@ -233,7 +234,7 @@ func (m *Module) location(r *http.Request) *time.Location {
 func toDeviceView(d DeviceStatus, hasKey bool, loc *time.Location) deviceView {
 	v := deviceView{UID: d.Device.UID, Name: d.Device.Name, Server: d.Device.Server, Icon: deviceIcon(d.Device.Name), Addr4: d.Addr4.String(), Addr6: d.Addr6.String(),
 		Access: d.Device.Access, Enabled: d.Device.Enabled, Expired: d.Expired, Connected: d.Connected, HasKey: hasKey, Dot: dotOff, Endpoint: d.Stat.Endpoint,
-		Last: d.Stat.LastHandshake, Rx: d.Stat.Rx, Tx: d.Stat.Tx, Expires: d.Device.Expires, PublicKey: d.Device.PublicKey}
+		Last: d.Stat.LastHandshake, Rx: d.Total.Rx, Tx: d.Total.Tx, Expires: d.Device.Expires, PublicKey: d.Device.PublicKey}
 	v.Way, v.Direct = d.Device.Way, d.Direct
 	if c := d.Cloud; c != nil {
 		v.CloudPeer, v.Cloud4, v.Cloud6, v.CloudOn, v.CloudPending, v.CloudLost, v.CloudLast = c.Peer, c.Addr4, c.Addr6, c.Connected, c.Pending, c.Lost, c.Last
@@ -288,10 +289,10 @@ func (m *Module) serverViews(r *http.Request) ([]serverView, error) {
 	out := make([]serverView, 0, len(status))
 	for _, st := range status {
 		v := toServerView(st)
+		v.Rx, v.Tx = st.Total.Rx, st.Total.Tx
 		direct := 0 // an der Karte des Servers zaehlt, wer direkt an ihm haengt - nicht, wer ueber den Cloud Router kommt
 		for _, d := range st.Devices {
 			v.Devices = append(v.Devices, toDeviceView(d, withKey[d.Device.UID], loc))
-			v.Rx, v.Tx = v.Rx+d.Stat.Rx, v.Tx+d.Stat.Tx
 			if d.Direct {
 				direct++
 			}
@@ -450,6 +451,7 @@ func (m *Module) load(r *http.Request, tab string) (pageData, error) {
 	if nets.Addr4.IsValid() {
 		d.NodeIP = nets.Addr4.String()
 	}
+	d.Traffic = m.TrafficTotal(ctx)
 	d.Endpoint = m.Endpoint(ctx)
 	if m.hints != nil {
 		d.Hints = m.hints(ctx)

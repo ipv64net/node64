@@ -354,6 +354,21 @@ Netze, die die Node dorthin schickt; an der Cloud-Verbindung steht, was die Node
 
 Zwei Node64 verbindest du direkt über den Reiter *VPN-Client* (siehe oben); das frühere Verbinden per Einladung ist nicht Teil der Oberfläche.
 
+## Verkehr und Gesamtsumme
+
+WireGuard zählt den Verkehr je Peer nur, solange es den Peer im Kernel gibt. Ein Verbindungsabbruch ändert daran nichts;
+Gerät aus- und einschalten, VPN-Server stoppen, Cloud-Verbindung trennen, neue Schlüssel oder ein Neustart des Hosts
+beginnen aber bei 0. VPN64 zählt deshalb selbst mit und speichert die Summen: je Gerät, je Client-Verbindung und für die
+Cloud-Verbindung. Alle Seiten zeigen diese Summen. Gezählt wird ab VPN64 0.21.0.
+
+- Die Übersicht zeigt **Empfangen gesamt** und **Gesendet gesamt** mit dem Datum, seit dem gezählt wird – aus Sicht der
+  Node, über alle ihre Tunnel. Was von einem Tunnel in einen anderen läuft (ein Gerät am VPN-Server erreicht ein Netz
+  hinter der Cloud-Verbindung), zählt in beiden. Die Zahlen des CloudRouters sind nicht eingerechnet.
+- Wird ein Gerät, ein VPN-Server oder eine Client-Verbindung gelöscht, bleibt ihr Verkehr in der Gesamtsumme.
+- Stürzt die Node ab, während der Host mit neu startet, können bis zu fünf Minuten fehlen.
+- Lokale API: `rx_total_bytes` und `tx_total_bytes` neben `rx_bytes`/`tx_bytes` (diese weiter direkt aus dem Kernel),
+  Gesamtsumme unter `traffic` in `GET /api/vpn64/status`. Die Summen gehören zur Node und stehen nicht im Export.
+
 ## Sicherheit
 
 - Private Schlüssel und Preshared Keys liegen verschlüsselt in der Datenbank der Node. QR-Code und Konfiguration

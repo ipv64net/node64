@@ -1,5 +1,11 @@
 # VPN64 – Änderungen
 
+## 0.21.0 – unveröffentlicht
+
+- Verkehr: Node64 zählt den Verkehr jetzt dauerhaft – je Gerät, je Client-Verbindung und für die Cloud-Verbindung. Bisher stand er wieder auf 0, sobald der Peer im Kernel neu entstand (Gerät aus und an, VPN-Server gestoppt, Cloud-Verbindung getrennt, Neustart des Hosts). Gezählt wird ab dieser Version.
+- Übersicht: zwei neue Karten *Empfangen gesamt* und *Gesendet gesamt* über alle Tunnel dieser Node64, mit dem Datum, seit dem gezählt wird. Gelöschte Geräte und Verbindungen bleiben in der Summe. Was von einem Tunnel in einen anderen läuft, zählt in beiden.
+- Lokale API und KI-Schnittstelle: `rx_total_bytes`, `tx_total_bytes` und `traffic`; Prometheus: `node64_vpn64_traffic_receive_bytes_total` und `node64_vpn64_traffic_transmit_bytes_total`.
+
 ## 0.20.0 – unveröffentlicht
 
 - Routing: Heimnetze stehen jetzt in der Routing-Tabelle. *Route hinzufügen* kennt als Weg auch *Heimnetz – liegt hinter dieser Node64*, z. B. für ein weiteres VLAN. Das ermittelte Heimnetz bleibt daneben bestehen; *Heimnetz wieder ermitteln* holt es zurück, wenn es herausgenommen wurde. Bisher ersetzte die Liste in den Einstellungen das ermittelte Netz. Vorhandene Listen gelten unverändert weiter.

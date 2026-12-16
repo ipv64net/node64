@@ -82,7 +82,7 @@ func (m *Module) uplinkView(ctx context.Context) *uplinkView {
 		return nil
 	}
 	v := &uplinkView{Router: st.Router, Gateway: st.Gateway, Peer: st.Peer, Addrs: joinPrefixes(st.Conf.Addrs), Endpoint: st.Conf.Endpoint, Running: st.Running,
-		Connected: st.Connected, Lost: st.Lost, Error: st.Error, Last: st.Stat.LastHandshake, RemoteAddr: st.Stat.Endpoint, Rx: st.Stat.Rx, Tx: st.Stat.Tx, NAT: st.NAT,
+		Connected: st.Connected, Lost: st.Lost, Error: st.Error, Last: st.Stat.LastHandshake, RemoteAddr: st.Stat.Endpoint, Rx: st.Total.Rx, Tx: st.Total.Tx, NAT: st.NAT,
 		Busy: m.uplinkBusy(ctx), Unsent: skipViews(st.Unsent), Rejected: skipViews(st.Rejected), Dot: dotOff}
 	v.Portmap = m.UplinkPortmap(ctx)
 	for _, a := range st.Conf.Addrs {

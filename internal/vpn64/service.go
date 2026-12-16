@@ -439,7 +439,10 @@ func (m *Module) Sync(ctx context.Context) {
 		}
 	}
 	probes := buildProbes(homeRoutes(nets.Sites, servers), own) // Routenpruefung: je Route im Router eine Probe
+	m.trackTraffic(ctx, servers, devices, links, up)            // vor dem Abgleich: er kann Peers samt ihren Zaehlern entfernen
 	res := m.eng.Apply(states, ups, append(probeRules(probes, nets.Gateway), BuildRules(states, nets, upRules, linkRules...)...))
+	_, _ = m.stats(ctx) // neu angelegte Peers beginnen bei 0
+	m.saveTraffic(ctx, false)
 	m.s2sListen(s2sAddrs(states, res))
 	if upErr != nil {
 		res.Uplink, res.UplinkUp = upErr, false
@@ -514,8 +517,9 @@ type DeviceStatus struct {
 	Addr4     netip.Addr
 	Addr6     netip.Addr
 	Stat      PeerStat
-	Connected bool // direkt oder ueber den Cloud Router
-	Direct    bool // direkt verbunden (Kernel)
+	Total     Traffic // dauerhafte Summe (direkter Weg)
+	Connected bool    // direkt oder ueber den Cloud Router
+	Direct    bool    // direkt verbunden (Kernel)
 	Expired   bool
 	Cloud     *CloudPeerState // Cloud-Profil (nil = keines)
 }
@@ -524,9 +528,10 @@ type DeviceStatus struct {
 type ServerStatus struct {
 	Server    Server
 	IfName    string
-	Running   bool   // Schnittstelle steht
-	Error     string // warum nicht
-	Connected int    // verbundene Geraete
+	Running   bool    // Schnittstelle steht
+	Error     string  // warum nicht
+	Connected int     // verbundene Geraete
+	Total     Traffic // dauerhafte Summe aller Geraete, auch geloeschter
 	Devices   []DeviceStatus
 }
 
@@ -540,7 +545,7 @@ func (m *Module) Status(ctx context.Context) ([]ServerStatus, error) {
 	if err != nil {
 		return nil, err
 	}
-	stats, serr := m.eng.Stats()
+	stats, serr := m.stats(ctx)
 	var cs *CloudState // nur lesen, wenn ein Geraet ueber den Cloud Router geht
 	for _, d := range devices {
 		if d.ViaCloud() || d.CloudPeer != "" {
@@ -565,6 +570,7 @@ func (m *Module) Status(ctx context.Context) ([]ServerStatus, error) {
 			st.Error = serr.Error()
 		}
 		peers := stats[s.IfName()]
+		st.Total = m.trafficOf(trafGone+"/"+s.UID, PeerStat{})
 		for _, d := range devices {
 			if d.Server != s.UID {
 				continue
@@ -572,6 +578,8 @@ func (m *Module) Status(ctx context.Context) ([]ServerStatus, error) {
 			a4, a6 := s.DeviceAddrs(d)
 			ds := DeviceStatus{Device: d, Addr4: a4.Addr(), Addr6: a6.Addr(), Stat: peers[d.PublicKey], Expired: d.Expired(now)}
 			ds.Device.PrivateKey, ds.Device.PSK = "", ""
+			ds.Total = m.trafficOf(trafDev(d.UID), ds.Stat)
+			st.Total.add(ds.Total)
 			ds.Direct = st.Running && d.Active(now) && d.Direct() && ds.Stat.Connected(now)
 			ds.Cloud = deviceCloudState(d, cs)
 			ds.Connected = ds.Direct || (ds.Cloud != nil && ds.Cloud.Connected && d.Active(now))

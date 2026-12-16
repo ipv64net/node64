@@ -116,7 +116,7 @@
 					<dt class="col-5">{{.V.T "vpn64.servers.addrs"}}</dt><dd class="col-7 font-monospace">{{$u.Addrs}}</dd>
 					<dt class="col-5">{{.V.T "vpn64.uplink.endpoint"}}</dt><dd class="col-7 font-monospace text-break">{{$u.Endpoint}}</dd>
 					<dt class="col-5">{{.V.T "vpn64.cloud.handshake"}}</dt><dd class="col-7">{{if $u.Connected}}{{.V.T "vpn64.state.now"}}{{else if $u.Last.IsZero}}{{.V.T "common.never"}}{{else}}{{.V.Ago $u.Last}}{{end}}</dd>
-					<dt class="col-5">{{.V.T "vpn64.servers.traffic"}}</dt><dd class="col-7 font-monospace mb-0"><i class="bi bi-arrow-down"></i> {{.V.Bytes $u.Rx}} <i class="bi bi-arrow-up"></i> {{.V.Bytes $u.Tx}}</dd>
+					<dt class="col-5">{{.V.T "vpn64.servers.traffic_total"}}</dt><dd class="col-7 font-monospace mb-0"><i class="bi bi-arrow-down"></i> {{.V.Bytes $u.Rx}} <i class="bi bi-arrow-up"></i> {{.V.Bytes $u.Tx}}</dd>
 				</dl>
 			</div>
 			<div class="col-lg-4">

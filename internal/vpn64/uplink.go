@@ -436,6 +436,7 @@ type UplinkStatus struct {
 	Running   bool   // Schnittstelle steht
 	Error     string
 	Stat      PeerStat
+	Total     Traffic // dauerhafte Summe, auch ueber Trennen und neu Verbinden
 	Connected bool
 	Routes    []netip.Prefix // was gemeldet sein soll
 	Unsent    []SkippedNet
@@ -467,10 +468,11 @@ func (m *Module) Uplink(ctx context.Context) (UplinkStatus, bool, error) {
 	case running && last.UplinkUp:
 		st.Running = true
 	}
-	if stats, err := m.eng.Stats(); err == nil {
+	if stats, err := m.stats(ctx); err == nil {
 		st.Stat = stats[UplinkIface][st.Conf.PeerKey]
 		st.Connected = st.Running && st.Stat.Connected(m.now())
 	}
+	st.Total = m.trafficOf(trafUp, st.Stat)
 	if cs := m.CloudPeek(ctx); cs != nil && cs.Err == "" {
 		r := cs.Router(row.Router)
 		if _, _, p := cs.Peer(row.Peer); r == nil || p == nil {

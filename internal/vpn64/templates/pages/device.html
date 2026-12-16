@@ -142,7 +142,7 @@
 					<dt class="col-5">{{.T "vpn64.servers.last"}}</dt><dd class="col-7">{{if $dv.Connected}}{{.T "vpn64.state.now"}}{{else if $dv.Last.IsZero}}{{.T "common.never"}}{{else}}{{.Ago $dv.Last}}{{end}}</dd>
 					<dt class="col-5">{{.T "vpn64.device.remote"}}</dt><dd class="col-7 font-monospace text-break">{{if $dv.Endpoint}}{{$dv.Endpoint}}{{else}}–{{end}}</dd>
 					{{if ne $dv.Way "direct"}}<dt class="col-5">{{.T "vpn64.servers.way_cloud"}}</dt><dd class="col-7">{{if $dv.CloudLost}}{{.T "vpn64.uplink.state_lost"}}{{else if $dv.CloudPending}}{{.T "vpn64.state.cloud_wait"}}{{else if $dv.CloudOn}}{{.T "vpn64.state.on"}}{{else if $dv.CloudLast}}{{.T "vpn64.cloud.handshake_ago" "age" $dv.CloudLast}}{{else}}{{.T "vpn64.state.never"}}{{end}} <span class="font-monospace text-body-secondary">{{$dv.Cloud4}}</span></dd>{{end}}
-					<dt class="col-5">{{.T "vpn64.servers.traffic"}}</dt><dd class="col-7 font-monospace"><i class="bi bi-arrow-down"></i> {{.Bytes $dv.Tx}} <i class="bi bi-arrow-up"></i> {{.Bytes $dv.Rx}}</dd>
+					<dt class="col-5">{{.T "vpn64.servers.traffic_total"}}</dt><dd class="col-7 font-monospace"><i class="bi bi-arrow-down"></i> {{.Bytes $dv.Tx}} <i class="bi bi-arrow-up"></i> {{.Bytes $dv.Rx}}</dd>
 					{{if not $dv.Expires.IsZero}}<dt class="col-5">{{.T "vpn64.device.expires_short"}}</dt><dd class="col-7">{{.Date $dv.Expires}}{{if $dv.Expired}} <span class="badge text-bg-warning">{{.T "vpn64.state.expired"}}</span>{{end}}</dd>{{end}}
 					<dt class="col-5">{{.T "vpn64.device.pubkey"}}</dt><dd class="col-7 font-monospace text-break mb-0">{{$dv.PublicKey}}</dd>
 				</dl>

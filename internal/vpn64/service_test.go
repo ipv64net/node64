@@ -28,6 +28,7 @@ type fakeEngine struct {
 	removed int
 	fail    map[string]error
 	stats   map[string]map[string]PeerStat
+	prune   bool // wie der echte Kernel: wer nicht mehr gewollt ist, verschwindet samt seinen Zaehlern
 }
 
 func (f *fakeEngine) Apply(states []ServerState, ups []Uplink, rules []Rule) ApplyResult {
@@ -44,6 +45,17 @@ func (f *fakeEngine) Apply(states []ServerState, ups []Uplink, rules []Rule) App
 		}
 	}
 	f.applies++
+	if f.prune {
+		keep := map[string]map[string]PeerStat{}
+		for _, st := range states {
+			m := map[string]PeerStat{}
+			for _, d := range st.Devices {
+				m[d.PublicKey] = f.stats[st.Server.IfName()][d.PublicKey]
+			}
+			keep[st.Server.IfName()] = m
+		}
+		f.stats = keep
+	}
 	for _, st := range states {
 		res.Servers[st.Server.UID] = f.fail[st.Server.Name]
 	}

@@ -37,7 +37,7 @@
 			<div class="col-md-6">
 				<dl class="row mb-0">
 					<dt class="col-5">{{$.T "vpn64.servers.last"}}</dt><dd class="col-7">{{if .Connected}}{{$.T "vpn64.state.now"}}{{else if .Last.IsZero}}{{$.T "common.never"}}{{else}}{{$.Ago .Last}}{{end}}</dd>
-					<dt class="col-5">{{$.T "vpn64.servers.traffic"}}</dt><dd class="col-7 font-monospace"><span title="{{$.T "vpn64.topo.traffic_in"}}"><i class="bi bi-arrow-down"></i> {{$.Bytes .Rx}}</span> <span title="{{$.T "vpn64.topo.traffic_out"}}"><i class="bi bi-arrow-up"></i> {{$.Bytes .Tx}}</span></dd>
+					<dt class="col-5">{{$.T "vpn64.servers.traffic_total"}}</dt><dd class="col-7 font-monospace"><span title="{{$.T "vpn64.topo.traffic_in"}}"><i class="bi bi-arrow-down"></i> {{$.Bytes .Rx}}</span> <span title="{{$.T "vpn64.topo.traffic_out"}}"><i class="bi bi-arrow-up"></i> {{$.Bytes .Tx}}</span></dd>
 					<dt class="col-5">Keepalive</dt><dd class="col-7">{{if .Keepalive}}{{$.T "vpn64.client.keepalive_s" "n" .Keepalive}}{{else}}{{$.T "vpn64.client.keepalive_off"}}{{end}}</dd>
 					<dt class="col-5">NAT</dt><dd class="col-7 mb-0">{{if .NAT}}{{$.T "vpn64.direct.nat_on"}}{{else}}{{$.T "vpn64.direct.nat_off"}}{{end}}{{if .Hide}} · {{$.T "vpn64.client.hide_short"}}{{end}}</dd>
 				</dl>

@@ -419,14 +419,14 @@ func (m *Module) rateDirect(ctx context.Context, servers []Server, devices []Dev
 	for _, u := range m.cloudUses(ctx) {
 		taken = append(taken, u.Prefix)
 	}
-	return directNets(taken, devices, links, m.siteSel(ctx), m.now(), m.sitePeers(servers, devices, links))
+	return directNets(taken, devices, links, m.siteSel(ctx), m.now(), m.sitePeers(ctx, servers, devices, links))
 }
 
 // sitePeers: je direkt verbundenem Standort die Adresse seiner Gegenstelle, so wie der Kernel sie kennt; fuer eine
 // Verbindung, die noch nicht steht, die Adresse aus der Einladung (wenn es eine Adresse ist, kein Name). Kennt der
 // Kernel gerade keine (neuer Schluessel der Gegenstelle, noch kein Handshake), gilt die zuletzt bekannte weiter.
-func (m *Module) sitePeers(servers []Server, devices []Device, links []Link) map[string]netip.Addr {
-	stats, _ := m.eng.Stats()
+func (m *Module) sitePeers(ctx context.Context, servers []Server, devices []Device, links []Link) map[string]netip.Addr {
+	stats, _ := m.stats(ctx)
 	out := map[string]netip.Addr{}
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -732,8 +732,9 @@ type DirectSite struct {
 	HasPSK    bool   // ein Preshared Key ist hinterlegt
 	Keepalive int    // Sekunden, 0 = aus
 	MTU       int
-	SelfAddrs string // eigene Adressen im Tunnel, wie gespeichert (fuer das Formular)
-	Rx, Tx    int64  // Verkehr, seit die Schnittstelle steht
+	SelfAddrs string  // eigene Adressen im Tunnel, wie gespeichert (fuer das Formular)
+	Rx, Tx    int64   // Verkehr, seit die Schnittstelle steht
+	Total     Traffic // dauerhafte Summe
 }
 
 // DirectSites liefert die direkt verbundenen Standorte mit Zustand.
@@ -742,7 +743,7 @@ func (m *Module) DirectSites(ctx context.Context) ([]DirectSite, error) {
 	if err != nil {
 		return nil, err
 	}
-	stats, _ := m.eng.Stats()
+	stats, _ := m.stats(ctx)
 	now := m.now()
 	byUID := map[string]Server{}
 	for _, s := range servers {
@@ -771,6 +772,7 @@ func (m *Module) DirectSites(ctx context.Context) ([]DirectSite, error) {
 		ds := DirectSite{UID: l.UID, Name: l.Name, IfName: l.IfName(), Endpoint: l.Endpoint, Enabled: l.Enabled, Pending: l.Fresh, NAT: l.NAT,
 			Connected: l.Enabled && st.Connected(now), Last: st.LastHandshake, Synced: l.Synced, Error: l.Error, Nets: rated[l.UID]}
 		ds.Client, ds.Hide, ds.PeerKey, ds.Rx, ds.Tx = l.IsClient(), l.Hide, l.PeerKey, st.Rx, st.Tx
+		ds.Total = m.trafficOf(trafLink(l.UID), st)
 		ds.PublicKey, _ = PublicKey(l.PrivateKey)
 		ds.HasPSK, ds.Keepalive, ds.MTU = l.PSK != "", l.Keepalive, l.MTU
 		var own []string

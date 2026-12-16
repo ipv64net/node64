@@ -77,7 +77,7 @@ func toDirectView(s DirectSite) directView {
 	case s.Pending:
 		v.State, v.Dot = "fresh", dotWait
 	}
-	v.Client, v.Hide, v.Self, v.PeerKey, v.Rx, v.Tx = s.Client, s.Hide, s.Self, s.PeerKey, s.Rx, s.Tx
+	v.Client, v.Hide, v.Self, v.PeerKey, v.Rx, v.Tx = s.Client, s.Hide, s.Self, s.PeerKey, s.Total.Rx, s.Total.Tx
 	v.PublicKey, v.HasPSK, v.Keepalive, v.MTU, v.SelfAddrs = s.PublicKey, s.HasPSK, s.Keepalive, s.MTU, s.SelfAddrs
 	on := 0
 	for _, n := range s.Nets {

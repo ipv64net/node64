@@ -5586,7 +5586,11 @@
       "endpoint": "Erreichbar unter",
       "endpoint_none": "nicht eingestellt",
       "home_detected": "automatisch erkannt",
-      "home_set": "eingestellt"
+      "home_set": "eingestellt",
+      "total_rx": "Empfangen gesamt",
+      "total_tx": "Gesendet gesamt",
+      "total_since": "seit {date}",
+      "total_hint": "Die Gesamtsumme zählt alle Tunnel dieser Node64 und beginnt nach einem Neuaufbau nicht von vorn. Was von einem Tunnel in einen anderen läuft, zählt in beiden."
     },
     "topo": {
       "title": "Verbindungen",
@@ -5643,6 +5647,7 @@
       "access": "Darf erreichen",
       "last": "Zuletzt verbunden",
       "traffic": "Verkehr",
+      "traffic_total": "Verkehr gesamt",
       "traffic_down": "zum Gerät",
       "traffic_up": "vom Gerät",
       "qr": "QR-Code",
