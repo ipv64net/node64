@@ -174,14 +174,15 @@ func TestAllGateways(t *testing.T) {
 	}
 	for _, n := range []string{b4, b6, "10.7.2.0/24"} {
 		inAll("drei Gateways", n, true)
-		if r := rows()[n]; r.Kind != RouteGateway || r.State != LocalOn || !r.Switch || r.Manual || (n == b4 && (r.Via != "Buero" || r.Addr.String() != "10.7.1.1")) || (n == b6 && r.Addr.String() != bare(buero.IPv6)) {
+		if r := rows()[n]; r.Kind != RouteGateway || r.State != LocalOn || !r.Switch || r.Manual || (n == b4 && r.Via != "Buero") || r.Direct ||
+			r.Hop.String() != map[bool]string{true: "fd64::1", false: "10.7.0.1"}[n == b6] {
 			t.Fatalf("Zeile %s: %+v", n, r)
 		}
 		if !fwd(n) {
 			t.Fatalf("Regel fuer %s fehlt", n)
 		}
 	}
-	if r := rows()["10.7.0.0/24"]; r.Kind != RouteGateway || r.Switch || r.Addr.String() != "10.7.0.1" {
+	if r := rows()["10.7.0.0/24"]; r.Kind != RouteGateway || r.Switch || !r.Direct || r.Hop.IsValid() {
 		t.Fatalf("eigenes Gateway: %+v", r)
 	}
 	// Portmapping: auch die Adresse eines anderen Gateways gilt nicht als Absender aus dessen Netz
@@ -315,8 +316,15 @@ func TestGatewayPages(t *testing.T) {
 	if r := tableRow(t, body, "data-route-net", "10.7.1.0/24"); !strings.Contains(r, `action="/vpn64/cloud/local"`) || !strings.Contains(r, `name="on" value="0"`) || !strings.Contains(r, "von selbst") {
 		t.Fatalf("Zeile des anderen Gateways: %s", r)
 	}
-	if r := tableRow(t, body, "data-route-net", "10.7.0.0/24"); strings.Contains(r, "<form") {
-		t.Fatalf("eigenes Gateway abschaltbar: %s", r)
+	if r := tableRow(t, body, "data-route-net", "10.7.0.0/24"); strings.Contains(r, "<form") || !strings.Contains(r, `data-route-hop><span class="text-body-secondary">direkt</span>`) {
+		t.Fatalf("eigenes Gateway abschaltbar bzw. nicht direkt: %s", r)
+	}
+	// der Weg zum anderen Gateway fuehrt ueber das eigene, nicht ueber dessen eigene Adresse
+	if r := tableRow(t, body, "data-route-net", "10.7.1.0/24"); !strings.Contains(r, `data-route-hop><span class="font-monospace">10.7.0.1</span>`) || strings.Contains(r, "10.7.1.1") {
+		t.Fatalf("naechster Halt zum anderen Gateway: %s", r)
+	}
+	if r := tableRow(t, body, "data-route-net", "fd64:1::/64"); !strings.Contains(r, `data-route-hop><span class="font-monospace">fd64::1</span>`) {
+		t.Fatalf("naechster Halt mit IPv6: %s", r)
 	}
 	w.page("/vpn64/cloud", `name="allowed" value="10.7.0.0/24, fd64::/64, 192.168.178.0/24, 10.7.1.0/24, fd64:1::/64"`)
 	w.post("/vpn64/cloud/local", url.Values{"network": {"10.7.1.0/24"}, "on": {"0"}})
@@ -328,7 +336,7 @@ func TestGatewayPages(t *testing.T) {
 	if code, b := w.json("PUT", "/api/vpn64/uplink/networks", `{"network":"10.7.1.0/24","enabled":true}`); code != http.StatusOK || !strings.Contains(b, `"local":"on","network":"10.7.1.0/24"`) {
 		t.Fatalf("API an: %d %s", code, b)
 	}
-	if code, b := w.json("GET", "/api/vpn64/routing", ""); code != http.StatusOK || strings.Count(b, `"kind":"gateway"`) != 4 || !strings.Contains(b, `"via":"Buero"`) {
+	if code, b := w.json("GET", "/api/vpn64/routing", ""); code != http.StatusOK || strings.Count(b, `"kind":"gateway"`) != 4 || strings.Count(b, `"next_hop":"10.7.0.1"`) != 1 || !strings.Contains(b, `"direct":true`) || !strings.Contains(b, `"via":"Buero"`) {
 		t.Fatalf("API Routing: %d %s", code, b)
 	}
 }

@@ -1630,3 +1630,10 @@ Wunsch von Dennis am 2026-12-16. Vorab am echten ipv64.net geprüft (Testkonto, 
 Umsetzung in `gateways.go` (`otherGateways`), genutzt von `WantUplink`, der Routing-Tabelle und `peerWant`. Die Adressen
 der anderen Gateways merkt sich die Node (`vpn64.gateway_addrs`): Mit ihnen als Absender könnte Verkehr über ein
 Portmapping ankommen, seit ihre Netze erlaubte Absender sind.
+
+### 19.24 Spalte Gateway in der Routing-Tabelle (VPN64 0.23.2)
+
+Fund von Dennis an der 8091: 0.23.1 nannte als IP zu den Netzen anderer Gateways deren eigene Adresse. Nachgemessen
+(Ping mit TTL 1): Der erste Halt ist das eigene Gateway der Node, das Routing im Kernel stimmte. Die Tabelle zeigt jetzt
+in einer eigenen Spalte den nächsten Halt (`RouteRow.Hop`, `Direct`); den Weg zu einem eingetragenen Heimnetz erfragt
+die Node beim Kernel (`kernelHop`), sonst gilt das Standard-Gateway.

@@ -12209,9 +12209,13 @@
                   "type": "string",
                   "description": "worüber: Name des VPN-Servers, Geräts bzw. Peers"
                 },
-                "via_address": {
+                "next_hop": {
                   "type": "string",
-                  "description": "Adresse im Tunnel, zu der das Netz geht: des Gateways, Peers, Geräts bzw. der Node im VPN-Netz"
+                  "description": "nächster Halt: an diese Adresse schickt die Node das Paket. Für alles hinter der Cloud-Verbindung das eigene VPN Gateway, für Netze hinter einem Gerät dessen Tunnel-Adresse. Fehlt, wenn das Netz direkt anliegt oder die Adresse unbekannt ist (Client-Verbindung)"
+                },
+                "direct": {
+                  "type": "boolean",
+                  "description": "true: das Netz liegt an einer Schnittstelle der Node an, es gibt keinen Halt dazwischen"
                 },
                 "via_detail": {
                   "type": "string"

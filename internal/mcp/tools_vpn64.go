@@ -143,7 +143,7 @@ func vpn64Routing(c *call, _ map[string]any) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := obj{"routes": pickList(ro["routes"], 500, "network", "kind", "state", "via", "via_address", "via_detail", "reason", "device", "manual", "routed")}
+	out := obj{"routes": pickList(ro["routes"], 500, "network", "kind", "state", "via", "next_hop", "direct", "via_detail", "reason", "device", "manual", "routed")}
 	if list := asArr(ro["transit"]); len(list) > 0 { // Weiterleitung zwischen Client-Verbindungen
 		pairs := []any{}
 		for _, e := range list {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"testing"
@@ -63,9 +64,27 @@ func TestHomeNets(t *testing.T) {
 	if r := kinds["192.168.178.0/24"]; r.Kind != RouteHome || r.Manual || !r.Drop {
 		t.Fatalf("ermitteltes Heimnetz: %+v", r)
 	}
-	if r := kinds["192.168.20.0/24"]; r.Kind != RouteHome || !r.Manual || !r.Drop {
+	if r := kinds["192.168.20.0/24"]; r.Kind != RouteHome || !r.Manual || !r.Drop || r.Direct {
 		t.Fatalf("eingetragenes Heimnetz: %+v", r)
 	}
+	// der naechste Halt dorthin: was der Kernel sagt, sonst der Router; liegt das Netz an, gibt es keinen
+	base := m.hostNets
+	m.hostNets = func() HostNets { h := base(); h.Gateway = netip.MustParseAddr("192.168.178.1"); return h }
+	hop := func(want string, direct bool) {
+		t.Helper()
+		rows, _ := m.RoutingTable(ctx)
+		for _, r := range rows {
+			if r.Net.String() == "192.168.20.0/24" && (r.Hop.IsValid() != (want != "") || (want != "" && r.Hop.String() != want) || r.Direct != direct) {
+				t.Fatalf("Weg zum eingetragenen Heimnetz: %+v", r)
+			}
+		}
+	}
+	hop("192.168.178.1", false)
+	m.homeHop = func(netip.Prefix) (netip.Addr, bool) { return netip.MustParseAddr("192.168.178.7"), true }
+	hop("192.168.178.7", false)
+	m.homeHop = func(netip.Prefix) (netip.Addr, bool) { return netip.Addr{}, true }
+	hop("", true)
+	m.hostNets = base
 
 	// ermitteltes abwaehlen: nur noch das eingetragene, und wieder zurueck
 	if err := m.RemoveHomeNet(ctx, "192.168.178.0/24"); err != nil {
