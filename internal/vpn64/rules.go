@@ -108,8 +108,23 @@ func BuildRules(states []ServerState, nets HostNets, up *UplinkRules, links ...*
 			local6 = append(local6, u.Prefix)
 		}
 	}
-	blocked4 := compact(append(append([]netip.Prefix{}, private4...), local4...))
-	blocked6 := compact(append(append(append([]netip.Prefix{}, private6...), global6...), local6...))
+	// und jedes Heimnetz, auch ein eingetragenes mit oeffentlichen Adressen
+	blocked4 := compact(append(append(append([]netip.Prefix{}, private4...), local4...), home4...))
+	blocked6 := compact(append(append(append(append([]netip.Prefix{}, private6...), global6...), local6...), home6...))
+	// "VPN-Netz und Internet" erreicht auch bestaetigte oeffentliche Netze anderer Standorte nicht; sehr grosse Netze sind
+	// kein Standort, sondern der Weg ins Internet (z. B. 0.0.0.0/1 einer Client-Verbindung)
+	var sites4, sites6 []netip.Prefix
+	for _, p := range nets.Sites {
+		switch {
+		case !p.IsValid() || p.Bits() < 8:
+		case p.Addr().Is4():
+			sites4 = append(sites4, p)
+		default:
+			sites6 = append(sites6, p)
+		}
+	}
+	noSites4 := compact(append(append([]netip.Prefix{}, blocked4...), sites4...))
+	noSites6 := compact(append(append([]netip.Prefix{}, blocked6...), sites6...))
 
 	for _, st := range states {
 		s, ifn := st.Server, st.Server.IfName()
@@ -166,6 +181,18 @@ func BuildRules(states []ServerState, nets HostNets, up *UplinkRules, links ...*
 					rules = append(rules, Rule{Chain: ChainInput, In: ifn, Src: fam.src, Proto: "udp", DPort: 53, Verdict: VerdictAccept},
 						Rule{Chain: ChainInput, In: ifn, Src: fam.src, Proto: "tcp", DPort: 53, Verdict: VerdictAccept},
 						Rule{Chain: ChainInput, In: ifn, Src: fam.src, Verdict: VerdictDrop})
+				case AccessVPNInet: // VPN-Netz (vor den Sperren: es ist selbst privat) und Internet; die Node wie bei "nur VPN-Netz"
+					if fam.vpn.IsValid() {
+						rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: fam.src, Dst: fam.vpn, Verdict: VerdictAccept})
+					}
+					list := noSites4
+					if !fam.src.Addr().Is4() {
+						list = noSites6
+					}
+					for _, b := range list {
+						rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: fam.src, Dst: b, Verdict: VerdictDrop})
+					}
+					rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: fam.src, Verdict: VerdictAccept})
 				case AccessVPN:
 					rules = append(rules, Rule{Chain: ChainForward, In: ifn, Src: fam.src, Dst: fam.vpn, Verdict: VerdictAccept})
 				default: // Heimnetz; mit "Heimnetz und Standorte" dazu die Netze hinter der Cloud-Verbindung

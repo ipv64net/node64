@@ -261,6 +261,9 @@ func TestClientAllowed(t *testing.T) {
 	if got := join(AccessInet); got != "0.0.0.0/0, ::/0" {
 		t.Errorf("nur Internet: %s", got)
 	}
+	if got := join(AccessVPNInet); got != "0.0.0.0/0, ::/0" {
+		t.Errorf("VPN-Netz und Internet: %s", got)
+	}
 	if got := join(AccessVPN); got != "10.8.0.0/24, fd64:a1b2:c3d4::/64" {
 		t.Errorf("nur VPN: %s", got)
 	}

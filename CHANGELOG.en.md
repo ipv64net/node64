@@ -4,6 +4,9 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- VPN64: new choice for *May reach*: *VPN network and internet (no home network)* – this node, other VPN devices and the internet via home, the home network stays blocked (#342).
+- IPAM64: host names keep their upper and lower case, as the DHCP server shows them.
+
 ## 1.7.29 – 2026-12-16
 
 - VPN64: the dashboard card now also shows the cloud connection, number and traffic of the CloudRouter64 and the total traffic. In the menu a green dot pulses next to VPN64 while something is connected.

@@ -50,11 +50,11 @@ type CloudDev struct {
 
 // CloudAllowed: AllowedIPs fuer das Cloud-Profil eines Geraets - was es ueber den Cloud Router in den Tunnel schickt.
 // Internet ueber Zuhause gibt es auf diesem Weg nicht (der Cloud Router ist kein Ausgang ins Internet): "alles" heisst
-// hier wie "Heimnetz". Das wechselnde IPv6-Praefix steht nie in einer Geraete-Konfiguration.
+// hier wie "Heimnetz", "VPN-Netz und Internet" wie "nur das VPN-Netz". Das wechselnde IPv6-Praefix steht nie in einer Geraete-Konfiguration.
 func CloudAllowed(s Server, d Device, gateway []netip.Prefix, home []netip.Prefix, sites ...netip.Prefix) []netip.Prefix {
 	out := append([]netip.Prefix{}, gateway...)
 	out = append(out, s.Net4, s.Net6)
-	if d.Access != AccessVPN {
+	if reachesHome(d.Access) {
 		out = append(out, home...)
 	}
 	if d.Access == AccessSites || d.Access == AccessAll { // die anderen Standorte liegen fuer dieses Profil gleich hinter dem Gateway
@@ -90,7 +90,7 @@ func cloudDevRules(devs []CloudDev, home4, home6 []netip.Prefix) []Rule {
 			src := netip.PrefixFrom(fam.addr, fam.addr.BitLen())
 			if d.Active {
 				targets := []netip.Prefix{fam.vpn}
-				if d.Access != AccessVPN {
+				if reachesHome(d.Access) {
 					targets = append(targets, fam.home...)
 				}
 				for _, t := range targets {

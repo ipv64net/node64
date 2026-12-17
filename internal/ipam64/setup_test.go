@@ -59,7 +59,7 @@ func TestSetup(t *testing.T) {
 	for _, a := range plan.Addresses {
 		byIP[a.Address.Address] = a
 	}
-	if a := byIP["192.168.1.20"].Address; !a.DHCP || a.Name != "drucker" || a.MAC != "02:00:00:00:00:14" || a.DNS {
+	if a := byIP["192.168.1.20"].Address; !a.DHCP || a.Name != "Drucker" || a.MAC != "02:00:00:00:00:14" || a.DNS {
 		t.Fatalf("drucker: %+v", a)
 	}
 	if a := byIP["192.168.1.30"].Address; !a.DNS || a.DNSZone != "other.lan" || a.PTR {

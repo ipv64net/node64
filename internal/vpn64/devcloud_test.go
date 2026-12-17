@@ -19,6 +19,8 @@ func TestCloudAllowed(t *testing.T) {
 		AccessHome: "10.7.0.0/24, 10.8.0.0/24, 192.168.178.0/24, fd00:0:0:178::/64, fd64::/64, fd64:a1b2:c3d4::/64",
 		AccessAll:  "10.7.0.0/24, 10.8.0.0/24, 192.168.178.0/24, fd00:0:0:178::/64, fd64::/64, fd64:a1b2:c3d4::/64", // kein Internet ueber den CloudRouter
 		AccessVPN:  "10.7.0.0/24, 10.8.0.0/24, fd64::/64, fd64:a1b2:c3d4::/64",
+		// kein Internet ueber den CloudRouter, und das Heimnetz bleibt zu
+		AccessVPNInet: "10.7.0.0/24, 10.8.0.0/24, fd64::/64, fd64:a1b2:c3d4::/64",
 	} {
 		if got := joinPrefixes(CloudAllowed(s, Device{Access: access}, gw, home)); got != want {
 			t.Errorf("%s: %s", access, got)

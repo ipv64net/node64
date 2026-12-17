@@ -4,6 +4,9 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- VPN64: Neue Auswahl bei *Darf erreichen*: *VPN-Netz und Internet (ohne Heimnetz)* – diese Node, andere VPN-Geräte und Internet über Zuhause, das Heimnetz bleibt gesperrt (#342).
+- IPAM64: Rechnernamen behalten ihre Groß- und Kleinschreibung, wie sie der DHCP-Server anzeigt.
+
 ## 1.7.29 – 2026-12-16
 
 - VPN64: Die Dashboard-Karte zeigt jetzt auch Cloud-Verbindung, Anzahl und Verkehr der CloudRouter64 und den Gesamtverkehr. Im Menü pulsiert ein grüner Punkt neben VPN64, solange etwas verbunden ist.

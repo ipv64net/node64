@@ -129,8 +129,8 @@ func (m *Module) SetupPlan(ctx context.Context) (*SetupPlan, error) {
 			continue
 		}
 		s.Address.MAC, s.Address.DHCP = r.MAC, true
-		if name := strings.ToLower(r.Name); s.Address.Name == "" && hostOK(name) {
-			s.Address.Name = name
+		if s.Address.Name == "" && hostOK(r.Name) {
+			s.Address.Name = r.Name
 		}
 		s.Claims = append(s.Claims, r.MAC+" → "+r.IP)
 	}
@@ -150,11 +150,14 @@ func (m *Module) SetupPlan(ctx context.Context) (*SetupPlan, error) {
 		if err != nil {
 			return nil, err
 		}
-		if s.Address.DNS && (s.Address.Name != label || zoneOf(snap, s.Address) != zone) || (s.Address.Name != "" && s.Address.Name != label) {
+		if s.Address.DNS && (!strings.EqualFold(s.Address.Name, label) || zoneOf(snap, s.Address) != zone) || (s.Address.Name != "" && !strings.EqualFold(s.Address.Name, label)) {
 			plan.Skipped = append(plan.Skipped, SetupSkip{What: what, Reason: "ipam64.setup.skip.second_name"})
 			continue
 		}
-		s.Address.Name, s.Address.DNS, s.Address.PTR = label, true, !r.NoPTR
+		if s.Address.Name == "" { // sonst bleibt die Schreibweise aus DHCP
+			s.Address.Name = label
+		}
+		s.Address.DNS, s.Address.PTR = true, !r.NoPTR
 		inherit := ""
 		if n := snap.NetOf(ip); n != nil {
 			inherit = n.DNSZone

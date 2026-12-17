@@ -1,5 +1,9 @@
 # IPAM64 – Änderungen
 
+## 0.6.7 – unveröffentlicht
+
+- Rechnernamen behalten ihre Groß- und Kleinschreibung, wie sie der DHCP-Server anzeigt („Samsung“). Bisher speicherte IPAM64 alles klein, und in den Listen standen beide Schreibweisen gemischt. Vorhandene Namen bleiben, wie sie sind; im lokalen DNS stehen Namen weiterhin klein (Forum 4974).
+
 ## 0.6.6 – 2026-12-08
 
 - API: alles, was bisher nur die Oberfläche konnte – `GET`/`PUT /api/ipam64/settings` (automatischer Scan, Benachrichtigungen; dazu ignorierte Geräte und letzter Scan), `POST /api/ipam64/ignored` und `DELETE /api/ipam64/ignored/{mac}`, `POST /api/ipam64/handover` (Übergabe an DNS64), `POST /api/ipam64/dyncheck` (dynamische Präfixe prüfen), `POST /api/ipam64/import` (CSV: Vorschau oder Übernahme) und `GET`/`POST /api/ipam64/setup` (Assistent zur Übernahme aus DNS64).

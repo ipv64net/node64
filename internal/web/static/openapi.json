@@ -11348,11 +11348,12 @@
           },
           "access": {
             "type": "string",
-            "description": "Darf erreichen: `home` VPN-Netz und Heimnetze, `sites` dazu die Netze am CloudRouter, `all` alles über Zuhause (auch Internet), `inet` nur Internet (Gast; Heimnetz, andere Geräte und die Node gesperrt), `vpn` nur das VPN-Netz.",
+            "description": "Darf erreichen: `home` VPN-Netz und Heimnetze, `sites` dazu die Netze am CloudRouter, `all` alles über Zuhause (auch Internet), `vpn_inet` VPN-Netz, diese Node und Internet über Zuhause ohne Heimnetz, `inet` nur Internet (Gast; Heimnetz, andere Geräte und die Node gesperrt), `vpn` nur das VPN-Netz.",
             "enum": [
               "home",
               "sites",
               "all",
+              "vpn_inet",
               "inet",
               "vpn"
             ]
@@ -11431,11 +11432,12 @@
           },
           "access": {
             "type": "string",
-            "description": "Darf erreichen: `home` VPN-Netz und Heimnetze, `sites` dazu die Netze am CloudRouter, `all` alles über Zuhause (auch Internet), `inet` nur Internet (Gast; Heimnetz, andere Geräte und die Node gesperrt), `vpn` nur das VPN-Netz.",
+            "description": "Darf erreichen: `home` VPN-Netz und Heimnetze, `sites` dazu die Netze am CloudRouter, `all` alles über Zuhause (auch Internet), `vpn_inet` VPN-Netz, diese Node und Internet über Zuhause ohne Heimnetz, `inet` nur Internet (Gast; Heimnetz, andere Geräte und die Node gesperrt), `vpn` nur das VPN-Netz.",
             "enum": [
               "home",
               "sites",
               "all",
+              "vpn_inet",
               "inet",
               "vpn"
             ]

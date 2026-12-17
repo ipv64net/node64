@@ -309,3 +309,41 @@ func TestDNS64Link(t *testing.T) {
 		t.Fatalf("handover without dns64: %v", err)
 	}
 }
+
+// Rechnernamen behalten ihre Schreibweise wie bei DHCP (Forum 4974); im DNS stehen sie klein, und der Abgleich haelt das
+// nicht fuer eine Abweichung. Ein entfernter Name verschwindet auch aus der Reservierung.
+func TestHostNameCase(t *testing.T) {
+	m, _, _ := modTest(t)
+	ctx := context.Background()
+	f := newFake()
+	h := f.hooks()
+	put := h.PutReservation
+	h.PutReservation = func(ctx context.Context, ref, mac, ip, name string) error { // wie ipamKeepName in DNS64
+		f.mu.Lock()
+		if old := f.res[ref].Name; name == "" && old != "" && !hostRe.MatchString(old) {
+			name = old
+		}
+		f.mu.Unlock()
+		return put(ctx, ref, mac, ip, name)
+	}
+	m.SetDNS64(h)
+	m.SetNetworks(func(context.Context) []NetHint {
+		return []NetHint{{Name: "LAN", Subnet: netip.MustParsePrefix("192.168.1.0/24"), Start: ip("192.168.1.100"), End: ip("192.168.1.199"), Domain: "home.lan"}}
+	})
+	mustPrefix(t, m, Prefix{Prefix: "192.168.1.0/24", DNSZone: "home.lan"})
+	a, err := m.ApplyAddress(ctx, Address{Address: "192.168.1.10", Name: "Samsung-TV", MAC: "02:00:00:00:00:0a", DHCP: true, DNS: true}, "t")
+	if err != nil || a.Name != "Samsung-TV" || f.res[a.UID].Name != "Samsung-TV" || len(f.recs[a.UID]) != 1 || f.recs[a.UID][0].Name != "samsung-tv.home.lan" {
+		t.Fatalf("gespeichert: %+v %v / %+v / %+v", a, err, f.res, f.recs)
+	}
+	fx, _, err := m.Effects(ctx, a)
+	if err != nil || len(fx) != 2 || fx[0].State != "ok" || fx[1].State != "ok" {
+		t.Fatalf("Abgleich sieht eine Abweichung: %+v %v", fx, err)
+	}
+	if _, err := m.SaveAddress(ctx, Address{Address: "192.168.1.11", Name: "Bad_Name"}, "t"); !errors.Is(err, ErrHost) {
+		t.Fatalf("ungueltiger Name: %v", err)
+	}
+	a.Name, a.DNS = "", false
+	if a, err = m.ApplyAddress(ctx, a, "t"); err != nil || f.res[a.UID].Name != "" || len(f.recs[a.UID]) != 0 {
+		t.Fatalf("Name entfernt: %+v %v / %+v", a, err, f.res)
+	}
+}

@@ -307,7 +307,9 @@ func (m *Module) serverViews(r *http.Request) ([]serverView, error) {
 
 // usesHome und usesInet: wohin ein Geraet mit diesem Zugriff ueber die Node kommt.
 func usesHome(access string) bool { return access == AccessHome || access == AccessAll }
-func usesInet(access string) bool { return access == AccessAll || access == AccessInet }
+func usesInet(access string) bool {
+	return access == AccessAll || access == AccessInet || access == AccessVPNInet
+}
 
 // buildTopo legt Karten und Linien der Uebersicht fest: Geraet - VPN-Server - Heimnetz bzw. Internet.
 func buildTopo(servers []serverView) topology {

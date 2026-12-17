@@ -129,7 +129,7 @@ func desired(snap *Snapshot, a Address) want {
 		if zone == "" {
 			w.zoneErr = true
 		} else {
-			w.recName, w.recAddr, w.ptr = a.Name+"."+zone, ip, a.PTR
+			w.recName, w.recAddr, w.ptr = strings.ToLower(a.Name)+"."+zone, ip, a.PTR // DNS64 speichert Namen klein
 		}
 	}
 	return w
@@ -352,6 +352,10 @@ func (m *Module) ApplyAddress(ctx context.Context, a Address, actor string) (Add
 	}
 	snap, err := m.netView(ctx)
 	claimed := false
+	if err == nil && old != nil && saved.Name == "" && !hostRe.MatchString(old.Name) && old.Name != "" && m.DNS64Running() {
+		// Name mit Grossbuchstaben entfernt: PutReservation hielte ihn sonst fuer einen von Hand vergebenen und behielte ihn
+		err = m.dns.DeleteReservation(ctx, saved.UID)
+	}
 	if err == nil {
 		claimed, err = m.write(ctx, snap, saved)
 	}

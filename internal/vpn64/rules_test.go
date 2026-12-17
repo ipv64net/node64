@@ -134,3 +134,36 @@ func TestBuildRules(t *testing.T) {
 		t.Errorf("ohne Server: %+v", empty)
 	}
 }
+
+// TestRulesVPNInet: "VPN-Netz und Internet" (#342) - die Node, andere Geraete des VPN-Servers und das Internet, aber kein
+// Heimnetz, kein anderes Netz an der Node und keines am CloudRouter; auch nicht ueber den CloudRouter selbst.
+func TestRulesVPNInet(t *testing.T) {
+	s := testServer()
+	nets := testNets()
+	nets.Home = append(nets.Home, pfx("198.51.100.0/24"), pfx("2001:db8:77::/48")) // eingetragen, oeffentliche Adressen
+	nets.Sites = pfxs("10.7.0.0/24", "192.168.50.0/24", "8.8.8.0/24", "0.0.0.0/1", "2001:db8:99::/48")
+	up := &UplinkRules{Senders: pfxs("10.7.0.0/24"), Devices: []CloudDev{{Addr4: netip.MustParseAddr("10.7.0.11"), Net4: s.Net4, Net6: s.Net6, Access: AccessVPNInet, Active: true}}}
+	rules := BuildRules([]ServerState{{Server: s, Devices: []Device{{Host: 2, Access: AccessVPNInet}, {Host: 3, Access: AccessInet}}}}, nets, up)
+	const me, me6, guest = "10.8.0.2", "fd64:a1b2:c3d4::2", "10.8.0.3"
+	for _, c := range []struct{ src, dst, want string }{
+		{me, "10.8.0.7", VerdictAccept}, {me, "1.1.1.1", VerdictAccept}, {me, "9.9.9.9", VerdictAccept},
+		{me, "192.168.178.10", VerdictDrop}, {me, "192.168.50.4", VerdictDrop}, {me, "10.7.0.1", VerdictDrop}, {me, "10.9.0.2", VerdictDrop},
+		{me, "198.51.100.5", VerdictDrop}, {me, "203.0.113.9", VerdictDrop}, {me, "8.8.8.8", VerdictDrop}, {me, "169.254.1.1", VerdictDrop},
+		{me6, "fd64:a1b2:c3d4::7", VerdictAccept}, {me6, "2606:4700::1111", VerdictAccept},
+		{me6, "fd00:0:0:178::5", VerdictDrop}, {me6, "2a02:8071:5c20:c901::5", VerdictDrop}, {me6, "2001:db8:77::1", VerdictDrop}, {me6, "2001:db8:99::1", VerdictDrop},
+		{guest, "10.8.0.7", VerdictDrop}, {guest, "198.51.100.5", VerdictDrop}, {guest, "1.1.1.1", VerdictAccept},
+	} {
+		if got := verdict(rules, ChainForward, s.IfName(), "eth0", c.src, c.dst); got != c.want {
+			t.Errorf("%s nach %s: %s", c.src, c.dst, got)
+		}
+	}
+	if got := verdict(rules, ChainInput, s.IfName(), "", me, "10.8.0.1"); got != VerdictAccept {
+		t.Errorf("die Node selbst: %s", got)
+	}
+	// ueber den CloudRouter: nur das VPN-Netz
+	for dst, want := range map[string]string{"10.8.0.7": VerdictAccept, "192.168.178.10": VerdictDrop, "1.1.1.1": VerdictDrop} {
+		if got := verdict(rules, ChainForward, UplinkIface, "eth0", "10.7.0.11", dst); got != want {
+			t.Errorf("CloudRouter nach %s: %s", dst, got)
+		}
+	}
+}

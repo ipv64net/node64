@@ -92,7 +92,7 @@ var (
 )
 
 var (
-	hostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+	hostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`) // klein; pruefen mit hostOK
 	tagRe  = regexp.MustCompile(`^[\p{L}\p{N}_.-]{1,32}$`)
 	zoneRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
 	uidRe  = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -362,7 +362,8 @@ func normalizeAddress(a *Address) error {
 	if !slices.Contains(addrRoles, a.Role) {
 		return ErrRole
 	}
-	if a.Name = strings.ToLower(strings.TrimSpace(a.Name)); a.Name != "" && (len(a.Name) > maxHost || !hostRe.MatchString(a.Name)) {
+	// Gross- und Kleinschreibung bleibt wie eingegeben (wie bei DHCP, Forum 4974); DNS unterscheidet sie nicht
+	if a.Name = strings.TrimSpace(a.Name); a.Name != "" && (len(a.Name) > maxHost || !hostOK(a.Name)) {
 		return ErrHost
 	}
 	if a.DNSZone = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(a.DNSZone), ".")); a.DNSZone != "" && (len(a.DNSZone) > 253 || !zoneRe.MatchString(a.DNSZone)) {

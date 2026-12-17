@@ -183,9 +183,9 @@ func (m *Module) importAddress(ctx context.Context, snap *Snapshot, extra []neti
 	if cur != nil {
 		a = *cur
 	}
-	if v := strings.ToLower(get("name")); v != "" {
+	if v := get("name"); v != "" {
 		label, zone, _ := strings.Cut(v, ".")
-		a.Name = label
+		a.Name, zone = label, strings.ToLower(zone)
 		if zone != "" && get("dns_zone") == "" && zone != zoneOf(snap, a) {
 			a.DNSZone = zone
 		}

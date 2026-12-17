@@ -21,10 +21,18 @@ const (
 	AccessAll   = "all"   // alles ueber Zuhause, auch Internet
 	AccessInet  = "inet"  // nur Internet (Gast): private und lokale Ziele gesperrt
 	AccessVPN   = "vpn"   // nur andere Geraete desselben VPN-Servers
+
+	// AccessVPNInet: VPN-Netz und Internet ueber Zuhause, ohne Heimnetz (#342)
+	AccessVPNInet = "vpn_inet"
 )
 
 // Accesses in der Reihenfolge der Auswahl.
-var Accesses = []string{AccessHome, AccessSites, AccessAll, AccessInet, AccessVPN}
+var Accesses = []string{AccessHome, AccessSites, AccessAll, AccessVPNInet, AccessInet, AccessVPN}
+
+// reachesHome: mit dieser Auswahl sind die Heimnetze erreichbar.
+func reachesHome(access string) bool {
+	return access != AccessVPN && access != AccessVPNInet && access != AccessInet
+}
 
 // Vorgaben und Grenzen.
 const (
@@ -354,7 +362,7 @@ func ClientAllowed(access string, s Server, home []netip.Prefix, sites ...netip.
 	switch access {
 	case AccessSites: // sites: Netz des Gateways und die angenommenen Netze der anderen Standorte
 		return compact(append(append([]netip.Prefix{s.Net4, s.Net6}, home...), sites...))
-	case AccessAll, AccessInet:
+	case AccessAll, AccessInet, AccessVPNInet:
 		return []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")}
 	case AccessVPN:
 		return compact([]netip.Prefix{s.Net4, s.Net6})

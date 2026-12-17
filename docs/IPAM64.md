@@ -17,7 +17,7 @@ Community (UlrichSchwarz); Plan und Entscheidungen: [PLAN-NODE64-IPAM64.md](PLAN
   *Container* (nur Gliederung), *Aktiv*, *Reserviert*, *Veraltet*. VLAN, Rolle, Tags, DNS-Zone, „gilt als voll“, Scan.
 - **Adressbereich**: *Feste Adressen* (dort sucht „nächste freie Adresse“) oder *Frei halten*. Der DHCP-Adressbereich
   kommt aus DNS64.
-- **Adresse**: Status, Rechnername (ein DNS-Label), Rolle (Gateway, DNS-Server, VIP, Anycast), MAC, Beschreibung, Tags.
+- **Adresse**: Status, Rechnername (ein DNS-Label; Groß- und Kleinschreibung bleibt wie eingegeben, im DNS steht er klein), Rolle (Gateway, DNS-Server, VIP, Anycast), MAC, Beschreibung, Tags.
   Jede Adresse gehört zum kleinsten Präfix, in dem sie liegt.
 
 ## DHCP und DNS

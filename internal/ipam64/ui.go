@@ -612,7 +612,7 @@ func (m *Module) addressPage(r *http.Request, ip string) (*addressData, error) {
 		d.Form = Address{Address: a.String(), Status: StatusActive, PTR: true}
 		if e := d.Entry; e != nil { // bekannte Adresse (z. B. Lease) uebernehmen: Name und MAC vorbelegen
 			d.Form.MAC = e.MAC
-			if name, _, _ := strings.Cut(strings.ToLower(e.Name), "."); hostOK(name) {
+			if name, _, _ := strings.Cut(e.Name, "."); hostOK(name) {
 				d.Form.Name = name
 			}
 		}

@@ -51,6 +51,7 @@ solange es sich mit keinem Netz der Node und keinem anderen VPN-Server überschn
 | **Heimnetz** | Heimnetz, diese Node, andere Geräte des VPN-Servers | VPN-Netz und Heimnetze |
 | **Heimnetz und Netze am CloudRouter** | wie Heimnetz, dazu die Netze aller Gateways des CloudRouters und die Netze hinter den Peers am CloudRouter (siehe *Routing*) | VPN-Netz, Heimnetze, Netze hinter der Cloud-Verbindung |
 | **Alles über Zuhause** | wie Heimnetz, dazu das ganze Internet über den Anschluss zu Hause | `0.0.0.0/0, ::/0` |
+| **VPN-Netz und Internet (ohne Heimnetz)** | diese Node, die anderen Geräte des VPN-Servers und das Internet über den Anschluss zu Hause; Heimnetz und Netze am CloudRouter sind gesperrt. Passt, wenn du einzelne Dienste über PROXY64 auf der VPN-Adresse der Node freigibst | `0.0.0.0/0, ::/0` |
 | **Nur Internet (Gäste)** | Internet über Zuhause; Heimnetz, andere VPN-Geräte und die Node sind gesperrt (nur DNS) | `0.0.0.0/0, ::/0` |
 | **Nur das VPN-Netz** | diese Node und die anderen Geräte des VPN-Servers | VPN-Netz |
 

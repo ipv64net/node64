@@ -5685,6 +5685,7 @@
       "home": "Heimnetz",
       "all": "Alles über Zuhause",
       "inet": "Nur Internet (Gäste)",
+      "vpn_inet": "VPN-Netz und Internet (ohne Heimnetz)",
       "vpn": "Nur das VPN-Netz",
       "sites": "Heimnetz und Netze am CloudRouter"
     },
@@ -5692,6 +5693,7 @@
       "home": "Erreicht das Heimnetz und diese Node. Alles andere geht weiter direkt ins Internet.",
       "all": "Heimnetz und der gesamte Internetverkehr laufen über Zuhause – wie zu Hause, auch im fremden WLAN.",
       "inet": "Internet über Zuhause, aber kein Zugriff auf das Heimnetz, andere VPN-Geräte oder diese Node.",
+      "vpn_inet": "Erreicht diese Node, die anderen Geräte dieses VPN-Servers und das Internet über Zuhause. Heimnetz und Netze am CloudRouter bleiben gesperrt.",
       "vpn": "Erreicht nur diese Node und die anderen Geräte dieses VPN-Servers.",
       "sites": "Wie „Heimnetz“, dazu die Netze der Gateways und die Netze hinter den Peers am CloudRouter (lokale Routen dieser Node64). Kommt ein Netz dazu, braucht das Gerät die Konfiguration neu."
     },

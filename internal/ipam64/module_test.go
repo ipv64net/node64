@@ -142,7 +142,7 @@ func TestStore(t *testing.T) {
 		}
 	}
 	a, err := m.SaveAddress(ctx, Address{Address: "192.168.1.10", Name: "NAS", MAC: "02-64-03-00-00-0A", Role: "dns"}, "t")
-	if err != nil || a.Name != "nas" || a.MAC != "02:64:03:00:00:0a" {
+	if err != nil || a.Name != "NAS" || a.MAC != "02:64:03:00:00:0a" {
 		t.Fatalf("address: %+v %v", a, err)
 	}
 	if _, err := m.SaveAddress(ctx, Address{Address: "192.168.1.10"}, "t"); !errors.Is(err, ErrTaken) {
