@@ -1,6 +1,6 @@
 # IPAM64 – Changes
 
-## 0.6.7 – unreleased
+## 0.6.7 – 2026-12-17
 
 - Host names keep their upper and lower case, as the DHCP server shows them ("Samsung"). So far IPAM64 stored everything in lower case, and lists showed both spellings mixed. Existing names stay as they are; in the local DNS names are still lower case (forum 4974).
 

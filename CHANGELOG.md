@@ -4,7 +4,10 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+## 1.7.30 – 2026-12-17
+
 - VPN64: Neue Auswahl bei *Darf erreichen*: *VPN-Netz und Internet (ohne Heimnetz)* – diese Node, andere VPN-Geräte und Internet über Zuhause, das Heimnetz bleibt gesperrt (#342).
+- VPN64: *Nur Internet (Gäste)* sperrt jetzt auch von Hand eingetragene Heimnetze mit öffentlichen Adressen.
 - IPAM64: Rechnernamen behalten ihre Groß- und Kleinschreibung, wie sie der DHCP-Server anzeigt.
 
 ## 1.7.29 – 2026-12-16

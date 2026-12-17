@@ -1,6 +1,6 @@
 # VPN64 – Changelog
 
-## 0.25.0 – unreleased
+## 0.25.0 – 2026-12-17
 
 - *May reach*: new choice *VPN network and internet (no home network)* – the device reaches this node, the other devices of the VPN server and the internet via home; home network and networks on the CloudRouter stay blocked (#342). This lets you share single services through PROXY64 without opening the home network. There is no internet via the CloudRouter64, there the choice works like *VPN network only*.
 - *Internet only (guests)* now also blocks home networks with public addresses that were entered by hand.

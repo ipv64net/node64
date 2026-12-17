@@ -1,6 +1,6 @@
 # VPN64 – Änderungen
 
-## 0.25.0 – unveröffentlicht
+## 0.25.0 – 2026-12-17
 
 - *Darf erreichen*: neue Auswahl *VPN-Netz und Internet (ohne Heimnetz)* – das Gerät erreicht diese Node, die anderen Geräte des VPN-Servers und das Internet über Zuhause; Heimnetz und Netze am CloudRouter bleiben gesperrt (#342). Damit lassen sich einzelne Dienste über PROXY64 freigeben, ohne das Heimnetz zu öffnen. Über den CloudRouter64 gibt es kein Internet, dort gilt die Auswahl wie *Nur das VPN-Netz*.
 - *Nur Internet (Gäste)* sperrt jetzt auch von Hand eingetragene Heimnetze mit öffentlichen Adressen.

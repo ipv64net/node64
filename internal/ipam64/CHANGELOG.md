@@ -1,6 +1,6 @@
 # IPAM64 – Änderungen
 
-## 0.6.7 – unveröffentlicht
+## 0.6.7 – 2026-12-17
 
 - Rechnernamen behalten ihre Groß- und Kleinschreibung, wie sie der DHCP-Server anzeigt („Samsung“). Bisher speicherte IPAM64 alles klein, und in den Listen standen beide Schreibweisen gemischt. Vorhandene Namen bleiben, wie sie sind; im lokalen DNS stehen Namen weiterhin klein (Forum 4974).
 
