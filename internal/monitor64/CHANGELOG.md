@@ -1,6 +1,6 @@
 # Monitor64 – Änderungen
 
-## 0.1.37 – unveröffentlicht
+## 0.1.37 – 2026-12-30
 
 Behoben:
 

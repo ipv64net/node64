@@ -1,6 +1,6 @@
 # Changes – Healthchecks
 
-## 3.4.2 – unreleased
+## 3.4.2 – 2026-12-30
 
 ### Fixed
 - Healthchecks on ipv64.net: when a measuring location was deselected for a check, its last state still counted for up to 15 minutes – a push check stayed “Partially down” although the remaining location reported OK. Deselected locations no longer count at once (takes effect with the next version of the ipv64.net measuring locations).

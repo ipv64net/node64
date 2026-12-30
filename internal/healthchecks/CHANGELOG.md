@@ -1,6 +1,6 @@
 # Änderungen – Healthchecks
 
-## 3.4.2 – unveröffentlicht
+## 3.4.2 – 2026-12-30
 
 ### Behoben
 - Healthchecks auf ipv64.net: Wurde bei einem Check eine Messstelle abgewählt, zählte ihr letzter Zustand noch bis zu 15 Minuten mit – ein Push-Check blieb so „Teilweise gestört“, obwohl die verbliebene Messstelle OK meldete. Abgewählte Messstellen zählen jetzt sofort nicht mehr (wirkt mit dem nächsten Stand der Messstellen von ipv64.net).
