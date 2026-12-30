@@ -1,5 +1,16 @@
 # Monitor64 – Changes
 
+## 0.1.37 – unreleased
+
+Fixed:
+
+- Linux in a container (Proxmox LXC, Docker): the CPU service showed the load and core count of the whole host instead of the container's. In a container, Monitor64 now evaluates the container's own CPU time and shows the cores it may use (Proxmox “Cores”, Docker `--cpus` and `--cpuset-cpus`). I/O wait and steal do not exist per container and read 0 there. Applies to the agent from 0.1.14 and to SSH. A pure Proxmox “CPU limit” is not visible to the container itself; temperatures in an LXC remain the host's sensors.
+
+Security:
+
+- `github.com/coder/websocket` 1.8.15 → 1.8.17 (GHSA-33vc-2298-wqj8: a crafted peer could make a WebSocket handshake allocate a very large amount of memory). Here this affects querying TrueNAS.
+- **Agent 0.1.14:** the container's CPU values (see above), otherwise unchanged.
+
 ## 0.1.36 – 2026-12-16
 
 Fixed:

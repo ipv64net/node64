@@ -29,11 +29,11 @@ func (s *Store) Reverdict(ctx context.Context, token string) error {
 	var intervalSec, critical, nd, nu, ndeg, paused int
 	var incident sql.NullInt64
 	var downSince, params sql.NullString
-	var execution, nodesCol string
+	var execution, nodesCol, locations string
 	var ownerNode sql.NullString
-	err = tx.QueryRowContext(ctx, `SELECT userid, policy, state, name, interval_sec, incident_id, down_since, type, target, critical, channels, notify_down, notify_up, notify_degraded, execution, paused, nodes, node_id, params
+	err = tx.QueryRowContext(ctx, `SELECT userid, policy, state, name, interval_sec, incident_id, down_since, type, target, critical, channels, notify_down, notify_up, notify_degraded, execution, paused, nodes, node_id, params, locations
 		FROM hc2_checks WHERE token = ? AND deleted_at IS NULL FOR UPDATE`, token).
-		Scan(&userid, &policy, &state, &name, &intervalSec, &incident, &downSince, &ctype, &target, &critical, &channels, &nd, &nu, &ndeg, &execution, &paused, &nodesCol, &ownerNode, &params)
+		Scan(&userid, &policy, &state, &name, &intervalSec, &incident, &downSince, &ctype, &target, &critical, &channels, &nd, &nu, &ndeg, &execution, &paused, &nodesCol, &ownerNode, &params, &locations)
 	if err == sql.ErrNoRows {
 		return nil
 	}
@@ -72,6 +72,12 @@ func (s *Store) Reverdict(ctx context.Context, token string) error {
 		}
 		if isNode && !inList(measuringNodes(splitList(nodesCol), ownerNode.String), strings.TrimPrefix(x.Source, "node:")) {
 			continue // Node misst den Check nicht (mehr)
+		}
+		// abgewaehlter Standort (Forum 5482): sein letzter Zustand bleibt bis zum Aufraeumen stehen (CleanupStaleSources,
+		// 10 bis 15 min) und zaehlte so lange mit - ein Push-Check blieb "teilweise gestoert", obwohl nur noch ein
+		// Standort misst und der OK meldet
+		if loc, isLoc := strings.CutPrefix(x.Source, "loc:"); isLoc && !inList(splitList(locations), loc) {
+			continue
 		}
 		// Node-Messstellen sind frisch, solange die Node online ist und den Check noch misst (Zustand nicht aelter
 		// als 3 Intervalle, mind. 5 min); Standorte nach Alter des Zustands
@@ -733,7 +739,9 @@ func (s *Store) UncheckedSweep(ctx context.Context) (int, error) {
 // gestoert, obwohl alle aktuellen Messungen OK sind (Meldung per E-Mail 2026-12-03). Checks ganz ohne aktuelle
 // Messstelle uebernimmt UncheckedSweep. Nur der Housekeeper, einmal je Minute.
 func (s *Store) MismatchSweep(ctx context.Context) (int, error) {
-	fresh := `st.updated_at > UTC_TIMESTAMP(3) - INTERVAL ` + freshSQL + ` SECOND`
+	// ohne abgewaehlte Standorte (wie Reverdict), sonst liefe die Bewertung bis zum Aufraeumen jede Minute ohne Ergebnis
+	fresh := `st.updated_at > UTC_TIMESTAMP(3) - INTERVAL ` + freshSQL + ` SECOND
+		AND NOT (st.source LIKE 'loc:%' AND FIND_IN_SET(SUBSTRING(st.source, 5), c.locations) = 0)`
 	rows, err := s.db.QueryContext(ctx, `SELECT c.token FROM hc2_checks c WHERE c.deleted_at IS NULL AND c.paused = 0
 		AND EXISTS (SELECT 1 FROM hc2_check_states st WHERE st.token = c.token AND `+fresh+`)
 		AND ((c.state IN ('down','degraded','flapping')

@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/andybalholm/brotli v1.3.0
-	github.com/coder/websocket v1.8.15
+	github.com/coder/websocket v1.8.17
 	github.com/coreos/go-oidc/v3 v3.21.0
 	github.com/fxamacker/cbor/v2 v2.10.0
 	github.com/go-acme/lego/v4 v4.35.2

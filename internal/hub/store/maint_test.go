@@ -34,9 +34,9 @@ func TestReverdictMaintenance(t *testing.T) {
 				switch {
 				case strings.HasPrefix(q, "SELECT userid, policy"):
 					return fakeResult{cols: []string{"userid", "policy", "state", "name", "interval_sec", "incident_id", "down_since", "type", "target", "critical", "channels",
-						"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params"},
+						"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params", "locations"},
 						rows: [][]driver.Value{{int64(7), "all", tc.state, "Web", int64(60), tc.incident, now.Add(-time.Hour).Format(TimeFormat), "http", "https://x/", int64(0), "",
-							int64(1), int64(1), int64(0), "online", int64(0), "", nil, "{}"}}}
+							int64(1), int64(1), int64(0), "online", int64(0), "", nil, "{}", "nbg,fsn"}}}
 				case strings.Contains(q, "FROM hc2_check_states"):
 					return fakeResult{cols: []string{"source", "state", "last_status", "last_reason", "last_message", "last_latency_ms", "updated_at", "since"},
 						rows: [][]driver.Value{{"loc:fsn", tc.srcState, tc.srcState, "timeout", "", 0.0, now.Format(TimeFormat), now.Add(-time.Minute).Format(TimeFormat)}}}

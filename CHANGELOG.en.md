@@ -4,6 +4,10 @@ Short summary of what changes per version. Details per module are in the node un
 
 ## Unreleased
 
+- Security: `github.com/coder/websocket` 1.8.15 → 1.8.17 – fixes GHSA-33vc-2298-wqj8 (a crafted peer could make a WebSocket handshake allocate a very large amount of memory). Affects the connection to the ipv64.net measuring locations, querying TrueNAS in Monitor64 and the hubs.
+- Monitor64: Linux in a container (Proxmox LXC, Docker) showed the CPU load and core count of the whole host. The container's CPU time and the cores it may use now count – with the agent from 0.1.14 and over SSH.
+- Healthchecks on ipv64.net: a deselected measuring location still counted for up to 15 minutes, so a push check stayed “Partially down”. Deselected locations no longer count at once.
+
 ## 1.7.30 – 2026-12-17
 
 - VPN64: new choice for *May reach*: *VPN network and internet (no home network)* – this node, other VPN devices and the internet via home, the home network stays blocked (#342).

@@ -4,6 +4,10 @@ Kurz, was sich je Version ändert. Einzelheiten je Modul stehen in der Node unte
 
 ## Unveröffentlicht
 
+- Sicherheit: `github.com/coder/websocket` 1.8.15 → 1.8.17 – schließt GHSA-33vc-2298-wqj8 (eine präparierte Gegenstelle konnte beim Aufbau einer WebSocket-Verbindung sehr viel Arbeitsspeicher belegen). Betrifft die Verbindung zu den Messstellen von ipv64.net, die Abfrage von TrueNAS in Monitor64 und die hubs.
+- Monitor64: Linux in einem Container (Proxmox-LXC, Docker) zeigte die CPU-Last und Kernzahl des ganzen Hosts. Jetzt zählen die CPU-Zeit des Containers und die Kerne, die er nutzen darf – mit dem Agenten ab 0.1.14 und über SSH.
+- Healthchecks auf ipv64.net: Eine abgewählte Messstelle zählte noch bis zu 15 Minuten mit, ein Push-Check blieb so „Teilweise gestört“. Abgewählte Messstellen zählen sofort nicht mehr.
+
 ## 1.7.30 – 2026-12-17
 
 - VPN64: Neue Auswahl bei *Darf erreichen*: *VPN-Netz und Internet (ohne Heimnetz)* – diese Node, andere VPN-Geräte und Internet über Zuhause, das Heimnetz bleibt gesperrt (#342).

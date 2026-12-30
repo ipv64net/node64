@@ -28,8 +28,8 @@ func TestReverdictDirectNode(t *testing.T) {
 				switch {
 				case strings.HasPrefix(q, "SELECT userid, policy"):
 					return fakeResult{cols: []string{"userid", "policy", "state", "name", "interval_sec", "incident_id", "down_since", "type", "target", "critical", "channels",
-						"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params"},
-						rows: [][]driver.Value{{int64(7), "all", "up", "Web", int64(60), nil, nil, "http", "https://x/", int64(0), "", int64(1), int64(1), int64(0), "local", int64(0), tc.nodes, "a", "{}"}}}
+						"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params", "locations"},
+						rows: [][]driver.Value{{int64(7), "all", "up", "Web", int64(60), nil, nil, "http", "https://x/", int64(0), "", int64(1), int64(1), int64(0), "local", int64(0), tc.nodes, "a", "{}", "nbg,fsn"}}}
 				case strings.Contains(q, "FROM hc2_check_states"):
 					var rows [][]driver.Value
 					for _, n := range measuringNodes(splitList(tc.nodes), "a") {
@@ -83,8 +83,8 @@ func TestReverdictMeasuringNodeName(t *testing.T) {
 				switch {
 				case strings.HasPrefix(q, "SELECT userid, policy"):
 					return fakeResult{cols: []string{"userid", "policy", "state", "name", "interval_sec", "incident_id", "down_since", "type", "target", "critical", "channels",
-						"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params"},
-						rows: [][]driver.Value{{int64(7), "all", "up", "TEST", int64(60), nil, nil, "port", "192.168.177.1", int64(0), "", int64(1), int64(1), int64(0), tc.execution, int64(0), tc.nodes, "a", "{}"}}}
+						"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params", "locations"},
+						rows: [][]driver.Value{{int64(7), "all", "up", "TEST", int64(60), nil, nil, "port", "192.168.177.1", int64(0), "", int64(1), int64(1), int64(0), tc.execution, int64(0), tc.nodes, "a", "{}", "nbg,fsn"}}}
 				case strings.Contains(q, "FROM hc2_check_states"):
 					src := []string{"loc:fsn"}
 					if tc.execution == "local" {
@@ -134,8 +134,8 @@ func TestReverdictNodeNames(t *testing.T) {
 		switch {
 		case strings.HasPrefix(q, "SELECT userid, policy"):
 			return fakeResult{cols: []string{"userid", "policy", "state", "name", "interval_sec", "incident_id", "down_since", "type", "target", "critical", "channels",
-				"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params"},
-				rows: [][]driver.Value{{int64(7), "all", "up", "DNS", int64(60), nil, nil, "dns", "8.8.8.8", int64(0), "", int64(1), int64(1), int64(1), "local", int64(0), "a,b", "a", "{}"}}}
+				"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params", "locations"},
+				rows: [][]driver.Value{{int64(7), "all", "up", "DNS", int64(60), nil, nil, "dns", "8.8.8.8", int64(0), "", int64(1), int64(1), int64(1), "local", int64(0), "a,b", "a", "{}", "nbg,fsn"}}}
 		case strings.Contains(q, "FROM hc2_check_states"):
 			u := now.Format(TimeFormat)
 			return fakeResult{cols: []string{"source", "state", "last_status", "last_reason", "last_message", "last_latency_ms", "updated_at", "since"},
@@ -231,8 +231,8 @@ func TestReverdictPushFresh(t *testing.T) {
 				switch {
 				case strings.HasPrefix(q, "SELECT userid, policy"):
 					return fakeResult{cols: []string{"userid", "policy", "state", "name", "interval_sec", "incident_id", "down_since", "type", "target", "critical", "channels",
-						"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params"},
-						rows: [][]driver.Value{{int64(7), "all", "up", "Backup", int64(60), nil, nil, tc.ctype, "", int64(0), "", int64(1), int64(1), int64(0), "local", int64(0), "a", "a", tc.params}}}
+						"notify_down", "notify_up", "notify_degraded", "execution", "paused", "nodes", "node_id", "params", "locations"},
+						rows: [][]driver.Value{{int64(7), "all", "up", "Backup", int64(60), nil, nil, tc.ctype, "", int64(0), "", int64(1), int64(1), int64(0), "local", int64(0), "a", "a", tc.params, "nbg,fsn"}}}
 				case strings.Contains(q, "FROM hc2_check_states"):
 					u := now.Add(-tc.age)
 					return fakeResult{cols: []string{"source", "state", "last_status", "last_reason", "last_message", "last_latency_ms", "updated_at", "since"},

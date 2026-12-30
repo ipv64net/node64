@@ -1,5 +1,13 @@
 # Changes – Healthchecks
 
+## 3.4.2 – unreleased
+
+### Fixed
+- Healthchecks on ipv64.net: when a measuring location was deselected for a check, its last state still counted for up to 15 minutes – a push check stayed “Partially down” although the remaining location reported OK. Deselected locations no longer count at once (takes effect with the next version of the ipv64.net measuring locations).
+
+### Security
+- `github.com/coder/websocket` 1.8.15 → 1.8.17 (GHSA-33vc-2298-wqj8: a crafted peer could make a WebSocket handshake allocate a very large amount of memory). Affects the node's connection to the ipv64.net measuring locations and the locations themselves.
+
 ## 3.4.1 – 2026-12-10
 
 ### Fixed

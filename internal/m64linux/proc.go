@@ -237,4 +237,100 @@ func readProcBasics(src source, r *m64proto.Report, want func(string) bool) {
 	if r.Mem != nil && want(m64proto.SecMem) {
 		readMemActivity(src, r.Mem)
 	}
+	if r.CPU != nil && want(m64proto.SecCPU) && inContainer(src) {
+		containerCPU(src, r.CPU, r.Uptime)
+	}
+}
+
+// containerCPU ersetzt in einem Container (cgroup v2) die Zaehler aus /proc/stat durch die CPU-Zeit des Containers
+// (Forum 5454). /proc/stat zeigt dort die Last des ganzen Hosts: lxcfs blendet nur Kerne aus, die Zeiten kann es unter
+// cgroup v2 nicht je Container liefern, und ohne lxcfs (Docker) ist es die Datei des Hosts. cpu.stat der cgroup fuehrt
+// die verbrauchte Zeit des Containers. Die Node rechnet mit Differenzen der Zaehler (monitor64.mapCPU): Gesamtzeit ist
+// deshalb Kerne x Laufzeit, Leerlauf der Rest; I/O-Wartezeit und Steal gibt es je Container nicht. Einheit wie in
+// /proc/stat (1/100 s). Kerne: so viele, wie der Container nutzen darf (containerCores). Fehlt cpu.stat (cgroup v1,
+// dort bildet lxcfs die Zeiten je Container ab) oder die Laufzeit, bleibt es bei /proc/stat.
+func containerCPU(src source, c *m64proto.CPU, uptime float64) {
+	b, err := src.ReadFile("/sys/fs/cgroup/cpu.stat")
+	if err != nil || uptime <= 0 {
+		return
+	}
+	var usage, user, system uint64
+	found := false
+	for _, ln := range lines(b) {
+		f := strings.Fields(ln)
+		if len(f) != 2 {
+			continue
+		}
+		switch f[0] {
+		case "usage_usec":
+			usage, found = u64(f[1]), true
+		case "user_usec":
+			user = u64(f[1])
+		case "system_usec":
+			system = u64(f[1])
+		}
+	}
+	if !found {
+		return
+	}
+	if user+system != usage { // aeltere Kernel fuehren nur usage_usec
+		user, system = usage, 0
+	}
+	cores := containerCores(src, c.Cores)
+	total := uint64(float64(cores) * uptime * 100)
+	used := usage / 10000
+	idle := uint64(0)
+	if total > used {
+		idle = total - used
+	}
+	*c = m64proto.CPU{Cores: cores, User: user / 10000, System: used - user/10000, Idle: idle}
+}
+
+// containerCores: Kerne, die der Container nutzen darf - hoechstens die aus /proc/stat (visible), weniger, wenn die
+// cgroup ihn auf einzelne Kerne (cpuset.cpus.effective, Proxmox "Kerne") oder auf Rechenzeit (cpu.max, Docker --cpus,
+// aufgerundet) begrenzt. Eine Grenze an der uebergeordneten cgroup (Proxmox "CPU-Limit") sieht der Container nicht.
+func containerCores(src source, visible int) int {
+	n := visible
+	if b, err := src.ReadFile("/sys/fs/cgroup/cpuset.cpus.effective"); err == nil {
+		if k := cpuListLen(strings.TrimSpace(string(b))); k > 0 && k < n {
+			n = k
+		}
+	}
+	if b, err := src.ReadFile("/sys/fs/cgroup/cpu.max"); err == nil {
+		if f := strings.Fields(string(b)); len(f) == 2 && f[0] != "max" {
+			if quota, period := u64(f[0]), u64(f[1]); quota > 0 && period > 0 {
+				if k := int((quota + period - 1) / period); k < n {
+					n = k
+				}
+			}
+		}
+	}
+	if n < 1 {
+		n = 1
+	}
+	return n
+}
+
+// cpuListLen zaehlt die Kerne einer Liste wie "0-3,8,10-11" (0 = leer oder unlesbar).
+func cpuListLen(s string) int {
+	n := 0
+	for _, part := range strings.Split(s, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		lo, hi, isRange := strings.Cut(part, "-")
+		a, err := strconv.Atoi(lo)
+		if err != nil || a < 0 {
+			return 0
+		}
+		b := a
+		if isRange {
+			if b, err = strconv.Atoi(hi); err != nil || b < a {
+				return 0
+			}
+		}
+		n += b - a + 1
+	}
+	return n
 }

@@ -131,6 +131,8 @@ m64_swapcnt() {
 }
 m64_swapcnt /proc/vmstat /sys/fs/cgroup/memory.stat
 m64_cat /sys/fs/cgroup/cgroup.events /proc/1/cgroup /sys/fs/cgroup/memory.pressure /proc/pressure/memory
+# CPU-Zeit und Kerne des Containers (Forum 5454): /proc/stat zeigt in einem Container die Last des ganzen Hosts
+m64_cat /sys/fs/cgroup/cpu.stat /sys/fs/cgroup/cpuset.cpus.effective /sys/fs/cgroup/cpu.max
 m64_cat /var/run/reboot-required.pkgs /run/reboot-required.pkgs
 
 # Dateisysteme: ohne -l (GNU haelt Geraete mit ":" wie mergerfs fuer Netz), Netz-Dateisysteme per -x (df kann an

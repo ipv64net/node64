@@ -1,5 +1,13 @@
 # Änderungen – Healthchecks
 
+## 3.4.2 – unveröffentlicht
+
+### Behoben
+- Healthchecks auf ipv64.net: Wurde bei einem Check eine Messstelle abgewählt, zählte ihr letzter Zustand noch bis zu 15 Minuten mit – ein Push-Check blieb so „Teilweise gestört“, obwohl die verbliebene Messstelle OK meldete. Abgewählte Messstellen zählen jetzt sofort nicht mehr (wirkt mit dem nächsten Stand der Messstellen von ipv64.net).
+
+### Sicherheit
+- `github.com/coder/websocket` 1.8.15 → 1.8.17 (GHSA-33vc-2298-wqj8: eine präparierte Gegenstelle konnte beim Aufbau einer WebSocket-Verbindung sehr viel Arbeitsspeicher belegen). Betrifft die Verbindung der Node zu den Messstellen von ipv64.net und die Messstellen selbst.
+
 ## 3.4.1 – 2026-12-10
 
 ### Behoben

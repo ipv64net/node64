@@ -263,6 +263,11 @@ func mapCPU(prev, cur *m64proto.CPU) (Service, bool) {
 		return s, true
 	}
 	dIdle, ok1 := delta(prev.Idle+prev.IOWait, cur.Idle+cur.IOWait)
+	// Zaehler eines Containers (m64linux.containerCPU): der Leerlauf ist dort Gesamtzeit minus Verbrauch und kann bei
+	// voller Last durch Rundung minimal zuruecklaufen - das ist volle Last, keine Luecke
+	if back := prev.Idle + prev.IOWait - (cur.Idle + cur.IOWait); !ok1 && back <= dTot/50 {
+		dIdle, ok1 = 0, true
+	}
 	dIO, ok2 := delta(prev.IOWait, cur.IOWait)
 	dSteal, ok3 := delta(prev.Steal, cur.Steal)
 	if !ok1 || !ok2 || !ok3 || dIdle > dTot {
